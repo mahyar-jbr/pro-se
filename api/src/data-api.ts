@@ -7,7 +7,7 @@ type DataApiEnv = {
 export type HearingRpcName = "start_hearing_round" | "hearing_turn_context" | "save_hearing_turn";
 type EvidenceRpcName = "reserve_evidence_upload" | "claim_evidence_read" | "finish_evidence_read";
 export type ScoreRpcName = "claim_round_score" | "finish_round_score" | "save_round_feedback";
-type CaseRpcName = "read_case_snapshot" | "replace_case_timeline" | "list_owned_cases" | "create_owned_case" | "edit_owned_case";
+type CaseRpcName = "read_case_snapshot" | "replace_case_timeline" | "list_owned_cases" | "create_owned_case" | "edit_owned_case" | "begin_owned_case_deletion" | "finish_owned_case_deletion";
 
 /** The trusted Amplify origin. HTTP is supported only by the loopback emulator. */
 export function backendOrigin(value?: string): URL | undefined {

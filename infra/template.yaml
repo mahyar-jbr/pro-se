@@ -26,6 +26,7 @@ Parameters:
     Type: String
     NoEcho: true
     MinLength: 32
+    MaxLength: 512
     Description: Shared secret the nightly check sends to POST /purge.
   WriteProof:
     Type: String
@@ -105,6 +106,7 @@ Resources:
           AMPLIFY_BACKEND_URL: !Ref BackendUrl
           AMPLIFY_BACKEND_PUBLISHABLE_KEY: !Ref PublishableKey
           EVIDENCE_BUCKET: !Ref EvidenceBucket
+          CASE_STORAGE_EVENTS_READY: "true"
           PURGE_SECRET: !Ref PurgeSecret
           NOVA_REGION: !Ref NovaRegion
           AI_PROVIDER: !Ref AiProvider
@@ -113,6 +115,8 @@ Resources:
       Policies:
         - S3CrudPolicy:
             BucketName: !Ref EvidenceBucket
+        - SQSPollerPolicy:
+            QueueName: !GetAtt LateCaseObjectQueue.QueueName
         - Statement:
             # Nova 2 Lite through the US inference profile only, so prompts stay in US Regions.
             - Effect: Allow
@@ -145,6 +149,13 @@ Resources:
                 Action: amplifygen3:Connect
                 Resource: !Ref BackendBranchArn
               - !Ref AWS::NoValue
+      Events:
+        LateCaseObjects:
+          Type: SQS
+          Properties:
+            Queue: !GetAtt LateCaseObjectQueue.Arn
+            BatchSize: 5
+            FunctionResponseTypes: [ReportBatchItemFailures]
 
   # Evidence files and hearing packs. Private, encrypted, HTTPS only. The browser
   # uploads with a pre-signed POST, so CORS allows POST from our app only. The
@@ -171,6 +182,9 @@ Resources:
             AllowedOrigins: !Ref AllowedOrigins
             AllowedHeaders: ["*"]
             MaxAge: 600
+      NotificationConfiguration:
+        EventBridgeConfiguration:
+          EventBridgeEnabled: true
       LifecycleConfiguration:
         Rules:
           - Id: delete-case-files-after-61-days
@@ -199,6 +213,47 @@ Resources:
               Bool:
                 aws:SecureTransport: "false"
 
+  # A POST already in flight as its signature expires can finish after the case
+  # sweep. Keep retries in an encrypted queue so a brief backend outage does not lose cleanup.
+  LateCaseObjectQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      SqsManagedSseEnabled: true
+      VisibilityTimeout: 180
+      MessageRetentionPeriod: 1209600
+
+  LateCaseObjectRule:
+    Type: AWS::Events::Rule
+    Properties:
+      EventPattern:
+        source: [aws.s3]
+        detail-type: [Object Created]
+        detail:
+          bucket:
+            name: [!Ref EvidenceBucket]
+          object:
+            key:
+              - prefix: cases/
+      Targets:
+        - Id: LiveCaseStorage
+          Arn: !GetAtt LateCaseObjectQueue.Arn
+
+  LateCaseObjectQueuePolicy:
+    Type: AWS::SQS::QueuePolicy
+    Properties:
+      Queues: [!Ref LateCaseObjectQueue]
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: events.amazonaws.com
+            Action: sqs:SendMessage
+            Resource: !GetAtt LateCaseObjectQueue.Arn
+            Condition:
+              ArnEquals:
+                aws:SourceArn: !GetAtt LateCaseObjectRule.Arn
+
   AlertTopic:
     Type: AWS::SNS::Topic
     Properties:
@@ -207,18 +262,19 @@ Resources:
         - Protocol: email
           Endpoint: !Ref AlertEmail
 
-  # Once a night, 3 AM Toronto time: /health now, usage in SB-44, /purge in Phase 2.
+  # Once a night, 3 AM Toronto time: health, purge and usage.
   NightlyFunction:
     Type: AWS::Serverless::Function
     Properties:
       Handler: nightly.handler
-      Timeout: 60
+      Timeout: 90
       Environment:
         Variables:
           API_URL: !GetAtt ApiFunctionUrl.FunctionUrl
           ALERT_TOPIC_ARN: !Ref AlertTopic
           APP_NAME: !Ref AppName
           STATE_BUCKET: !Ref EvidenceBucket
+          PURGE_SECRET: !Ref PurgeSecret
       Policies:
         - SNSPublishMessagePolicy:
             TopicName: !GetAtt AlertTopic.TopicName

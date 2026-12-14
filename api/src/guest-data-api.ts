@@ -1,4 +1,4 @@
-/** SigV4 transport for service-role guest operations. */
+/** SigV4 transport for scoped service-role operations. */
 import { defaultProvider } from "@aws-sdk/credential-provider-node";
 import { Hash } from "@smithy/core/serde";
 import { HttpRequest } from "@smithy/core/transport";
@@ -12,7 +12,8 @@ type GuestDataApiEnv = {
   fetch?: typeof fetch;
 };
 
-type GuestRpcName = Parameters<GuestRpc>[0]["name"] | "read_case_snapshot" | "replace_case_timeline" | HearingRpcName | ScoreRpcName;
+type ServiceRpcName = Parameters<GuestRpc>[0]["name"] | "read_case_snapshot" | "replace_case_timeline" | HearingRpcName | ScoreRpcName
+  | "purge_expired_guests" | "take_due_case_deletions" | "finish_due_case_deletion" | "case_accepts_storage";
 
 /** Sign server-side with the Lambda role's credentials or the local SDK provider. */
 export function createServiceRpc({ backendUrl, awsRegion, fetch: send = fetch }: GuestDataApiEnv) {
@@ -24,7 +25,7 @@ export function createServiceRpc({ backendUrl, awsRegion, fetch: send = fetch }:
     sha256: Hash.bind(null, "sha256"),
   });
 
-  return async <T>(name: GuestRpcName, args: object): Promise<T> => {
+  return async <T>(name: ServiceRpcName, args: object): Promise<T> => {
     if (!origin || !signer) throw new Error("The guest database is unavailable.");
     const url = new URL(`/rest/rpc/${name}`, origin);
 

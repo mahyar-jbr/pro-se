@@ -1,8 +1,8 @@
 // The nightly Lambda: checks /health on the API once a night and emails us through
 // SNS if it fails twice in a row (a sleeping backend can miss the first check while it
 // wakes). Then it reads the app's free-plan usage and emails us the first time each
-// limit passes 50% and 80% in a month (usage.ts). /purge joins it in Phase 2. It never
-// sends or logs anything a user wrote.
+// limit passes 50% and 80% in a month (usage.ts). After health succeeds it purges
+// expired cases. It never sends or logs anything a user wrote.
 import { AmplifyGen3Client } from "@aws-sdk/client-amplifygen3";
 import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { PublishCommand, SNSClient } from "@aws-sdk/client-sns";
@@ -11,6 +11,7 @@ import { decideAlerts, readUsage, type AlertState, type UsageReading } from "./u
 /** Everything the check touches, so tests can fake it. */
 export type NightlyDeps = {
   apiUrl: string;
+  purgeSecret?: string;
   fetch: typeof fetch;
   alert: (subject: string, message: string) => Promise<void>;
   now: () => Date;
@@ -32,6 +33,7 @@ export type NightlyResult = {
   healthy: boolean;
   status: number | "unreachable";
   alerted: boolean;
+  purge?: { deletedCases: number } | { error: true };
   /** Lines that newly passed 50% or 80% tonight, or why the usage watch failed. */
   usage?: { lines: string[] } | { error: string };
 };
@@ -71,8 +73,27 @@ export async function runNightly(deps: NightlyDeps): Promise<NightlyResult> {
   }
   console.log(JSON.stringify({ type: "nightly", healthy, status, version: body.version }));
   const result: NightlyResult = { healthy, status, alerted: !healthy };
+  if (healthy && deps.purgeSecret) result.purge = await purgeCases(deps, deps.purgeSecret);
   if (deps.usage) result.usage = await watchUsage(deps.usage, deps);
   return result;
+}
+
+async function purgeCases(deps: NightlyDeps, secret: string): Promise<NonNullable<NightlyResult["purge"]>> {
+  try {
+    const response = await deps.fetch(`${deps.apiUrl.replace(/\/$/, "")}/purge`, {
+      method: "POST", headers: { "X-Purge-Secret": secret }, redirect: "error", signal: AbortSignal.timeout(25_000),
+    });
+    const result: { deletedCases?: unknown } = await response.json();
+    if (response.ok && typeof result.deletedCases === "number" &&
+      Number.isInteger(result.deletedCases) && result.deletedCases >= 0) {
+      console.log(JSON.stringify({ type: "purge", deletedCases: result.deletedCases }));
+      return { deletedCases: result.deletedCases };
+    }
+  } catch {
+    // The request may have partly succeeded. The next purge can safely resume.
+  }
+  await deps.alert("Shadowbox: /purge failed", "The nightly case cleanup did not finish. Check the API and retry the purge.");
+  return { error: true };
 }
 
 /** Emails the lines that newly passed 50% or 80%, then remembers them, so each goes out once a month. */
@@ -112,6 +133,7 @@ export const handler = async (event?: { dryRun?: boolean }): Promise<NightlyResu
   const bucket = process.env.STATE_BUCKET ?? "";
   return runNightly({
     apiUrl: process.env.API_URL ?? "",
+    purgeSecret: dryRun ? undefined : process.env.PURGE_SECRET,
     fetch,
     alert: async (subject, message) => {
       if (dryRun) {

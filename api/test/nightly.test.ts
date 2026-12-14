@@ -63,3 +63,25 @@ describe("runNightly", () => {
     expect(alerts).toHaveLength(1);
   });
 });
+
+it("calls the protected purge after health using a secret header", async () => {
+  const { deps, alerts } = setup(ok());
+  const calls: RequestInit[] = [];
+  const send: typeof fetch = async (input, init) => {
+    if (String(input).endsWith("/health")) return ok();
+    calls.push(init ?? {});
+    return Response.json({ deletedCases: 4 });
+  };
+  expect(await runNightly({ ...deps, fetch: send, purgeSecret: "fictional-secret" }))
+    .toMatchObject({ healthy: true, purge: { deletedCases: 4 } });
+  expect(calls).toHaveLength(1);
+  expect(calls[0]).toMatchObject({ method: "POST", redirect: "error", headers: { "X-Purge-Secret": "fictional-secret" } });
+  expect(alerts).toEqual([]);
+});
+
+it("alerts on failed purge without exposing the response body or secret", async () => {
+  const { deps, alerts } = setup(ok(), Response.json({ diagnostic: "fictional-private-message" }, { status: 503 }));
+  expect(await runNightly({ ...deps, purgeSecret: "fictional-secret" })).toMatchObject({ purge: { error: true } });
+  expect(alerts[0].subject).toBe("Shadowbox: /purge failed");
+  expect(JSON.stringify(alerts)).not.toMatch(/fictional-private-message|fictional-secret/);
+});

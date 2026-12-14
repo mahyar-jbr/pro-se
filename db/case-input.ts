@@ -14,8 +14,8 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 const detailFields = ["fileNumber", "unitAddress", "tenantName", "landlordName"] as const;
-const editableFields = ["title", "hearingDate", "details", "notes"];
-export type CaseEdits = Omit<UpdateCaseReq, "extendDelete">;
+const editableFields = ["title", "hearingDate", "details", "notes", "extendDelete"];
+export type CaseEdits = UpdateCaseReq;
 
 function validatedText(value: unknown, maxLength: number): string | null {
   if (typeof value !== "string" || value.length > maxLength || value.includes("\0")) return null;
@@ -26,6 +26,10 @@ export function parseCaseEdits(value: unknown): CaseEdits | undefined {
   if (!isRecord(value) || Object.keys(value).some((key) => !editableFields.includes(key))) return;
 
   const edits: CaseEdits = {};
+  if ("extendDelete" in value) {
+    if (value.extendDelete !== true) return;
+    edits.extendDelete = true;
+  }
   if ("title" in value) {
     const title = validatedText(value.title, 80);
     if (!title) return;
@@ -58,7 +62,7 @@ export function parseCaseEdits(value: unknown): CaseEdits | undefined {
 export function parseNewCase(value: unknown): CreateCaseReq | undefined {
   if (!isRecord(value)) return;
   const { type, consent, ...fields } = value;
-  if ((type !== "LTB_T6" && type !== "SMALL_CLAIMS") || consent !== true || "notes" in fields) return;
+  if ((type !== "LTB_T6" && type !== "SMALL_CLAIMS") || consent !== true || "notes" in fields || "extendDelete" in fields) return;
   const edits = parseCaseEdits(fields);
   if (!edits?.title || edits.hearingDate === null) return;
   const { title, hearingDate, details } = edits;
