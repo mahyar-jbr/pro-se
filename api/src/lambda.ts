@@ -23,9 +23,10 @@ const evidence = bucket ? {
     readEvidence(input, { converse, getFile: async () => bytes, log: consoleLogger, signal: AbortSignal.timeout(14_000) }),
 } : undefined;
 const env = envFromProcess();
-// A code-only rollout must fail closed until the stack can reconcile late POSTs.
-const caseStorage = bucket && process.env.CASE_STORAGE_EVENTS_READY === "true" ? createCaseStorage(bucket) : undefined;
-const http = handle(createApp(env, undefined, createModelAi({ converse, log: consoleLogger }), speech(), evidence, caseStorage));
+// Reconciliation runs during staging and rollback, even while HTTP deletion is disabled.
+const caseStorage = bucket ? createCaseStorage(bucket) : undefined;
+const deletionStorage = process.env.CASE_DELETION_ENABLED === "true" ? caseStorage : undefined;
+const http = handle(createApp(env, undefined, createModelAi({ converse, log: consoleLogger }), speech(), evidence, deletionStorage));
 
 /** Lambda's handler: Function URL requests, or a self-test from a direct invoke. */
 export const handler = async (event: unknown, context: unknown) => {

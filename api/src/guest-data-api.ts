@@ -25,7 +25,7 @@ export function createServiceRpc({ backendUrl, awsRegion, fetch: send = fetch }:
     sha256: Hash.bind(null, "sha256"),
   });
 
-  return async <T>(name: ServiceRpcName, args: object): Promise<T> => {
+  return async <T>(name: ServiceRpcName, args: object, signal?: AbortSignal): Promise<T> => {
     if (!origin || !signer) throw new Error("The guest database is unavailable.");
     const url = new URL(`/rest/rpc/${name}`, origin);
 
@@ -44,7 +44,7 @@ export function createServiceRpc({ backendUrl, awsRegion, fetch: send = fetch }:
       headers: request.headers,
       body,
       redirect: "error",
-      signal: AbortSignal.timeout(10_000),
+      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(10_000)]) : AbortSignal.timeout(10_000),
     });
     return readRpcResponse<T>(response);
   };

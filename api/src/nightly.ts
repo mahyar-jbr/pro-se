@@ -27,6 +27,9 @@ export type NightlyDeps = {
 
 /** How long to wait before checking again. The backend wakes in seconds. */
 export const RETRY_AFTER_MS = 20_000;
+const maxPurgeBatches = 20;
+const purgeWindowMs = 100_000;
+const purgeRequestMs = 20_000;
 
 /** What one night's check found. */
 export type NightlyResult = {
@@ -73,27 +76,61 @@ export async function runNightly(deps: NightlyDeps): Promise<NightlyResult> {
   }
   console.log(JSON.stringify({ type: "nightly", healthy, status, version: body.version }));
   const result: NightlyResult = { healthy, status, alerted: !healthy };
-  if (healthy && deps.purgeSecret) result.purge = await purgeCases(deps, deps.purgeSecret);
+  if (healthy && deps.purgeSecret) {
+    result.purge = await purgeCases(deps, deps.purgeSecret);
+    result.alerted = "error" in result.purge;
+  }
   if (deps.usage) result.usage = await watchUsage(deps.usage, deps);
   return result;
 }
 
 async function purgeCases(deps: NightlyDeps, secret: string): Promise<NonNullable<NightlyResult["purge"]>> {
-  try {
-    const response = await deps.fetch(`${deps.apiUrl.replace(/\/$/, "")}/purge`, {
-      method: "POST", headers: { "X-Purge-Secret": secret }, redirect: "error", signal: AbortSignal.timeout(25_000),
-    });
-    const result: { deletedCases?: unknown } = await response.json();
-    if (response.ok && typeof result.deletedCases === "number" &&
-      Number.isInteger(result.deletedCases) && result.deletedCases >= 0) {
-      console.log(JSON.stringify({ type: "purge", deletedCases: result.deletedCases }));
-      return { deletedCases: result.deletedCases };
+  const url = `${deps.apiUrl.replace(/\/$/, "")}/purge`;
+  const deadline = deps.now().getTime() + purgeWindowMs;
+  let deletedCases = 0;
+  let failedBatch = false;
+  let more = true;
+  for (let batch = 0; more && batch < maxPurgeBatches; batch++) {
+    const remaining = deadline - deps.now().getTime();
+    if (remaining <= 0) break;
+    try {
+      const response = await deps.fetch(url, {
+        method: "POST", headers: { "X-Purge-Secret": secret }, redirect: "error",
+        signal: AbortSignal.timeout(Math.min(remaining, purgeRequestMs)),
+      });
+      const continuation = response.headers.get("X-Purge-More");
+      if (response.status === 503 && continuation === "true") {
+        // Some files failed this sweep. SQL rotates those cases out briefly so the
+        // next batch can still process other cases. Report the failure after draining.
+        failedBatch = true;
+        void response.body?.cancel().catch(() => {});
+        continue;
+      }
+      if (!response.ok || (continuation !== "true" && continuation !== "false")) {
+        void response.body?.cancel().catch(() => {});
+        failedBatch = true;
+        break;
+      }
+      const { deletedCases: count } = await response.json() as { deletedCases?: unknown };
+      if (typeof count !== "number" || !Number.isInteger(count) || count < 0 || count > 25) {
+        failedBatch = true;
+        break;
+      }
+      deletedCases += count;
+      more = continuation === "true";
+    } catch {
+      failedBatch = true;
+      break;
     }
-  } catch {
-    // The request may have partly succeeded. The next purge can safely resume.
   }
-  await deps.alert("Shadowbox: /purge failed", "The nightly case cleanup did not finish. Check the API and retry the purge.");
-  return { error: true };
+  if (failedBatch || more) {
+    await deps.alert("Shadowbox: /purge failed", failedBatch
+      ? "One or more nightly case cleanup batches failed. Check the API and retry the purge."
+      : "Nightly case cleanup reached its work limit with more cases possible. Run another cleanup and check the backlog.");
+    return { error: true };
+  }
+  console.log(JSON.stringify({ type: "purge", deletedCases }));
+  return { deletedCases };
 }
 
 /** Emails the lines that newly passed 50% or 80%, then remembers them, so each goes out once a month. */
@@ -133,7 +170,7 @@ export const handler = async (event?: { dryRun?: boolean }): Promise<NightlyResu
   const bucket = process.env.STATE_BUCKET ?? "";
   return runNightly({
     apiUrl: process.env.API_URL ?? "",
-    purgeSecret: dryRun ? undefined : process.env.PURGE_SECRET,
+    purgeSecret: !dryRun && process.env.CASE_DELETION_ENABLED === "true" ? process.env.PURGE_SECRET : undefined,
     fetch,
     alert: async (subject, message) => {
       if (dryRun) {

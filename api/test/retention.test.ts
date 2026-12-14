@@ -2,7 +2,7 @@ import { DeleteObjectCommand, DeleteObjectsCommand, ListObjectsV2Command, type S
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/app.ts";
-import { caseStoragePrefix, createCaseStorage, type CaseStorage } from "../src/case-storage.ts";
+import { caseStoragePrefix, createCaseStorage, type CaseStorage, type CaseStorageScope } from "../src/case-storage.ts";
 import { caseStorageEventRecords, clearLateCaseObject, isStorageEvent, reconcileCaseStorage } from "../src/retention.ts";
 
 const origin = "https://backend.example.test";
@@ -22,6 +22,8 @@ const bearer = (jwt: string) => ({ Authorization: `Bearer ${jwt}` });
 function fixture() {
   let state: "ready" | "waiting" | "deleted" = "ready";
   const calls: string[] = [];
+  let purgedGuests = 20;
+  let dueCases = [scope];
   const storage = {
     clear: vi.fn<CaseStorage["clear"]>().mockResolvedValue(undefined),
     deleteObject: vi.fn<CaseStorage["deleteObject"]>().mockResolvedValue(undefined),
@@ -39,8 +41,8 @@ function fixture() {
       state = "deleted";
       return Response.json(true);
     }
-    if (path === "purge_expired_guests") return Response.json(20);
-    if (path === "take_due_case_deletions") return Response.json([scope]);
+    if (path === "purge_expired_guests") return Response.json(purgedGuests);
+    if (path === "take_due_case_deletions") return Response.json(dueCases);
     if (path === "finish_due_case_deletion") return Response.json(true);
     if (path === "case_accepts_storage") return Response.json(state === "ready");
     throw new Error("Unexpected fixture call");
@@ -48,7 +50,11 @@ function fixture() {
   const env = { backendUrl: origin, publishableKey: "fictional-public-key", writeProof: "fictional-write-proof",
     purgeSecret: secret, awsRegion: "us-east-1", version: "fixture", fetch };
   const app = createApp(env, undefined, undefined, undefined, undefined, storage);
-  return { app, env, storage, calls, fetch, setState: (status: typeof state) => { state = status; } };
+  return {
+    app, env, storage, calls, fetch,
+    setState: (status: typeof state) => { state = status; },
+    setPurgeWork: (guests: number, cases: CaseStorageScope[]) => { purgedGuests = guests; dueCases = cases; },
+  };
 }
 
 function fixtureCredentials() {
@@ -98,13 +104,39 @@ describe("case retention routes", () => {
     for (const presented of [undefined, "x".repeat(513), "wrong-secret"]) expect((await purge(presented)).status).toBe(403);
     expect(f.calls).toEqual([]);
     f.storage.clear.mockRejectedValueOnce(new Error("fictional partial deletion"));
-    expect((await purge(secret)).status).toBe(503);
+    const failed = await purge(secret);
+    expect(failed.status).toBe(503);
+    expect(failed.headers.get("X-Purge-More")).toBe("true");
     expect(f.calls).toEqual(["purge_expired_guests", "take_due_case_deletions"]);
     const result = await purge(secret);
     expect(result.status).toBe(200);
+    expect(result.headers.get("X-Purge-More")).toBe("true");
     expect(await result.json()).toEqual({ deletedCases: 21 });
     expect(f.calls.at(-1)).toBe("finish_due_case_deletion");
     expect(f.fetch.mock.calls.every(([, init]) => new Headers(init?.headers).get("Authorization")?.startsWith("AWS4-HMAC-SHA256"))).toBe(true);
+  });
+
+  it("signals continuation when only the personal batch fills and stops on an empty batch", async () => {
+    fixtureCredentials();
+    const f = fixture();
+    const purge = () => f.app.request("/purge", { method: "POST", headers: { "X-Purge-Secret": secret } });
+    const personal = Array.from({ length: 5 }, () => ({ userId: subject, caseId: crypto.randomUUID() }));
+    f.setPurgeWork(0, personal);
+    const full = await purge();
+    expect(full.headers.get("X-Purge-More")).toBe("true");
+    expect(await full.json()).toEqual({ deletedCases: 5 });
+    f.setPurgeWork(0, []);
+    const done = await purge();
+    expect(done.headers.get("X-Purge-More")).toBe("false");
+    expect(await done.json()).toEqual({ deletedCases: 0 });
+  });
+
+  it("leaves HTTP deletion unable to mark any case when the rollout gate is off", async () => {
+    const f = fixture();
+    const staged = createApp(f.env);
+    expect((await staged.request("/cases/" + caseId, { method: "DELETE", headers: bearer(owner) })).status).toBe(503);
+    expect((await staged.request("/purge", { method: "POST", headers: { "X-Purge-Secret": secret } })).status).toBe(503);
+    expect(f.calls).toEqual([]);
   });
 
   it("ignores Function URL events and preserves active storage while cleaning late uploads", async () => {
@@ -132,12 +164,17 @@ describe("case retention routes", () => {
     const event = { Records: [{ eventSource: "aws:sqs", messageId: "first", body },
       { eventSource: "aws:sqs", messageId: "second", body }] };
     expect(caseStorageEventRecords({ ...event, requestContext: {} })).toBeUndefined();
-    f.storage.deleteObject.mockRejectedValueOnce(new Error("fictional S3 interruption"));
+    const liveObjects = new Set([key]);
+    f.storage.deleteObject.mockImplementation(async (object) => { liveObjects.delete(object); })
+      .mockRejectedValueOnce(new Error("fictional S3 interruption"));
     const records = caseStorageEventRecords(event)!;
     expect(await reconcileCaseStorage(records, "test-bucket", f.storage, f.env))
       .toEqual({ batchItemFailures: [{ itemIdentifier: "first" }] });
+    expect(liveObjects.size).toBe(0);
     expect(await reconcileCaseStorage(records.slice(0, 1), "test-bucket", f.storage, f.env))
       .toEqual({ batchItemFailures: [] });
+    expect(liveObjects.size).toBe(0);
+    expect(f.storage.deleteObject).toHaveBeenCalledTimes(3);
   });
 
 });

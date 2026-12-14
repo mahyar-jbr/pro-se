@@ -28,6 +28,11 @@ Parameters:
     MinLength: 32
     MaxLength: 512
     Description: Shared secret the nightly check sends to POST /purge.
+  EnableCaseDeletion:
+    Type: String
+    Default: "false"
+    AllowedValues: ["false", "true"]
+    Description: Enable owner deletion and nightly purge only after the storage queue has passed staged verification.
   WriteProof:
     Type: String
     NoEcho: true
@@ -106,7 +111,7 @@ Resources:
           AMPLIFY_BACKEND_URL: !Ref BackendUrl
           AMPLIFY_BACKEND_PUBLISHABLE_KEY: !Ref PublishableKey
           EVIDENCE_BUCKET: !Ref EvidenceBucket
-          CASE_STORAGE_EVENTS_READY: "true"
+          CASE_DELETION_ENABLED: !Ref EnableCaseDeletion
           PURGE_SECRET: !Ref PurgeSecret
           NOVA_REGION: !Ref NovaRegion
           AI_PROVIDER: !Ref AiProvider
@@ -156,6 +161,8 @@ Resources:
             Queue: !GetAtt LateCaseObjectQueue.Arn
             BatchSize: 5
             FunctionResponseTypes: [ReportBatchItemFailures]
+            ScalingConfig:
+              MaximumConcurrency: 2
 
   # Evidence files and hearing packs. Private, encrypted, HTTPS only. The browser
   # uploads with a pre-signed POST, so CORS allows POST from our app only. The
@@ -215,12 +222,21 @@ Resources:
 
   # A POST already in flight as its signature expires can finish after the case
   # sweep. Keep retries in an encrypted queue so a brief backend outage does not lose cleanup.
+  LateCaseObjectDeadLetterQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      SqsManagedSseEnabled: true
+      MessageRetentionPeriod: 1209600
+
   LateCaseObjectQueue:
     Type: AWS::SQS::Queue
     Properties:
       SqsManagedSseEnabled: true
       VisibilityTimeout: 180
-      MessageRetentionPeriod: 1209600
+      MessageRetentionPeriod: 345600
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt LateCaseObjectDeadLetterQueue.Arn
+        maxReceiveCount: 5
 
   LateCaseObjectRule:
     Type: AWS::Events::Rule
@@ -237,11 +253,13 @@ Resources:
       Targets:
         - Id: LiveCaseStorage
           Arn: !GetAtt LateCaseObjectQueue.Arn
+          DeadLetterConfig:
+            Arn: !GetAtt LateCaseObjectDeadLetterQueue.Arn
 
   LateCaseObjectQueuePolicy:
     Type: AWS::SQS::QueuePolicy
     Properties:
-      Queues: [!Ref LateCaseObjectQueue]
+      Queues: [!Ref LateCaseObjectQueue, !Ref LateCaseObjectDeadLetterQueue]
       PolicyDocument:
         Version: "2012-10-17"
         Statement:
@@ -249,10 +267,46 @@ Resources:
             Principal:
               Service: events.amazonaws.com
             Action: sqs:SendMessage
-            Resource: !GetAtt LateCaseObjectQueue.Arn
+            Resource:
+              - !GetAtt LateCaseObjectQueue.Arn
+              - !GetAtt LateCaseObjectDeadLetterQueue.Arn
             Condition:
               ArnEquals:
                 aws:SourceArn: !GetAtt LateCaseObjectRule.Arn
+
+  LateCaseObjectAgeAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: Late case object cleanup messages are waiting more than ten minutes.
+      Namespace: AWS/SQS
+      MetricName: ApproximateAgeOfOldestMessage
+      Dimensions:
+        - Name: QueueName
+          Value: !GetAtt LateCaseObjectQueue.QueueName
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 2
+      Threshold: 600
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertTopic]
+
+  LateCaseObjectDeadLetterAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: Late case object cleanup messages require review and replay.
+      Namespace: AWS/SQS
+      MetricName: ApproximateNumberOfMessagesVisible
+      Dimensions:
+        - Name: QueueName
+          Value: !GetAtt LateCaseObjectDeadLetterQueue.QueueName
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 0
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertTopic]
 
   AlertTopic:
     Type: AWS::SNS::Topic
@@ -267,7 +321,7 @@ Resources:
     Type: AWS::Serverless::Function
     Properties:
       Handler: nightly.handler
-      Timeout: 90
+      Timeout: 180
       Environment:
         Variables:
           API_URL: !GetAtt ApiFunctionUrl.FunctionUrl
@@ -275,6 +329,7 @@ Resources:
           APP_NAME: !Ref AppName
           STATE_BUCKET: !Ref EvidenceBucket
           PURGE_SECRET: !Ref PurgeSecret
+          CASE_DELETION_ENABLED: !Ref EnableCaseDeletion
       Policies:
         - SNSPublishMessagePolicy:
             TopicName: !GetAtt AlertTopic.TopicName

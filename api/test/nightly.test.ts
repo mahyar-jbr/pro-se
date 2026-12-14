@@ -29,6 +29,9 @@ function setup(...answers: (Response | Error)[]) {
 
 const down = () => Response.json({ ok: false, version: "v", db: "down" }, { status: 503 });
 const ok = () => Response.json({ ok: true, version: "v", db: "ok" });
+const batch = (deletedCases: number, more: boolean) => Response.json({ deletedCases }, {
+  headers: { "X-Purge-More": String(more) },
+});
 
 describe("runNightly", () => {
   it("stays quiet when /health is ok", async () => {
@@ -70,7 +73,7 @@ it("calls the protected purge after health using a secret header", async () => {
   const send: typeof fetch = async (input, init) => {
     if (String(input).endsWith("/health")) return ok();
     calls.push(init ?? {});
-    return Response.json({ deletedCases: 4 });
+    return batch(4, false);
   };
   expect(await runNightly({ ...deps, fetch: send, purgeSecret: "fictional-secret" }))
     .toMatchObject({ healthy: true, purge: { deletedCases: 4 } });
@@ -84,4 +87,48 @@ it("alerts on failed purge without exposing the response body or secret", async 
   expect(await runNightly({ ...deps, purgeSecret: "fictional-secret" })).toMatchObject({ purge: { error: true } });
   expect(alerts[0].subject).toBe("Shadowbox: /purge failed");
   expect(JSON.stringify(alerts)).not.toMatch(/fictional-private-message|fictional-secret/);
+});
+
+
+it("drains full guest and personal batches, including exact boundaries", async () => {
+  const { deps, alerts, urls } = setup(ok(), batch(20, true), batch(5, true), batch(2, false));
+  expect(await runNightly({ ...deps, purgeSecret: "fixture" }))
+    .toMatchObject({ alerted: false, purge: { deletedCases: 27 } });
+  expect(urls.filter((url) => url.endsWith("/purge"))).toHaveLength(3);
+  expect(alerts).toEqual([]);
+});
+
+it("keeps draining after a partial failure and alerts rather than reporting completion", async () => {
+  const partial = Response.json({ private: "never report this" }, { status: 503, headers: { "X-Purge-More": "true" } });
+  const { deps, alerts, urls } = setup(ok(), partial, batch(25, true), batch(0, false));
+  expect(await runNightly({ ...deps, purgeSecret: "fixture" }))
+    .toMatchObject({ alerted: true, purge: { error: true } });
+  expect(urls).toHaveLength(4);
+  expect(alerts).toHaveLength(1);
+  expect(JSON.stringify(alerts)).not.toContain("never report this");
+});
+
+it("alerts when a full backlog hits the batch ceiling", async () => {
+  const { deps, alerts, urls } = setup(ok(), batch(25, true));
+  expect(await runNightly({ ...deps, purgeSecret: "fixture" }))
+    .toMatchObject({ alerted: true, purge: { error: true } });
+  expect(urls.filter((url) => url.endsWith("/purge"))).toHaveLength(20);
+  expect(alerts[0].message).toContain("work limit");
+});
+
+it("halts at the wall clock limit and alerts about remaining work", async () => {
+  const { deps, alerts, urls } = setup(ok(), batch(25, true));
+  let ticks = 0;
+  const now = () => new Date([0, 0, 70_000, 100_000][Math.min(ticks++, 3)]);
+  expect(await runNightly({ ...deps, now, purgeSecret: "fixture" }))
+    .toMatchObject({ alerted: true, purge: { error: true } });
+  expect(urls.filter((url) => url.endsWith("/purge"))).toHaveLength(2);
+  expect(alerts[0].message).toContain("work limit");
+});
+
+it("alerts instead of treating an old or incomplete purge response as drained", async () => {
+  const { deps, alerts } = setup(ok(), Response.json({ deletedCases: 2 }));
+  expect(await runNightly({ ...deps, purgeSecret: "fixture" }))
+    .toMatchObject({ alerted: true, purge: { error: true } });
+  expect(alerts).toHaveLength(1);
 });

@@ -457,6 +457,31 @@ test("case deletion waits for forms and reads, closes uploads, cascades identify
   await assert.rejects(as("authenticated", "select * from private.completed_case_deletions", [], alice.jwt), { code: "42501" });
 });
 
+test("a pending case remains visible for retries without fresh signed exhibit links", async () => {
+  const target = await createOwned(alice.jwt);
+  const { exhibitId } = await reserveEvidence(alice.jwt, target.id);
+  const lease = randomUUID();
+  assert.equal((await claimEvidence(alice.jwt, exhibitId, lease)).status, "ready");
+  await finishEvidence(alice.jwt, exhibitId, lease, {
+    title: "Fictional file", summary: "Fictional evidence", maskedText: "", events: [],
+  });
+  const withLinks = { ...transport, userExhibitFile: async (_id, exhibit) =>
+    exhibit.contentType ? "https://s3.example.test/fixture-link" : undefined };
+  const before = (await readCase(withLinks, alice, target.id)).body;
+  assert.equal(before.canExtendDelete, true);
+  assert.equal(before.exhibits[0].fileUrl, "https://s3.example.test/fixture-link");
+
+  assert.equal((await beginDelete(alice.jwt, target.id)).status, "waiting");
+  const pending = await readCase(withLinks, alice, target.id);
+  assert.equal(pending.status, 200);
+  assert.equal(pending.body.canExtendDelete, false);
+  assert.equal(pending.body.exhibits[0].status, "read");
+  assert.equal(pending.body.exhibits[0].fileUrl, undefined);
+  assert.equal(pending.body.exhibits[0].contentType, undefined);
+  assert.equal(await claimEvidence(alice.jwt, exhibitId, randomUUID()), null);
+  assert.equal((await readCase(withLinks, blake, target.id)).status, 404);
+});
+
 test("upload reservations racing deletion either block cleanup for their forms or are refused", async () => {
   for (let i = 0; i < 5; i++) {
     const target = await createOwned(alice.jwt);
@@ -467,14 +492,18 @@ test("upload reservations racing deletion either block cleanup for their forms o
 
 test("guest creation prunes at most twenty expired guests and service purge only lists eligible bounded case batches", async () => {
   await pool.query("delete from public.cases where user_id is null and delete_after <= now()");
-  for (let i = 0; i < 23; i++) {
+  for (let i = 0; i < 45; i++) {
     await pool.query(`insert into public.cases (user_id, guest_token_hash, type, title, created_at)
       values (null, $1, 'LTB_T6', 'Expired guest', now() - interval '25 hours')`, [randomBytes(32)]);
   }
   const guest = await guestCase();
   const stale = async () => (await pool.query("select id from public.cases where user_id is null and delete_after <= now()")).rowCount;
-  assert.equal(await stale(), 3);
-  assert.equal(await rpc("service_role", "select public.purge_expired_guests() as result"), 3);
+  assert.equal(await stale(), 25);
+  const prune = () => rpc("service_role", "select public.purge_expired_guests() as result");
+  assert.equal(await prune(), 20);
+  assert.equal(await stale(), 5);
+  assert.equal(await prune(), 5);
+  assert.equal(await prune(), 0);
   assert.equal(await stale(), 0);
   assert.equal((await readCase(transport, guest.access, guest.id)).status, 200);
 
@@ -482,19 +511,34 @@ test("guest creation prunes at most twenty expired guests and service purge only
   assert.equal(await rpc("service_role", "select public.finish_due_case_deletion($1, $2) as result", [active.id, blake.jwt]), false);
   assert.equal(await rpc("service_role", "select public.case_accepts_storage($1, $2) as result", [active.id, blake.jwt]), true);
   assert.equal(await rpc("service_role", "select public.case_accepts_storage($1, $2) as result", [active.id, alice.jwt]), false);
-  for (let i = 0; i < 7; i++) {
-    await pool.query(`insert into public.cases (user_id, type, title, consent_at, created_at)
-      values ($1, 'LTB_T6', 'Expired fixture', now(), now() - interval '32 days')`, [alice.jwt]);
-  }
+  const { rows: expiredCases } = await pool.query(`insert into public.cases (user_id, type, title, consent_at, created_at)
+    select $1, 'LTB_T6', 'Expired fixture', now(), now() - interval '32 days'
+    from generate_series(1, 11) returning id`, [alice.jwt]);
   await assert.rejects(as("authenticated", "select public.take_due_case_deletions()", [], alice.jwt), { code: "42501" });
   await assert.rejects(as("anon", "select public.purge_expired_guests()"), { code: "42501" });
-  const first = await rpc("service_role", "select public.take_due_case_deletions() as result");
-  const second = await rpc("service_role", "select public.take_due_case_deletions() as result");
+  const pick = () => rpc("service_role", "select public.take_due_case_deletions() as result");
+  const finish = ({ caseId, userId }) => rpc("service_role",
+    "select public.finish_due_case_deletion($1, $2) as result", [caseId, userId]);
+  const first = await pick();
+  const second = await pick();
+  const third = await pick();
   assert.equal(first.length, 5);
-  assert(second.length > 0 && second.length <= 5);
-  assert(first.every(({ caseId }) => caseId !== active.id && second.every((row) => row.caseId !== caseId)));
-  for (const { caseId, userId } of first) {
-    assert.equal(await rpc("service_role", "select public.finish_due_case_deletion($1, $2) as result", [caseId, "not-owner"]), false);
-    assert.equal(await rpc("service_role", "select public.finish_due_case_deletion($1, $2) as result", [caseId, userId]), true);
-  }
+  assert.equal(second.length, 5);
+  assert(third.length > 0 && third.length <= 5);
+  assert.deepEqual(await pick(), []);
+  const selected = [...first, ...second, ...third];
+  const distinct = new Set(selected.map(({ caseId }) => caseId));
+  assert.equal(distinct.size, selected.length);
+  assert(!distinct.has(active.id));
+  assert(expiredCases.every(({ id }) => distinct.has(id)));
+
+  // Simulate a failed sweep for one case, finish the others, then retry after cooldown.
+  const [failed, ...successful] = selected;
+  assert.equal(await finish({ ...failed, userId: "not-owner" }), false);
+  for (const row of successful) assert.equal(await finish(row), true);
+  assert.deepEqual(await pick(), []);
+  await pool.query("update public.cases set purge_attempted_at = now() - interval '2 minutes' where id = $1", [failed.caseId]);
+  assert.deepEqual(await pick(), [failed]);
+  assert.equal(await finish(failed), true);
+  assert.equal(await finish(failed), false);
 });

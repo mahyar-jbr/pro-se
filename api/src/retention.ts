@@ -12,6 +12,9 @@ const unauthorized = { error: { code: "unauthorized", message: "Sign in to manag
 const refused = { error: { code: "forbidden", message: "This action is unavailable." } } satisfies ApiError;
 const missing = { error: { code: "not_found", message: "We couldn't find that case." } } satisfies ApiError;
 const failed = { error: { code: "server_error", message: "Something went wrong on our side. Try again in a minute." } } satisfies ApiError;
+const guestBatchLimit = 20;
+const personalBatchLimit = 5;
+
 type Deletion = { status: "ready" | "deleted" } | { status: "waiting"; retryAfter: number };
 
 function validSecret(value: string | undefined, secret: string | undefined): boolean {
@@ -56,12 +59,15 @@ export function registerRetention(app: Hono, env: AppEnv, access: ReturnType<typ
     if (!validSecret(c.req.header("X-Purge-Secret"), env.purgeSecret)) return c.json(refused, 403);
     if (!storage) return c.json(failed, 503);
     try {
-      let deletedCases = await serviceRpc<number>("purge_expired_guests", {});
-      const due = await serviceRpc<CaseStorageScope[]>("take_due_case_deletions", {});
-      const deadline = AbortSignal.timeout(8_000);
+      const deadline = AbortSignal.any([c.req.raw.signal, AbortSignal.timeout(18_000)]);
+      let deletedCases = await serviceRpc<number>("purge_expired_guests", {}, deadline);
+      const due = await serviceRpc<CaseStorageScope[]>("take_due_case_deletions", {}, deadline);
+      // The aggregate may be small even when one class filled its entire batch.
+      c.header("X-Purge-More", String(deletedCases === guestBatchLimit || due.length === personalBatchLimit));
+      const sweepDeadline = AbortSignal.any([deadline, AbortSignal.timeout(8_000)]);
       const outcomes = await Promise.allSettled(due.map(async (scope) => {
-        await storage.clear(scope, deadline);
-        return serviceRpc<boolean>("finish_due_case_deletion", { p_case_id: scope.caseId, p_user_id: scope.userId });
+        await storage.clear(scope, sweepDeadline);
+        return serviceRpc<boolean>("finish_due_case_deletion", { p_case_id: scope.caseId, p_user_id: scope.userId }, deadline);
       }));
       if (outcomes.some((outcome) => outcome.status === "rejected")) return c.json(failed, 503);
       deletedCases += outcomes.filter((outcome) => outcome.status === "fulfilled" && outcome.value).length;
