@@ -665,7 +665,7 @@ export function Rehearsal() {
         begin={(status === "starting" || status === "failed") && arrival ? arrival : undefined}
         cast={{ faces, mouth }}
       />
-      {status !== "failed" && !crisis && <PhaseTrack phase={phase} />}
+      {status !== "failed" && !crisis && <PhaseTrack phase={phase} keyboardScroll={wide} />}
     </>
   );
   const roundNumber = caseState.status === "ready" ? caseState.data.rounds.filter((r) => r.id !== roundId).length + 1 : (arrived?.round ?? 1);

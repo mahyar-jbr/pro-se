@@ -288,6 +288,10 @@
     overscroll-behavior: contain;
   }
 
+  .round__top > .sb-phases > .sb-phases__parts:focus-visible {
+    outline-offset: calc(-1 * var(--focus-ring));
+  }
+
   .round__dock {
     grid-area: dock;
     position: static;

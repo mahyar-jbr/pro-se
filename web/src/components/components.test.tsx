@@ -366,6 +366,17 @@ it("hangs each part by its icon, and brings a new part's card for three seconds 
   }
 });
 
+it("makes the desktop phase list a named tab stop without adding one to the phone track", async () => {
+  const { PhaseTrack } = await import("./round");
+  const { rerender } = render(<PhaseTrack phase="roll_call" />);
+  expect(screen.getByRole("list").hasAttribute("tabindex")).toBe(false);
+
+  rerender(<PhaseTrack phase="roll_call" keyboardScroll />);
+  const list = screen.getByRole("list", { name: "Parts of the hearing" });
+  await userEvent.tab();
+  expect(document.activeElement).toBe(list);
+});
+
 it("on Before you start, lists the parts with none under way and no card", async () => {
   const { PhaseTrack } = await import("./round");
   render(<PhaseTrack phase="roll_call" before />);

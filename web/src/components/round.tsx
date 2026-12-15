@@ -274,7 +274,7 @@ const FOLD_MS = 200;
  * and what's next in one sentence. `before`, on Before you start, marks the first part without
  * saying it's under way.
  */
-export function PhaseTrack(props: { phase: Phase; before?: boolean }) {
+export function PhaseTrack(props: { phase: Phase; before?: boolean; keyboardScroll?: boolean }) {
   const index = Math.max(
     0,
     PHASES.findIndex((p) => p.id === props.phase),
@@ -321,7 +321,12 @@ export function PhaseTrack(props: { phase: Phase; before?: boolean }) {
       <p className="sb-phases__title" aria-hidden="true">
         Parts of the hearing
       </p>
-      <ol className="sb-phases__parts" ref={list}>
+      <ol
+        className="sb-phases__parts"
+        ref={list}
+        tabIndex={props.keyboardScroll ? 0 : undefined}
+        aria-label={props.keyboardScroll ? "Parts of the hearing" : undefined}
+      >
         {PHASES.map((p, i) => {
           const state = i < index ? "done" : i === index ? "current" : "next";
           const Icon = PART_ICONS[p.id];
