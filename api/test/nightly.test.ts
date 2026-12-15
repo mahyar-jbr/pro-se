@@ -85,7 +85,7 @@ it("calls the protected purge after health using a secret header", async () => {
 it("alerts on failed purge without exposing the response body or secret", async () => {
   const { deps, alerts } = setup(ok(), Response.json({ diagnostic: "fictional-private-message" }, { status: 503 }));
   expect(await runNightly({ ...deps, purgeSecret: "fictional-secret" })).toMatchObject({ purge: { error: true } });
-  expect(alerts[0].subject).toBe("Shadowbox: /purge failed");
+  expect(alerts[0].subject).toBe("Nolo: /purge failed");
   expect(JSON.stringify(alerts)).not.toMatch(/fictional-private-message|fictional-secret/);
 });
 
