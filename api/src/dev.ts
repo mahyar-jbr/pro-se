@@ -5,13 +5,14 @@ import { cors } from "hono/cors";
 import { createScriptedApi } from "../stubs/index.ts";
 import { createApp, envFromProcess } from "./app.ts";
 
-const mode = process.env.SHADOWBOX_API_MODE;
-const fixtureToken = process.env.SHADOWBOX_FIXTURE_USER_TOKEN;
+// Old local scripts still work. An explicitly supplied Nolo setting wins.
+const mode = process.env.NOLO_API_MODE ?? process.env.SHADOWBOX_API_MODE;
+const fixtureToken = process.env.NOLO_FIXTURE_USER_TOKEN ?? process.env.SHADOWBOX_FIXTURE_USER_TOKEN;
 const scripted = mode === "local-scripted" ? createScriptedApi({
   mode,
   fixtureUser: (headers) => fixtureToken && headers.get("Authorization") === `Bearer ${fixtureToken}`
     ? "local-fixture-user" : undefined,
-  purgeSecret: process.env.SHADOWBOX_FIXTURE_PURGE_SECRET,
+  purgeSecret: process.env.NOLO_FIXTURE_PURGE_SECRET ?? process.env.SHADOWBOX_FIXTURE_PURGE_SECRET,
 }) : undefined;
 
 const app = createApp(envFromProcess(), scripted && ((local) => {

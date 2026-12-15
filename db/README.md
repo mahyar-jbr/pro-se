@@ -80,7 +80,7 @@ To exercise the real HTTP route, start a disposable Amplify Gen 3 backend using 
 
 ```sh
 cd api
-env -u SHADOWBOX_API_MODE -u AWS_PROFILE -u AWS_SESSION_TOKEN \
+env -u NOLO_API_MODE -u SHADOWBOX_API_MODE -u AWS_PROFILE -u AWS_SESSION_TOKEN \
   AWS_ACCESS_KEY_ID=local AWS_SECRET_ACCESS_KEY=local AWS_REGION=us-east-1 \
   AMPLIFY_BACKEND_URL=http://127.0.0.1:3001 npm run dev
 ```

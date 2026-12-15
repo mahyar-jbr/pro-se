@@ -11,7 +11,8 @@ const cwd = fileURLToPath(new URL("../", import.meta.url));
 const fixture = {
   ...process.env, NODE_ENV: "development", PORT: "0", APP_VERSION: "local-test", AMPLIFY_BACKEND_URL: undefined,
   AWS_LAMBDA_FUNCTION_NAME: undefined, AWS_LAMBDA_RUNTIME_API: undefined, AWS_EXECUTION_ENV: undefined, LAMBDA_TASK_ROOT: undefined,
-  SHADOWBOX_API_MODE: "local-scripted", SHADOWBOX_FIXTURE_USER_TOKEN: "fictional-user", SHADOWBOX_FIXTURE_PURGE_SECRET: "fictional-purge",
+  NOLO_API_MODE: "local-scripted", NOLO_FIXTURE_USER_TOKEN: "fictional-user", NOLO_FIXTURE_PURGE_SECRET: "fictional-purge",
+  SHADOWBOX_API_MODE: undefined, SHADOWBOX_FIXTURE_USER_TOKEN: undefined, SHADOWBOX_FIXTURE_PURGE_SECRET: undefined,
 };
 
 async function withServer(env: NodeJS.ProcessEnv, run: (base: string) => Promise<void>) {
@@ -141,8 +142,8 @@ it("serves all 16 contract routes over HTTP and completes the scripted hearing",
   });
 }, 15_000);
 
-it("keeps the standard health and requires a backend for guest creation in normal local mode", async () => {
-  await withServer({ ...fixture, SHADOWBOX_API_MODE: undefined }, async (base) => {
+it("keeps the standard health and requires a backend when the Nolo setting overrides the old scripted flag", async () => {
+  await withServer({ ...fixture, NOLO_API_MODE: "", SHADOWBOX_API_MODE: "local-scripted" }, async (base) => {
     const health = await fetch(base + "/health", { signal: AbortSignal.timeout(4_000) });
     expect(health.status).toBe(503);
     expect(await health.json()).toEqual({ ok: false, version: "local-test", db: "down" });
@@ -150,6 +151,26 @@ it("keeps the standard health and requires a backend for guest creation in norma
     expect(guest.status).toBe(500);
     expect(guest.headers.get("Cache-Control")).toBe("no-store");
     expect(await guest.json()).toMatchObject({ error: { code: "server_error" } });
+  });
+}, 10_000);
+
+it("accepts the legacy local-only variables and gives the Nolo fixture credential precedence", async () => {
+  const legacy = {
+    ...fixture, NOLO_API_MODE: undefined, NOLO_FIXTURE_PURGE_SECRET: undefined,
+    SHADOWBOX_API_MODE: "local-scripted", SHADOWBOX_FIXTURE_USER_TOKEN: "fictional-legacy-user",
+    SHADOWBOX_FIXTURE_PURGE_SECRET: "fictional-legacy-purge",
+  };
+  await withServer({ ...legacy, NOLO_FIXTURE_USER_TOKEN: undefined }, async (base) => {
+    const response = await fetch(base + "/cases", { headers: { Authorization: "Bearer fictional-legacy-user" } });
+    expect(response.status).toBe(200);
+    expect((await fetch(base + "/purge", {
+      method: "POST", headers: { "X-Purge-Secret": "fictional-legacy-purge" },
+    })).status).toBe(200);
+  });
+  await withServer(legacy, async (base) => {
+    const cases = (token: string) => fetch(base + "/cases", { headers: { Authorization: `Bearer ${token}` } });
+    expect((await cases("fictional-legacy-user")).status).toBe(401);
+    expect((await cases("fictional-user")).status).toBe(200);
   });
 }, 10_000);
 

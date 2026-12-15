@@ -18,7 +18,7 @@ The Nolo API: one Hono app that serves every route in `contract.ts`. In AWS it r
 cd api
 npm ci
 npm run dev            # http://127.0.0.1:8787; set AMPLIFY_BACKEND_URL=http://localhost:3001 to use the local backend
-SHADOWBOX_API_MODE=local-scripted npm run dev
+NOLO_API_MODE=local-scripted npm run dev
 npm test
 npm run typecheck
 npm run bundle         # dist/lambda.mjs and dist/nightly.mjs
