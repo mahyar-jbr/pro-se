@@ -50,6 +50,7 @@ Copy `.env.example` to `.env.local` to point the app at a real backend.
 | Setting | What it does |
 |---|---|
 | `VITE_API_BASE_URL` | The API's address, for example its Lambda Function URL. Empty in `npm run dev` means the mock |
+| `VITE_SITE_ORIGIN` | Optional. The approved public HTTPS origin for the social preview. It defaults to the existing hosted origin. This setting has no effect on API or sign-in requests. |
 | `AMPLIFY_BACKEND_URL`, `AMPLIFY_BACKEND_PUBLISHABLE_KEY` | Gen 3's backend address and publishable key, both public, for sign-in through Gen 3's own client. Amplify sets them for every build. For a local run against a backend, set them in the shell (`aws amplifygen3 backend info` prints them), not in `.env.local` |
 | `VITE_MOCK_API` | `1` uses the mock even when an API address is set |
 | `VITE_FIXTURE_USER_TOKEN` | Dev only. Signs in on this device and sends this token, for the local API's signed-in routes. Use the API's `NOLO_FIXTURE_USER_TOKEN` |
