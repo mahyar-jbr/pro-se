@@ -270,10 +270,143 @@
   }
 }
 
-/* A short laptop window (a 1440×900 screen leaves the browser about 790px): the parts of the
-   hearing keep to the room's height and their list scrolls (the current part kept in view), so the
-   record keeps room for a whole reply. The new part's card still covers the whole column. */
+/* A short laptop window (a 1440×900 screen leaves the browser about 790px): the room becomes a
+   letterbox, the parts of the hearing keep to its height and their list scrolls (the current part
+   kept in view), the typed dock tightens and the edges give back space, so the record keeps room
+   for a whole reply. The new part's card still covers the whole column. Nothing here moves. */
 @media (min-width: 960px) and (max-height: 1000px) {
+  .round__spread {
+    padding-bottom: var(--space-3);
+  }
+
+  .round__top {
+    padding-top: var(--space-3);
+    padding-bottom: var(--space-2);
+  }
+
+  /* The same 2:1 room, seen through a band from 16% to 84% of its height. Every face, name card,
+     bubble, voice bar and the lamp stay; only the clock and the floor in front of your table leave.
+     The art slides up behind the band, so every layer keeps its place, the light and focus too. */
+  .round__top .sb-room {
+    aspect-ratio: 50 / 17;
+    overflow: hidden;
+    border-radius: var(--radius-chip);
+  }
+
+  .round__top .sb-room__art {
+    translate: 0 -16%;
+  }
+
+  /* Your table is out of the band, so your card (and your voice bars) hang beside your head */
+  .round__top .sb-room__placard--you,
+  .round__top .sb-room[data-speaking="you"] .sb-room__voice {
+    left: 72%;
+    top: 76%;
+  }
+
+  /* Paused: the tag sits in the middle of the band */
+  .round__top .sb-room__paused {
+    top: 50%;
+  }
+
+  /* The answer box starts at two lines and grows to five as you write; where a box can't size
+     to its words, it stays at two lines and scrolls. */
+  .round__dock textarea.sb-field__input {
+    --sb-answer-edge: calc(22px + 2 * var(--border-hair));
+    min-height: calc(2lh + var(--sb-answer-edge));
+    height: calc(2lh + var(--sb-answer-edge));
+    max-height: calc(5lh + var(--sb-answer-edge));
+  }
+
+  @supports (field-sizing: content) {
+    .round__dock textarea.sb-field__input {
+      field-sizing: content;
+      height: auto;
+    }
+  }
+
+  /* The word count joins the buttons' row, between Use the mic and Send answer. The field and the
+     row lend their parts to the dock's grid; the order on screen matches the order they're read in
+     for everything you can press. */
+  .round__dock .sb-dock__typed {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: var(--space-4);
+  }
+
+  .round__dock .sb-dock__typed > :is(.sb-field, .sb-dock__row) {
+    display: contents;
+  }
+
+  .round__dock .sb-dock__typed > *,
+  .round__dock .sb-dock__typed > .sb-field > * {
+    grid-column: 1 / -1;
+  }
+
+  .round__dock .sb-dock__typed > .sb-dock__row > :first-child {
+    grid-column: 1;
+    order: 1;
+  }
+
+  .round__dock .sb-dock__typed > .sb-field > .sb-field__count {
+    grid-column: 2;
+    order: 2;
+    justify-self: end;
+  }
+
+  .round__dock .sb-dock__typed > .sb-dock__row > :last-child {
+    grid-column: 3;
+    order: 3;
+  }
+
+  /* The free legal help card keeps every word and link, set tighter so it fits the record whole:
+     its links flow in a row and wrap, each still a full-size target in the help green, underlined,
+     with its icon. */
+  .round__page .sb-notice--help {
+    padding: var(--space-3);
+  }
+
+  .round__page .sb-notice--help .sb-notice__body {
+    gap: 4px;
+  }
+
+  .round__page .sb-notice--help .sb-notice__links {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: var(--space-5);
+    margin-top: 4px;
+  }
+
+  .round__page .sb-notice--help .sb-notice__links li {
+    padding: 0;
+  }
+
+  .round__page .sb-notice--help .sb-notice__links li + li {
+    box-shadow: none;
+  }
+
+  .round__page .sb-notice--help .sb-notice__links a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+
+  /* A new part's card keeps to the column at the room's new height: its name and line take the
+     sizes the parts list uses */
+  .round__top .sb-partcard {
+    gap: 4px;
+    padding: var(--space-3) 14px;
+  }
+
+  .round__top .sb-partcard__name {
+    font-size: 1.25rem;
+  }
+
+  .round__top .sb-partcard__line {
+    font-size: 0.875rem;
+    line-height: 1.45;
+  }
+
   .round__top > .sb-phases {
     display: flex;
     flex-direction: column;
