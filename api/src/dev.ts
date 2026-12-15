@@ -27,5 +27,5 @@ const port = Number(process.env.PORT ?? 8787);
 // Requests to this listener are always local, so they share one guest IP bucket.
 serve({ fetch: (request) => app.fetch(request, { requestContext: { http: { sourceIp: "127.0.0.1" } } }),
   hostname: "127.0.0.1", port }, (address) => {
-  console.log(`Shadowbox API on http://${address.address}:${address.port}`);
+  console.log(`Nolo API on http://${address.address}:${address.port}`);
 });

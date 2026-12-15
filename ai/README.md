@@ -1,6 +1,6 @@
 # AI module
 
-Everything Shadowbox asks of a language model, and the plain code around it. The API's routes call four functions, typed as `AiModule` in `api/contract.ts`: `openRound`, `turn`, `readEvidence` and `score`. Nothing else calls a model.
+Everything Nolo asks of a language model, and the plain code around it. The API's routes call four functions, typed as `AiModule` in `api/contract.ts`: `openRound`, `turn`, `readEvidence` and `score`. Nothing else calls a model.
 
 The model is a setting (D90). With `AI_PROVIDER=anthropic`, calls go to Claude Haiku 5.5 through the Anthropic API, with US-only inference, and the key comes from one SSM SecureString. Otherwise they go to Amazon Nova 2 Lite on Bedrock through the `us.` profile. Both providers take the same request, so prompts, the one retry, the pause after a throttle or access error, and the log lines are the same.
 

@@ -10,7 +10,7 @@ const repoRoot = fileURLToPath(new URL("..", import.meta.url));
 /** Night (SB-73) only where the build sets VITE_NIGHT_THEME=1: index.html's first-paint script reads this mark. */
 function nightFlag(on: boolean): Plugin {
   return {
-    name: "shadowbox-night-flag",
+    name: "nolo-night-flag",
     transformIndexHtml: (html) => (on ? html.replace('<html lang="en">', '<html lang="en" data-night="1">') : html),
   };
 }

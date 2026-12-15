@@ -1,7 +1,7 @@
 /**
  * Runs after `vite build`. Puts the landing page's HTML into dist/index.html,
  * so a reader that doesn't run JavaScript (a search bot, an AI judge, a slow
- * phone) still gets the headline, what Shadowbox does, the three rules and the
+ * phone) still gets the headline, what Nolo does, the three rules and the
  * link to the sample case. React replaces it when the app starts.
  *
  * Not server rendering: it runs once, here, at build time. Fails the build if

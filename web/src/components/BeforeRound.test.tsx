@@ -43,7 +43,7 @@ it("explains first, then hears the person's own words before the round", async (
   renderCheck((m) => done.push(m));
   expect(screen.getByRole("heading", { level: 1, name: "Check your microphone" })).toBeTruthy();
   expect(screen.getByText(VOICE_NOTICE)).toBeTruthy();
-  expect(screen.getByText("Shadowbox only gets the words, never a recording.")).toBeTruthy();
+  expect(screen.getByText("Nolo only gets the words, never a recording.")).toBeTruthy();
   expect(FakeRecognition.instances).toHaveLength(0); // no prompt before the explanation
 
   // The browser can fetch on-device speech, so there's a choice: a switch, off until it's on the device
@@ -104,7 +104,7 @@ it("says only what's true about on-device speech", async () => {
   await Promise.resolve();
   expect(screen.queryByText("This browser turns your speech into text on this device.")).toBeNull();
   expect(screen.queryByRole("switch")).toBeNull();
-  expect(screen.getByText("Shadowbox only gets the words, never a recording.")).toBeTruthy();
+  expect(screen.getByText("Nolo only gets the words, never a recording.")).toBeTruthy();
 });
 
 it("when nothing comes through, offers the microphone again or typing", async () => {

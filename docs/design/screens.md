@@ -21,7 +21,7 @@ Landing
                          └──── Start round N+1 ──────── BetweenRounds ─► HearingPack
 ```
 
-Forward moves slide in from the right and back moves from the left. Tabs change in place, sheets rise over the screen they belong to, and nothing opens in a new window except links that leave Shadowbox.
+Forward moves slide in from the right and back moves from the left. Tabs change in place, sheets rise over the screen they belong to, and nothing opens in a new window except links that leave Nolo.
 
 ## 1. First visit, with the sample case
 

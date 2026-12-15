@@ -29,9 +29,9 @@ function renderAt(path: string) {
 
 it("reaches every info page from the footer on any screen", async () => {
   renderAt("/");
-  const footer = () => screen.getByRole("navigation", { name: "About Shadowbox" });
+  const footer = () => screen.getByRole("navigation", { name: "About Nolo" });
   await userEvent.click(within(footer()).getByRole("link", { name: "How it works" }));
-  expect(screen.getByRole("heading", { level: 1, name: "How Shadowbox works" })).toBeTruthy();
+  expect(screen.getByRole("heading", { level: 1, name: "How Nolo works" })).toBeTruthy();
   await userEvent.click(within(footer()).getByRole("link", { name: "Free legal help" }));
   expect(screen.getByRole("heading", { level: 1, name: "Free legal help" })).toBeTruthy();
   await userEvent.click(within(footer()).getByRole("link", { name: "Privacy" }));
@@ -73,7 +73,7 @@ it("names the AI on Privacy, as the last and widest protection", () => {
   const items = within(protect).getAllByRole("listitem");
   const ai = items.at(-1)!;
   expect(ai.querySelector("strong")?.textContent).toBe("The AI.");
-  expect(ai.textContent).toContain("Shadowbox's AI is Claude, made by Anthropic.");
+  expect(ai.textContent).toContain("Nolo's AI is Claude, made by Anthropic.");
   // On a laptop it runs across both columns; no other protection does
   expect(items.filter((li) => li.classList.contains("guide-protect__wide"))).toEqual([ai]);
 });

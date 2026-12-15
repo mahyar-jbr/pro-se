@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en-CA">
+  <meta charset="utf-8" />
+  <title>Nolo link preview</title>
+  <style>
+    @font-face {
+      font-family: Atkinson;
+      src: url("../../web/node_modules/@fontsource-variable/atkinson-hyperlegible-next/files/atkinson-hyperlegible-next-latin-wght-normal.woff2");
+      font-weight: 200 800;
+    }
+    @font-face {
+      font-family: Source Serif;
+      src: url("../../web/node_modules/@fontsource-variable/source-serif-4/files/source-serif-4-latin-wght-normal.woff2");
+      font-weight: 200 900;
+    }
+    * { box-sizing: border-box; }
+    body {
+      width: 1200px;
+      height: 630px;
+      margin: 0;
+      overflow: hidden;
+      position: relative;
+      color: #f4f3ef;
+      background: #16171b url("../../web/public/art/textures/cloth.webp") repeat;
+      font-family: Atkinson, sans-serif;
+    }
+    body::before {
+      content: "";
+      position: absolute;
+      inset: 14px;
+      border: 2px dashed #ffffff38;
+      border-radius: 8px;
+    }
+    header {
+      position: absolute;
+      top: 66px;
+      left: 72px;
+      display: flex;
+      gap: 14px;
+      align-items: center;
+      font-size: 30px;
+      font-weight: 800;
+      letter-spacing: -.02em;
+    }
+    h1 {
+      position: absolute;
+      top: 165px;
+      left: 72px;
+      margin: 0;
+      font: 550 65px/1.02 "Source Serif", serif;
+      letter-spacing: -.03em;
+    }
+    .lead {
+      position: absolute;
+      top: 323px;
+      left: 72px;
+      margin: 0;
+      font-size: 23px;
+      font-weight: 450;
+      line-height: 1.25;
+    }
+    .disclaimer {
+      position: absolute;
+      bottom: 48px;
+      left: 72px;
+      margin: 0;
+      color: #cbc9c3;
+      font-size: 18px;
+      line-height: 1.35;
+    }
+    .page {
+      position: absolute;
+      inset: 156px 0 0 612px;
+      padding: 22px 38px 0 50px;
+      background: #fff;
+      border-radius: 9px 0 0 0;
+    }
+    .ring {
+      position: absolute;
+      left: -30px;
+      width: 57px;
+      height: 29px;
+      border-radius: 16px;
+      background: linear-gradient(#e0e1e4, #fafafb 30%, #b7bac1 71%, #81858e);
+      box-shadow: 0 4px 5px #0004;
+    }
+    .ring:nth-of-type(1) { top: 29px; }
+    .ring:nth-of-type(2) { top: 176px; }
+    .ring:nth-of-type(3) { top: 321px; }
+    .room { display: block; width: 500px; height: 250px; border-radius: 4px; }
+    .caption {
+      margin: 16px 0 0;
+      padding: 13px 16px;
+      border-radius: 9px;
+      background: #eaeefa;
+      color: #243fcb;
+      font-size: 21px;
+      font-weight: 450;
+    }
+    mark { background: #ffe961; color: #151515; padding: 0 3px; }
+    strong { background: #fff; color: #151515; outline: 1px solid; padding: 0 3px; }
+  </style>
+  <header>
+    <svg aria-hidden="true" width="52" height="52" viewBox="0 0 64 64">
+      <path d="M19 11h26l3.5 13h-33z" fill="#fff" />
+      <rect x="24.5" y="15.8" width="15" height="3.4" rx="1.7" fill="#16171b" />
+      <path d="M11 64c1-11.5 9.5-15.5 21-15.5S52 52.5 53 64z" fill="#a9bbff" />
+      <circle cx="32" cy="39.5" r="10.5" fill="#a9bbff" />
+    </svg>
+    Nolo
+  </header>
+  <h1>Rehearse your<br />hearing out loud.</h1>
+  <p class="lead">A practice Landlord and Tenant Board hearing,<br />built from your own evidence.</p>
+  <p class="disclaimer">Nolo is a practice tool. It is not legal<br />advice and not a lawyer.</p>
+  <div class="page">
+    <span class="ring"></span>
+    <span class="ring"></span>
+    <span class="ring"></span>
+    <img class="room" src="../../web/public/art/room/hearing-room.svg" alt="" />
+    <p class="caption">I texted the property manager on <mark>November 3</mark>.<br />That text is <strong>Exhibit 1</strong>.</p>
+  </div>
+</html>

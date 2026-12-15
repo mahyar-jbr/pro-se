@@ -67,7 +67,7 @@ export const MIN_PASSWORD = 8;
 /** Where a reset email's link opens, on whichever site sent it. */
 export const RESET_PATH = "/reset-password";
 
-/** The part of Gen 3's auth client Shadowbox uses. Tests pass a stand-in. */
+/** The part of Gen 3's auth client Nolo uses. Tests pass a stand-in. */
 export type Gen3Auth = Pick<AuthClientApi, "signIn" | "signUp" | "signOut" | "getSession" | "$store" | "requestPasswordReset" | "resetPassword">;
 
 /** When sign-in can't work on this page: nobody is signed in, and signing in says why, plainly. */
@@ -117,7 +117,7 @@ export function createAuthClient(backendUrl: string, publishableKey: string): Au
   };
 }
 
-/** Shadowbox's sign-in, over Gen 3's auth client. */
+/** Nolo's sign-in, over Gen 3's auth client. */
 export function authClientOver(auth: Gen3Auth): AuthClient {
   const plainError = (error: { code?: string; status?: number }) =>
     new AuthError((error.code && PLAIN[error.code]) || (error.status === 0 ? MESSAGES.network : MESSAGES.server));
@@ -134,7 +134,7 @@ export function authClientOver(auth: Gen3Auth): AuthClient {
     },
     async signUp(email, password) {
       // The backend needs a name. We don't ask for one, so nothing personal is stored beyond the email.
-      const { data, error } = await auth.signUp.email({ email, password, name: "Shadowbox user" });
+      const { data, error } = await auth.signUp.email({ email, password, name: "Nolo user" });
       if (error) throw plainError(error);
       return userOf(data.user);
     },

@@ -52,7 +52,7 @@ describe("runNightly", () => {
     expect(await runNightly(deps)).toMatchObject({ healthy: false, status: 503, alerted: true });
     expect(urls).toHaveLength(2);
     expect(alerts).toHaveLength(1);
-    expect(alerts[0].subject).toBe("Shadowbox: /health failed");
+    expect(alerts[0].subject).toBe("Nolo: /health failed");
     expect(alerts[0].message).toContain("database down");
     expect(alerts[0].message).toContain("backend resume");
   });

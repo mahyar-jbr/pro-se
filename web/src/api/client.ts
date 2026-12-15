@@ -42,8 +42,8 @@ export class ApiRequestError extends Error {
 }
 
 export const MESSAGES = {
-  network: "Can't reach Shadowbox. Check your connection, then try again.",
-  timeout: "Shadowbox is taking too long to answer. Try again.",
+  network: "Can't reach Nolo. Check your connection, then try again.",
+  timeout: "Nolo is taking too long to answer. Try again.",
   server: "Something went wrong on our side. Try again in a minute.",
 } as const;
 
@@ -101,6 +101,7 @@ export function configureApi(options: Partial<ApiConfig>): void {
 // Guest token: kept on this device only, sent as X-Guest-Token
 // ---------------------------------------------------------------------------
 
+// Keep the existing browser key so a rebrand does not end an active guest session.
 const GUEST_KEY = "shadowbox.guest";
 
 type StoredGuest = Pick<GuestRes, "guestToken" | "sampleCaseId" | "expiresAt">;

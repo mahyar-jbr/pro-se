@@ -156,7 +156,7 @@ export function Footer() {
   return (
     <footer className="sb-footer">
       <p className="sb-footer__line">{FOOTER_NOTE}</p>
-      <nav aria-label="About Shadowbox">
+      <nav aria-label="About Nolo">
         <ul className="sb-footer__links">
           <li>
             <Link to="/how-it-works">How it works</Link>

@@ -4,7 +4,7 @@
  */
 
 /** On every screen. */
-export const FOOTER_NOTE = "Shadowbox is a practice tool. It is not legal advice and not a lawyer.";
+export const FOOTER_NOTE = "Nolo is a practice tool. It is not legal advice and not a lawyer.";
 
 
 /** Shown with the crisis card and on the Free legal help page. */

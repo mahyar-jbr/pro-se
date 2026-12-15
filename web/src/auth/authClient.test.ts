@@ -11,7 +11,7 @@ vi.mock("@aws-amplifygen3/backend-client-js", () => ({
 }));
 
 type Problem = { code?: string; status?: number; message: string };
-const sam = { id: "u1", email: "sam@example.test", name: "Shadowbox user" };
+const sam = { id: "u1", email: "sam@example.test", name: "Nolo user" };
 
 /** A stand-in for Gen 3's auth client: one session, and a record of every call. */
 function gen3(options: { session?: { access_token: string } | null; problem?: Problem } = {}) {
@@ -85,7 +85,7 @@ describe("authClient", () => {
   it("sends no name of the user's own when creating an account", async () => {
     const { auth, calls } = gen3({ session: { access_token: "jwt" } });
     expect(await authClientOver(auth).signUp("sam@example.test", "long-enough")).toEqual({ id: "u1", email: "sam@example.test" });
-    expect(calls).toEqual([`signUp ${JSON.stringify({ email: "sam@example.test", password: "long-enough", name: "Shadowbox user" })}`]);
+    expect(calls).toEqual([`signUp ${JSON.stringify({ email: "sam@example.test", password: "long-enough", name: "Nolo user" })}`]);
   });
 
   it("asks for nothing on a guest's calls", async () => {
@@ -109,10 +109,10 @@ describe("authClient", () => {
 describe("password reset", () => {
   it("asks for the link with only the email and where the link should open", async () => {
     const { auth, calls } = gen3();
-    await authClientOver(auth).requestReset("sam@example.test", "https://shadowbox.test/reset-password");
-    expect(calls).toEqual([`requestPasswordReset ${JSON.stringify({ email: "sam@example.test", redirectTo: "https://shadowbox.test/reset-password" })}`]);
+    await authClientOver(auth).requestReset("sam@example.test", "https://nolo.test/reset-password");
+    expect(calls).toEqual([`requestPasswordReset ${JSON.stringify({ email: "sam@example.test", redirectTo: "https://nolo.test/reset-password" })}`]);
     const offline = authClientOver(gen3({ problem: { status: 0, message: "Failed to fetch" } }).auth);
-    await expect(offline.requestReset("sam@example.test", "https://shadowbox.test/reset-password")).rejects.toThrow(MESSAGES.network);
+    await expect(offline.requestReset("sam@example.test", "https://nolo.test/reset-password")).rejects.toThrow(MESSAGES.network);
   });
 
   it("saves the new password with the link's token, then forgets this tab's session", async () => {

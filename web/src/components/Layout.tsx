@@ -44,7 +44,7 @@ export function AccountLinks() {
 export function Brand() {
   return (
     <Link className="sb-appbar__brand" to="/">
-      Shadowbox
+      Nolo
     </Link>
   );
 }

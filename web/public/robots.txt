@@ -1,3 +1,3 @@
-# Shadowbox has no private pages for bots to skip. Everyone may read it.
+# Nolo has no private pages for bots to skip. Everyone may read it.
 User-agent: *
 Allow: /

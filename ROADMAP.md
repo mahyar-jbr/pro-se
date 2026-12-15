@@ -1,6 +1,6 @@
-# Shadowbox roadmap
+# Nolo roadmap
 
-What happens when, who owns it, and whether we're on track. For what Shadowbox is, see [README.md](README.md). For how it's built, see [ARCHITECTURE.md](ARCHITECTURE.md).
+What happens when, who owns it, and whether we're on track. For what Nolo is, see [README.md](README.md). For how it's built, see [ARCHITECTURE.md](ARCHITECTURE.md).
 
 > **Status (Dec 11, 2026):** Phase 1, setup and skeleton. **Gate 1 passed on Dec 9**, five days early: a typed practice round of the sample case runs on the live URL from the timeline to the replies. Since Dec 10 the AI runs on Claude Haiku 5.5 through the Anthropic API, after AWS turned down our Nova requests twice. **The before-testers check passed on Dec 11**, four days early, on production with the natural voices on: the live guard set 58 of 58; a sample round ends with a Clarity card and the survey saves; rate limits answer with the plain message; the nightly check is on. Next: wave 1 testers from Dec 16. **On track, with two risks:** Kasra's remaining pieces (My cases and sign-in went live Dec 11; uploads and booking testers are open), and booking enough testers for Gate 2 (10 rounds by Dec 21).
 
@@ -29,7 +29,7 @@ Everything we build holds to three rules: practice, never advice; clarity, not c
 
 ```mermaid
 gantt
-    title Shadowbox, Dec 7 to Jan 15
+    title Nolo, Dec 7 to Jan 15
     dateFormat YYYY-MM-DD
     axisFormat %b %d
     section Gates
@@ -100,7 +100,7 @@ These are the big deliverables. Day-to-day tickets are in [BACKLOG.md](BACKLOG.m
 
 **Phase 1: setup and skeleton (Dec 7 to 13)**
 - [x] Public repo with these documents as the first commit
-- [x] Shadowbox's own AWS account
+- [x] Nolo's own AWS account
 - [x] Amplify skill installed in the AWS Agent Toolkit, proof saved in `docs/proof/`
 - [x] Hackathon Rules read: Canada can enter, and a team of up to 5 shares one entry and one prize
 - [x] Every "to verify" fact in ARCHITECTURE checked
@@ -159,7 +159,7 @@ These are the big deliverables. Day-to-day tickets are in [BACKLOG.md](BACKLOG.m
 | Gen 3 works differently from our research | Happened | High | Gen 3 has no place for our own server code, so the API runs on Lambda (SB-46). Every other fact is checked with the Amplify skill and docs, and ARCHITECTURE is updated the same day | Mahyar |
 | Production uses up the free plan's 100 backend hours and pauses until the 1st | Medium | High | No keep-alive; develop locally; the preview only for a final check; nightly usage emails at 50% and 80% | Mahyar |
 | The backend pauses after 7 days without use during judging | Medium | High | A call every night; check whether web traffic counts as use; the nightly email flags a pause the same day, and we resume it at once | Mahyar |
-| Build hours (5 a month, shared across the account) run out and deploys stop | Medium | High | Shadowbox's own AWS account; a static front end; tests in GitHub Actions; preview deploys only when needed | Mahyar |
+| Build hours (5 a month, shared across the account) run out and deploys stop | Medium | High | Nolo's own AWS account; a static front end; tests in GitHub Actions; preview deploys only when needed | Mahyar |
 | Canada can't enter, or the team rules change | Closed | High | Read on Dec 7: Canada isn't excluded, and a team of up to 5 shares one entry and one prize | Mahyar |
 | The AI scorer can't read a page that needs JavaScript | Medium | High | The landing page's text is in the HTML itself, and nothing blocks bots (SB-67) | Mahyar |
 | Not enough testers | Medium | High | Outreach starts in week 1; the sample case works for testers with no case; a harder push in wave 2 | Kasra |

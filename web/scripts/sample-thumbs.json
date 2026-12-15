@@ -12,15 +12,15 @@
     "thumb": "thumbs/exhibit-3.webp"
   },
   "exhibit-4.pdf": {
-    "sha256": "42dab68d98a2052bbb67d3dd5976a9b2627c698f0e77460cbe36bdf12e1a8a15",
+    "sha256": "c8948a52675b39c67656f6ed4b327b4db4f67a2d8e4decbddfba7cded3d0a350",
     "thumb": "thumbs/exhibit-4.webp"
   },
   "exhibit-5.pdf": {
-    "sha256": "44373efa79e7a4c99d4582a22bf6007db7a7a571508f166bd8b204298af1f0b8",
+    "sha256": "666df1b27a5957dc6c8e53b9f8a6e7817fdaeea2fce01a97e777541f4b8c64ef",
     "thumb": "thumbs/exhibit-5.webp"
   },
   "exhibit-6.pdf": {
-    "sha256": "dffa59200d25031139caa3ca7fd096133e9da93c7d1ea2238a97605b66c1117a",
+    "sha256": "04f637def816fa2d23637d309f0ce6d74e18ab937bc87951de1e0b20d36c22cf",
     "thumb": "thumbs/exhibit-6.webp"
   }
 }

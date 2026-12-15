@@ -1,4 +1,4 @@
-/** The three rules, as "What Shadowbox will never do", each on a card with its drawing (How it works). */
+/** The three rules, as "What Nolo will never do", each on a card with its drawing (How it works). */
 import { Link } from "react-router";
 
 /** The list; the caller's section heading names it. */

@@ -26,7 +26,7 @@ async function withServer(env: NodeJS.ProcessEnv, run: (base: string) => Promise
       deadline = setTimeout(() => reject(new Error("Local API did not start.")), 5_000);
       child.stdout.on("data", (chunk) => {
         stdout += chunk;
-        const address = stdout.match(/Shadowbox API on (http:\/\/\S+)\n/);
+        const address = stdout.match(/Nolo API on (http:\/\/\S+)\n/);
         if (address) resolve(address[1]);
       });
       void closed.then(() => reject(new Error(`Local API exited before listening. ${stderr}`)), reject);

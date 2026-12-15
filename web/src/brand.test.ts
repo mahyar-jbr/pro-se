@@ -16,6 +16,14 @@ function pngSize(src: string) {
   return { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) };
 }
 
+it("uses the Nolo name in search, sharing and accessible SVG icons", () => {
+  expect(head).toContain("<title>Nolo: rehearse your hearing out loud</title>");
+  expect(meta("og:site_name")).toBe("Nolo");
+  for (const src of ["/favicon.svg", "/art/brand/app-icon.svg"]) {
+    expect(readFileSync(publicFile(src), "utf8")).toContain('aria-label="Nolo"');
+  }
+});
+
 it("links the favicon, its PNG fallback, the home screen icon and the manifest, all of them real files", () => {
   const links = [...head.matchAll(/<link rel="(icon|apple-touch-icon|manifest)" href="([^"]+)"/g)].map((m) => m[2]!);
   expect(links).toEqual(["/favicon.svg", "/favicon-32.png", "/apple-touch-icon.png", "/manifest.webmanifest"]);
@@ -43,9 +51,11 @@ it("gives link previews the share image at its real size, with the page's own de
 it("lists home screen icons that exist at the sizes it gives, with a maskable one", () => {
   const manifest = JSON.parse(readFileSync(publicFile("/manifest.webmanifest"), "utf8")) as {
     name: string;
+    short_name: string;
     icons: { src: string; sizes: string; type: string; purpose: string }[];
   };
-  expect(manifest.name).toBe("Shadowbox");
+  expect(manifest.name).toBe("Nolo");
+  expect(manifest.short_name).toBe("Nolo");
   for (const icon of manifest.icons) {
     expect(existsSync(publicFile(icon.src)), icon.src).toBe(true);
     if (icon.type === "image/png") {

@@ -61,7 +61,7 @@ export async function runNightly(deps: NightlyDeps): Promise<NightlyResult> {
   const healthy = isHealthy(check);
   if (!healthy) {
     await deps.alert(
-      "Shadowbox: /health failed",
+      "Nolo: /health failed",
       [
         `The nightly check at ${deps.now().toISOString()} got, twice: ${status}, database ${body.db ?? "unknown"}.`,
         `URL: ${url}`,
@@ -83,7 +83,7 @@ async function watchUsage(usage: NonNullable<NightlyDeps["usage"]>, deps: Nightl
     const { lines, state } = decideAlerts(reading, await usage.loadState(), deps.now());
     if (lines.length) {
       await deps.alert(
-        `Shadowbox: ${reading.app} passed a free-plan line`,
+        `Nolo: ${reading.app} passed a free-plan line`,
         [...lines, "", "Each line is sent once a month. The limits: ARCHITECTURE.md, section 2."].join("\n"),
       );
     }
@@ -92,7 +92,7 @@ async function watchUsage(usage: NonNullable<NightlyDeps["usage"]>, deps: Nightl
   } catch (err) {
     const error = err instanceof Error ? err.name : "unknown";
     console.log(JSON.stringify({ type: "usage", error }));
-    await deps.alert("Shadowbox: the usage watch failed", `The nightly usage watch couldn't read the free-plan usage (${error}).`);
+    await deps.alert("Nolo: the usage watch failed", `The nightly usage watch couldn't read the free-plan usage (${error}).`);
     return { error };
   }
 }

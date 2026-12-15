@@ -54,7 +54,7 @@ it("names each new page in the tab and moves focus to its heading, so a screen r
   renderAt("/");
   await userEvent.click(screen.getByRole("link", { name: "Get the hearing pack" }));
   const heading = screen.getByRole("heading", { level: 1, name: "Hearing pack" });
-  expect(document.title).toBe("Hearing pack | Shadowbox");
+  expect(document.title).toBe("Hearing pack | Nolo");
   // The link that was clicked is gone, so focus would be lost; the heading takes it, outside the tab order
   expect(document.activeElement).toBe(heading);
   expect(heading.tabIndex).toBe(-1);
@@ -81,14 +81,14 @@ it("leaves focus alone on the first page even when its effects run twice", () =>
       </MemoryRouter>
     </StrictMode>,
   );
-  expect(document.title).toBe("Hearing pack | Shadowbox");
+  expect(document.title).toBe("Hearing pack | Nolo");
   expect(document.activeElement).toBe(document.body);
 });
 
 it("leaves focus where a page puts it", async () => {
   renderAt("/");
   await userEvent.click(screen.getByRole("link", { name: "Start the round" }));
-  expect(document.title).toBe("Round 1 | Shadowbox");
+  expect(document.title).toBe("Round 1 | Nolo");
   expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Your answer" }));
 });
 
@@ -97,5 +97,5 @@ it("waits for a page that loads first", async () => {
   await userEvent.click(screen.getByRole("link", { name: "Open the case" }));
   const heading = await screen.findByRole("heading", { level: 1, name: "No heat in Unit 4 (sample case)" });
   await vi.waitFor(() => expect(document.activeElement).toBe(heading));
-  expect(document.title).toBe("Your case | Shadowbox"); // the screen's name, never the case's title
+  expect(document.title).toBe("Your case | Nolo"); // the screen's name, never the case's title
 });

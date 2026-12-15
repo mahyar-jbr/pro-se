@@ -128,7 +128,7 @@ describe("runNightly with the usage watch", () => {
     const result = await runNightly(deps);
     expect(result.usage).toEqual({ lines: [expect.stringContaining("51.0 of 100")] });
     expect(alerts).toHaveLength(1);
-    expect(alerts[0].subject).toBe("Shadowbox: shadowbox passed a free-plan line");
+    expect(alerts[0].subject).toBe("Nolo: shadowbox passed a free-plan line");
     expect(saved()?.levels["shadowbox:backend-hours"]).toBe(50);
   });
 
@@ -144,6 +144,6 @@ describe("runNightly with the usage watch", () => {
       throw denied;
     });
     expect((await runNightly(deps)).usage).toEqual({ error: "AccessDeniedException" });
-    expect(alerts[0].subject).toBe("Shadowbox: the usage watch failed");
+    expect(alerts[0].subject).toBe("Nolo: the usage watch failed");
   });
 });

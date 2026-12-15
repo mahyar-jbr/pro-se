@@ -1,8 +1,8 @@
-# Shadowbox
+# Nolo
 
 **Rehearse your LTB or Small Claims hearing out loud, built from your own evidence, before the day it counts.**
 
-*Boxers shadowbox before a fight. People going to a hearing alone deserve the same.*
+*Boxers practise before a fight. People going to a hearing alone deserve the same.*
 
 **Live app:** coming soon · **Demo video:** coming Jan 14 · **Article:** coming Jan 14
 
@@ -10,7 +10,7 @@
 
 ## Disclaimer
 
-> Shadowbox is a practice tool. It is not legal advice and not a lawyer.
+> Nolo is a practice tool. It is not legal advice and not a lawyer.
 
 ## The problem
 
@@ -116,7 +116,7 @@ Your browser turns speech into text, so each turn of a practice hearing is one H
 
 ## Built on AWS
 
-| AWS piece | Its job in Shadowbox |
+| AWS piece | Its job in Nolo |
 |---|---|
 | AWS Amplify Gen 3, free Basic plan | Hosts the web app; runs the Postgres database, Better Auth sign-in and the Data API with row-level security. A separate dev app takes previews, so testing never uses production's free hours |
 | AWS Lambda, deployed with AWS SAM | Runs our Hono API and the AI module, the way the Amplify guide documents server logic |
@@ -187,8 +187,8 @@ That is about 0.13 cents of AI per 15-minute practice round with its score (0.09
 
 ```bash
 # Needs: Node.js 22.12 or later
-git clone https://github.com/mahyar-jbr/shadowbox.git
-cd shadowbox/web
+git clone https://github.com/mahyar-jbr/shadowbox.git nolo
+cd nolo/web
 npm install
 npm run dev        # opens the app with the mock backend
 npm test           # unit tests and the color contrast check
@@ -202,7 +202,7 @@ To use a real API instead of the mock, copy `web/.env.example` to `web/.env.loca
 ```bash
 # Needs: the AWS CLI (latest version 2, which includes aws amplifygen3), and Docker or Finch running.
 # No AWS account is needed to run it locally.
-cd shadowbox
+cd nolo
 aws amplifygen3 local run
 # Prints the backend's address (http://localhost:3001) and its publishable key.
 # It ends with "no_frontend": that's expected, because the web app runs on its own (above).

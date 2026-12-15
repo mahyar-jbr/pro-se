@@ -1,6 +1,6 @@
-# Shadowbox web app
+# Nolo web app
 
-The screens of Shadowbox: a React, TypeScript and Vite single-page app, phone first. For what Shadowbox is, see the [main README](../README.md). For how the parts fit together, see [ARCHITECTURE.md](../ARCHITECTURE.md).
+The screens of Nolo: a React, TypeScript and Vite single-page app, phone first. For what Nolo is, see the [main README](../README.md). For how the parts fit together, see [ARCHITECTURE.md](../ARCHITECTURE.md).
 
 ## Run it
 

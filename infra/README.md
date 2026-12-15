@@ -1,6 +1,6 @@
 # Infrastructure
 
-AWS resources Shadowbox runs in its own account, in us-east-1, as CloudFormation and AWS SAM templates. Amplify Gen 3 itself (hosting, Postgres, sign-in, the Data API) is set up by `amplify.jsonc` at the repo root, not here.
+AWS resources Nolo runs in its own account, in us-east-1, as CloudFormation and AWS SAM templates. Amplify Gen 3 itself (hosting, Postgres, sign-in, the Data API) is set up by `amplify.jsonc` at the repo root, not here.
 
 | Template | What it creates |
 |---|---|
@@ -21,7 +21,7 @@ The API may call Nova 2 Lite only through the `us.` inference profile, so prompt
 
 ### Deploy
 
-Needs the AWS CLI, the AWS SAM CLI and Shadowbox's AWS account. Bundle from the repo root, then deploy from `infra/`, where SAM finds `template.yaml` and `samconfig.toml`. If SAM can't read your `aws login` session, run `eval "$(aws configure export-credentials --profile shadowbox --format env)"` first.
+Needs the AWS CLI, the AWS SAM CLI and Nolo's AWS account. Bundle from the repo root, then deploy from `infra/`, where SAM finds `template.yaml` and `samconfig.toml`. If SAM can't read your `aws login` session, run `eval "$(aws configure export-credentials --profile shadowbox --format env)"` first.
 
 ```bash
 # 1. Bundle the Lambda code into api/dist
@@ -68,7 +68,7 @@ For the dev app, use `--app shadowbox-dev --env preview`. Until that row exists,
 
 ### The model and its key
 
-The stack's `AiProvider` picks where the API's model calls go (D90), set as `AI_PROVIDER` on the Lambda: `anthropic` for Claude through the Anthropic API, or `nova` for Nova 2 Lite on Bedrock. It defaults to `nova`, so a stack changes provider only when its own deploy says so. The Anthropic key lives only in the SSM SecureString `/shadowbox/anthropic-api-key` in us-east-1, in the Shadowbox workspace of the Claude Console (a monthly spend limit, US-only inference). The API role may read that one parameter and nothing else in SSM; the Lambda reads it once per container and never logs it. Every request also asks for US-only inference (`inference_geo: "us"`).
+The stack's `AiProvider` picks where the API's model calls go (D90), set as `AI_PROVIDER` on the Lambda: `anthropic` for Claude through the Anthropic API, or `nova` for Nova 2 Lite on Bedrock. It defaults to `nova`, so a stack changes provider only when its own deploy says so. The Anthropic key lives only in the SSM SecureString `/shadowbox/anthropic-api-key` in us-east-1, in the Nolo workspace of the Claude Console (a monthly spend limit, US-only inference). The API role may read that one parameter and nothing else in SSM; the Lambda reads it once per container and never logs it. Every request also asks for US-only inference (`inference_geo: "us"`).
 
 Mahyar stores or replaces the key himself, at a hidden prompt, so it never lands in shell history, a file or a message:
 

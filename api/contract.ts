@@ -1,5 +1,5 @@
 /**
- * Shadowbox API contract, version 1.
+ * Nolo API contract, version 1.
  *
  * The one source of truth for what the browser, the backend routes and the
  * AI module send each other. Types and shared constants only: no runtime

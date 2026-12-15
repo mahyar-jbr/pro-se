@@ -1,6 +1,6 @@
 # API
 
-The Shadowbox API: one Hono app that serves every route in `contract.ts`. In AWS it runs on a Lambda behind a Function URL (deployed by `infra/template.yaml`); locally it runs with plain Node, with no Docker and no AWS.
+The Nolo API: one Hono app that serves every route in `contract.ts`. In AWS it runs on a Lambda behind a Function URL (deployed by `infra/template.yaml`); locally it runs with plain Node, with no Docker and no AWS.
 
 | Path | What it does |
 |---|---|
@@ -48,6 +48,6 @@ Guest calls use the existing SigV4 transport and the database checks the digest,
 
 ### Used and expired email links
 
-Amplify Gen 3 sends valid links to the trusted `redirectTo` set by the browser. Used or expired email links stop at the backend's `/auth/callback/error` page with `INVALID_TOKEN`. The supported auth configuration controls the token lifetime and trusted origins. It has no setting to send this error back to Shadowbox at `/reset-password?error=INVALID_TOKEN`. Shadowbox already accepts that query and offers a new link when Gen 3 rejects a token after the form has opened. [Amplify password reset errors](https://docs.aws.amazon.com/amplify/latest/userguide/backend-auth-password.html#errors) · [Supported auth configuration](https://docs.aws.amazon.com/amplify/latest/userguide/backend-auth-config.html)
+Amplify Gen 3 sends valid links to the trusted `redirectTo` set by the browser. Used or expired email links stop at the backend's `/auth/callback/error` page with `INVALID_TOKEN`. The supported auth configuration controls the token lifetime and trusted origins. It has no setting to send this error back to Nolo at `/reset-password?error=INVALID_TOKEN`. Nolo already accepts that query and offers a new link when Gen 3 rejects a token after the form has opened. [Amplify password reset errors](https://docs.aws.amazon.com/amplify/latest/userguide/backend-auth-password.html#errors) · [Supported auth configuration](https://docs.aws.amazon.com/amplify/latest/userguide/backend-auth-config.html)
 
-From the managed error page, return to Shadowbox's sign-in page and choose **Forgot your password?** again. An approved custom SMTP setup could add a separate link to `/forgot-password` in the reset email alongside the managed reset link. The separate link would carry no reset token and would let the user request a fresh email. [Amplify email templates](https://docs.aws.amazon.com/amplify/latest/userguide/backend-auth-email.html#change-the-email-templates)
+From the managed error page, return to Nolo's sign-in page and choose **Forgot your password?** again. An approved custom SMTP setup could add a separate link to `/forgot-password` in the reset email alongside the managed reset link. The separate link would carry no reset token and would let the user request a fresh email. [Amplify email templates](https://docs.aws.amazon.com/amplify/latest/userguide/backend-auth-email.html#change-the-email-templates)

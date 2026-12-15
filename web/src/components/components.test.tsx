@@ -55,7 +55,7 @@ it("draws the cover, the binder tabs and their panel, the action bar and the foo
   expect(screen.getByRole("tabpanel", { name: "Timeline" }).textContent).toBe("The timeline page");
   expect(screen.getByText("Rehearsal opens once your timeline looks right.")).toBeTruthy();
   expect(screen.getByText(FOOTER_NOTE)).toBeTruthy();
-  expect(within(screen.getByRole("navigation", { name: "About Shadowbox" })).getAllByRole("link")).toHaveLength(3);
+  expect(within(screen.getByRole("navigation", { name: "About Nolo" })).getAllByRole("link")).toHaveLength(3);
   await expectAccessible(container);
 });
 

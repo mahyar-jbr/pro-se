@@ -34,10 +34,19 @@ async function failOnError(page: Page, step: string) {
  * doesn't offer it yet. axe goes in the way its Playwright helper puts it, which the site's CSP allows.
  */
 async function expectReadable(page: Page, where: string) {
+  // The part card folds away before the rehearsal settles.
+  await expect(page.locator(".sb-partcard")).toBeHidden();
   await page.evaluate(AXE);
   const problems = await page.evaluate(async () => {
     type Axe = { run: (context: Document, options: object) => Promise<{ violations: { help: string; nodes: { target: string[]; any: { message: string }[] }[] }[] }> };
     const axe = (window as unknown as { axe: Axe }).axe;
+    // Audit the settled view instead of measuring faded text during a navigation animation.
+    await document.fonts.ready;
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    const finite = document.getAnimations().filter((animation) =>
+      animation.playState === "running" && Number.isFinite(animation.effect?.getComputedTiming().endTime),
+    );
+    await Promise.allSettled(finite.map((animation) => animation.finished));
     const root = document.documentElement;
     const was = root.getAttribute("data-theme");
     const show = async (theme: string | null) => {
@@ -163,7 +172,7 @@ test("a guest runs a typed round of the sample case, from the timeline to the he
 
   await test.step("Open the hearing pack", async () => {
     await page.getByRole("link", { name: "Get the hearing pack" }).click();
-    await expect(page.getByText("Shadowbox hearing pack"), "Hearing pack: the pack didn't open").toBeVisible();
+    await expect(page.getByText("Nolo hearing pack"), "Hearing pack: the pack didn't open").toBeVisible();
     await failOnError(page, "Hearing pack");
     await expectReadable(page, "The hearing pack");
   });

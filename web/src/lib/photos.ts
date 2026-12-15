@@ -74,7 +74,7 @@ export async function prepareFile(file: File, tools: PhotoTools = browserTools):
     if (file.size > LIMITS.maxFileBytes) throw new FileProblem("This PDF is over 10 MB. Save it smaller, or split it in two.");
     return { blob: file, name: file.name, type: "application/pdf" };
   }
-  if (!isImage(file)) throw new FileProblem("Shadowbox takes photos, screenshots and PDFs.");
+  if (!isImage(file)) throw new FileProblem("Nolo takes photos, screenshots and PDFs.");
 
   let decoded: Decoded;
   try {

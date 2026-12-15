@@ -1,4 +1,4 @@
-// The Shadowbox API runs behind the Lambda Function URL, which sets CORS.
+// The Nolo API runs behind the Lambda Function URL, which sets CORS.
 // The local entry point can register scripted routes.
 import { Hono } from "hono";
 import { createAi } from "../../ai/src/index.ts";

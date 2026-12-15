@@ -78,7 +78,7 @@ export function ButtonLink(props: Look & Omit<LinkProps, "className" | "children
   );
 }
 
-/** A plain link drawn as a button: a phone number, a download, or a page outside Shadowbox. */
+/** A plain link drawn as a button: a phone number, a download, or a page outside Nolo. */
 export function ButtonAnchor(props: Look & Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "className" | "children">) {
   const { variant: _v, size: _s, full: _f, icon, iconAfter, className: _c, children, ...rest } = props;
   return (
