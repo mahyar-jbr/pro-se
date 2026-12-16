@@ -107,6 +107,11 @@ test("guest and signed-in scoring persists all checks, ends open rounds, and rep
     assert.deepEqual(scored, { ...unscored, clarity: 67, checks: result.checks });
     assert.equal((await pool.query("select closed_at is not null as closed from public.rounds where id=$1", [round])).rows[0].closed, true);
     assert.deepEqual(await feedback(actor, saved.score.metricsId, 5, true), { saved: true });
+    // Identical submissions both acknowledge the update to the same anonymous row.
+    assert.deepEqual(await Promise.all([
+      feedback(actor, saved.score.metricsId, 5, true),
+      feedback(actor, saved.score.metricsId, 5, true),
+    ]), [{ saved: true }, { saved: true }]);
     assert.deepEqual(await metric(saved.score.metricsId), {
       id: saved.score.metricsId, case_type: "LTB_T6", round_index: 1, clarity: 67,
       more_prepared: 5, felt_like_advice: true, comment: null,
@@ -132,6 +137,7 @@ test("concurrent claims run one scorer, concurrent saves return one receipt, and
   const before = await countMetrics();
   const receipts = await Promise.all(Array.from({ length: 4 }, () => finish(actor, round, fresh)));
   assert.deepEqual(receipts, Array(4).fill(receipts[0]));
+  assert.deepEqual(await finish(actor, round, stale), receipts[0]);
   assert.equal(await countMetrics(), before + 1);
 });
 
