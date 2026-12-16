@@ -825,6 +825,8 @@ textarea.sb-field__input { min-height: 132px; resize: vertical; }
 .sb-file__date { white-space: nowrap; }
 .sb-file > .sb-chip { margin-top: var(--space-1); }
 .sb-file__actions { display: grid; justify-items: start; gap: var(--space-2); margin-top: var(--space-1); }
+/* A file's fix fills its sheet's width, so in a narrow column "Choose another file" breaks once, evenly */
+.sb-file__actions > .sb-btn { justify-self: stretch; padding-inline: var(--space-3); text-wrap: balance; }
 /* An empty sleeve waits for the next file */
 .sb-file__sleeve {
   display: grid;
