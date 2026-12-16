@@ -39,7 +39,7 @@ import {
   type Voicing,
 } from "../voice/voice";
 import { LETTERS_MAX_MS, lettersMs } from "../voice/mouth";
-import { naturalVoicesOn, playLine, prepareLine, restAudio, unlockAudio } from "../voice/player";
+import { naturalVoicesOn, playLine, playThroughSilentSwitch, prepareLine, restAudio, unlockAudio } from "../voice/player";
 import { usePageTitle } from "../components/newPage";
 
 const READ_ALOUD_KEY = "shadowbox.readAloud";
@@ -646,6 +646,14 @@ export function Rehearsal() {
   }, [explaining]);
 
   const mode = micOn && !typing ? "voice" : "typed";
+  // On an iPhone set to silent, a typed round that reads its replies aloud plays like a media app,
+  // so the voices are heard. Back to the browser's own choice when the round ends, replies are
+  // muted, or the mic takes over (recording needs that choice).
+  const playsThroughSilent = voiceOut && readAloud && mode === "typed" && inRound;
+  useEffect(() => {
+    if (!playsThroughSilent) return;
+    return playThroughSilentSwitch();
+  }, [playsThroughSilent]);
   const speakingTurn = items.find((it) => it.key === speakingKey);
   const lit = crisis ? null : listening ? "user" : speakingTurn && "turn" in speakingTurn ? speakingTurn.turn.speaker : null;
   const dockState = status === "sending" ? "waiting" : listening ? "listening" : speakingKey ? "speaking" : "ready";

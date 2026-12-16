@@ -1,5 +1,5 @@
 /** Tests for the voice loop, with fake speech engines. */
-import { render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import type { TurnReq } from "../../../api/contract";
@@ -320,4 +320,40 @@ it("opens the sound in the Send tap when the round opened without one (a reload,
   }
   expect(resumedInTap).toEqual([true]); // the natural voices, opened in the tap
   expect(speech.spoken.filter((u) => !u.text)).toHaveLength(1); // the device's voice, opened in the tap
+});
+
+describe("an iPhone set to silent", () => {
+  let session: { type: string };
+  beforeEach(() => {
+    session = { type: "auto" };
+    Object.defineProperty(navigator, "audioSession", { value: session, configurable: true });
+  });
+  afterEach(() => {
+    delete (navigator as { audioSession?: unknown }).audioSession;
+  });
+
+  it("plays a typed round's voices like a media app, and gives the browser its choice back when the round ends", async () => {
+    await setup({ typed: true });
+    await startRound();
+    await vi.waitFor(() => expect(session.type).toBe("playback"));
+    cleanup(); // the round's screen closes
+    expect(session.type).toBe("auto");
+  });
+
+  it("leaves the browser's own choice while the mic is the way to answer, since recording needs it", async () => {
+    await setup();
+    await startRound();
+    expect(screen.getByRole("button", { name: "Type instead" })).toBeTruthy(); // voice mode
+    await screen.findByText(/Who is here for the tenant\?/);
+    expect(session.type).toBe("auto");
+    await userEvent.click(screen.getByRole("button", { name: "Type instead" }));
+    await vi.waitFor(() => expect(session.type).toBe("playback"));
+  });
+
+  it("leaves it alone when replies aren't read aloud", async () => {
+    await setup({ typed: true, readAloud: false });
+    await startRound();
+    await screen.findByText(/Who is here for the tenant\?/);
+    expect(session.type).toBe("auto");
+  });
 });
