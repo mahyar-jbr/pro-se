@@ -18,14 +18,8 @@
   resting ones were drawn for Pro Se in the same style (design-wip/tools/build_cast.py).
 - Sample exhibit thumbnails are made from our own fictional sample files.
 
-## Share artwork
-
-| File | What it shows | Credit |
-|---|---|---|
-| `web/public/art/brand/social-prose.png` | Painted nighttime desk scene for the Pro Se link preview | Artwork supplied by the design studio |
-
 ## Generated images
-Generated with Higgsfield on Dec 10, 2026 (GPT Image 2.6 for the pictures, MAGI-2 for the landing's loop), on our Higgsfield
+Generated with Higgsfield on Dec 10 and Dec 16, 2026 (GPT Image 2.6 for the pictures, MAGI-2 for the landing's loop), on our Higgsfield
 plan, from our own drawings (the hearing room and its seats above). Higgsfield's Terms of Use (Oct 23, 2026), section 4.4, put no restriction on commercial use of the
 outputs, and the outputs are ours. They are illustrations, not photos of real people or places. The prompts, models and job
 ids are kept with the design files, outside this repo (design-wip/higgsfield/TALLY.md).
@@ -43,6 +37,7 @@ ids are kept with the design files, outside this repo (design-wip/higgsfield/TAL
 | web/public/art/scenes/hero-night-1280.webp, hero-night-2560.webp, hero-night-phone-720.webp and the loops hero-night-1280.webm, hero-night-1280.mp4, hero-night-phone-720.webm and hero-night-phone-720.mp4 | The landing's lit room at night, still and looping | The morning-light stills and loops above, regraded with ffmpeg by the studio (SB-73). Nothing new was generated |
 | web/public/art/scenes/mic-desk-night-phone-750.webp, mic-desk-night-phone-1500.webp, mic-desk-night-wide-1200.webp and mic-desk-night-wide-2400.webp | The mic check's table at night | The Day crops above, regraded with ffmpeg by the studio (SB-73) |
 | web/public/art/scenes/binder-lock-night-1200.webp, binder-lock-night-2400.webp, help-desk-night-1200.webp, help-desk-night-2400.webp, pack-night-800.webp and pack-night-1600.webp | The locked binder, the clinic's counter and the pack by the door, at night | The Day pictures above, regraded with ffmpeg by the studio (SB-73) |
+| web/public/art/brand/social-prose.png | The Pro Se link preview: a kitchen table at night where someone in blue practises with a phone, beside the name, the headline and "A practice tool, not legal advice." | Generated with our hero still, the pack picture and the night hero as references (job cc245fdb, GPT Image 2.6). The phone's screen shows a second generated picture of our hearing room (job 96d270aa). The studio laid out the card and set the words in code. Nothing else was generated |
 
 Every generated image added later gets its entry here, in the same change that adds it.
 
