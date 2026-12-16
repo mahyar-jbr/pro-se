@@ -280,3 +280,44 @@ it("asks for the natural voice by the line's number, and reads with the device's
   expect(spoken).toHaveLength(1);
   expect(spoken[0]).toEqual({ roundId: expect.any(String), seq: 1 });
 });
+
+it("opens the sound in the Send tap when the round opened without one (a reload, or an in-app browser bringing the page back)", async () => {
+  // iOS opens sound only in code that runs inside a tap: note whether each resume() came from one
+  let inTap = false;
+  const resumedInTap: boolean[] = [];
+  const context = {
+    state: "suspended",
+    resume: async () => {
+      resumedInTap.push(inTap);
+    },
+    suspend: async () => {},
+    decodeAudioData: async () => ({}),
+    createBuffer: () => ({}),
+    createBufferSource: () => ({ connect() {}, start() {} }),
+    destination: {},
+  };
+  configurePlayer({
+    enabled: true,
+    makeContext: () => context as unknown as AudioContext,
+    fetch: async () => new Response("", { status: 404 }),
+  });
+  const speech = await setup({ typed: true });
+  await startRound();
+  // This round opened straight on its screen: nothing has opened the sound yet
+  expect(resumedInTap).toEqual([]);
+  expect(speech.spoken.filter((u) => !u.text)).toHaveLength(0);
+
+  const tapStarts = () => (inTap = true);
+  const tapEnds = () => (inTap = false);
+  window.addEventListener("click", tapStarts, true);
+  window.addEventListener("click", tapEnds);
+  try {
+    await userEvent.type(screen.getByRole("textbox"), "I'm the tenant.");
+    await userEvent.click(screen.getByRole("button", { name: "Send answer" }));
+  } finally {
+    window.removeEventListener("click", tapStarts, true);
+    window.removeEventListener("click", tapEnds);
+  }
+  expect(resumedInTap).toEqual([true]); // the natural voices, opened in the tap
+  expect(speech.spoken.filter((u) => !u.text)).toHaveLength(1); // the device's voice, opened in the tap
+});
