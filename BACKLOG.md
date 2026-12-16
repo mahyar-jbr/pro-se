@@ -290,6 +290,17 @@ The adjudicator and the landlord's representative speak with natural voices and 
 
 ---
 
+## Rename to Pro Se (Dec 16)
+
+The app's name becomes Pro Se. The name changes now; the address moves after tester week, so testers' accounts and cases stay in one place.
+
+| State | ID | Task | Size | Needs | Due | Done when |
+|---|---|---|---|---|---|---|
+| 🔨 | SB-100 | Rename the visible name to Pro Se | M | none | Dec 18 | Every word people read says Pro Se: the app and its labels, tab titles, share card and manifest, the sign-in email sender name, README and docs, the sample PDFs and the printed pack. The address (shadowbox.amplify.app), the Amplify app names, the repo name and AWS resource names stay as they are; the contract and migrations are unchanged; the checks and both smoke tests pass |
+| ⬜ | SB-101 | Move to the Pro Se address | M | SB-100 | Dec 23 | After tester week: a new Amplify app and address, the CI roles trusting both repo names before the repo rename, both API stacks redeployed with the new backend URL, key and allowed origins, the speech cap keyed to the new app name, and the old address kept for rollback; Mahyar says yes to the IAM and new-app steps |
+
+---
+
 ## Quality pass before pausing
 
 When a lane has finished its phase and is ahead of plan, it may pause, but only after this pass over its own code.
