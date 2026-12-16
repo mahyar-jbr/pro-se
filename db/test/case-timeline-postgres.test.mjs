@@ -19,19 +19,26 @@ const pool = new Pool({ host: socket, database: "postgres", user: "sb30_test_adm
 const schemaDir = new URL("../../migrations/", import.meta.url);
 const roles = new Set(["anon", "authenticated", "service_role", "sb30_migration_owner"]);
 
-async function as(role, sql, args = [], subject) {
+async function asTransaction(client, role, subject, run) {
   assert(roles.has(role));
-  const client = await pool.connect();
   try {
     await client.query("begin");
     await client.query(`set local role ${role}`);
     await client.query("select set_config('request.jwt.claims', $1, true)", [JSON.stringify({ sub: subject })]);
-    const result = await client.query(sql, args);
+    const result = await run(client);
     await client.query("commit");
-    return result.rows;
+    return result;
   } catch (error) {
     await client.query("rollback");
     throw error;
+  }
+}
+
+async function as(role, sql, args = [], subject) {
+  const client = await pool.connect();
+  try {
+    const result = await asTransaction(client, role, subject, (transaction) => transaction.query(sql, args));
+    return result.rows;
   } finally {
     client.release();
   }
@@ -265,7 +272,7 @@ test("case edits keep the owner and retention, clear optional fields and preserv
   for (const invalidProof of [null, "0".repeat(64)]) {
     await assert.rejects(editOwned(subject, created.id, { notes: "Denied" }, invalidProof), { code: "42501" });
   }
-  for (const changes of [{ userId: blake.jwt }, { extendDelete: true }]) {
+  for (const changes of [{ userId: blake.jwt }, { extendDelete: false }]) {
     await assert.rejects(editOwned(subject, created.id, changes), { code: "22023" });
   }
   assert.deepEqual(await as("authenticated", "update public.cases set title = 'Direct edit' where id = $1 returning id",
@@ -387,4 +394,273 @@ test("adding evidence suggestions keeps the existing timeline within the approva
   const { timeline } = (await readCase(transport, alice, target.id)).body;
   assert.equal(timeline.length, 200);
   assert.equal(timeline.filter(({ approved }) => approved).length, 199);
+});
+
+const beginDelete = (subject, caseId, writeProof = proof) => rpc("authenticated",
+  "select public.begin_owned_case_deletion($1, $2) as result", [caseId, writeProof], subject);
+const finishDelete = (subject, caseId, writeProof = proof) => rpc("authenticated",
+  "select public.finish_owned_case_deletion($1, $2) as result", [caseId, writeProof], subject);
+
+const emptyDeletionState = {
+  deletion_requested_at: null,
+  last_upload_reserved_at: null,
+  deletion_receipt: null,
+};
+const deletionColumnUpdates = Object.entries({
+  deletion_requested_at: "2099-01-02T00:00:00Z",
+  last_upload_reserved_at: "2099-01-01T00:00:00Z",
+  deletion_receipt: Buffer.alloc(32, 1),
+});
+const directCaseUpdate = (column) => `update public.cases set ${column} = $2 where id = $1 returning id`;
+
+async function deletionState(id) {
+  const { rows: [state] } = await pool.query(`select deletion_requested_at, last_upload_reserved_at, deletion_receipt
+    from public.cases where id = $1`, [id]);
+  return state;
+}
+
+test("case owners cannot directly update deletion or upload fields without D77 authorization", async () => {
+  const { id } = await createOwned(alice.jwt);
+  assert.deepEqual(await as("authenticated", "select id from public.cases where id = $1", [id], alice.jwt), [{ id }]);
+  assert.deepEqual(await deletionState(id), emptyDeletionState);
+  for (const [column, value] of deletionColumnUpdates) {
+    const [grant] = await as("authenticated", `select
+      has_column_privilege('public.cases', $1, 'update') as allowed`, [column], alice.jwt);
+    assert.equal(grant.allowed, true, column);
+    assert.deepEqual(await as("authenticated", directCaseUpdate(column), [id, value], alice.jwt), [], column);
+  }
+  await assert.rejects(beginDelete(alice.jwt, id, null), { code: "42501" });
+  await assert.rejects(beginDelete(alice.jwt, id, "fixture-wrong-proof"), { code: "42501" });
+  assert.deepEqual(await deletionState(id), emptyDeletionState);
+});
+
+test("anonymous and non-owner updates cannot change case deletion or upload fields", async () => {
+  const { id } = await createOwned(alice.jwt);
+  assert.equal((await reserveEvidence(alice.jwt, id)).status, "reserved");
+  assert.equal((await beginDelete(alice.jwt, id)).status, "waiting");
+  const saved = await deletionState(id);
+
+  for (const [column, value] of deletionColumnUpdates) {
+    assert.deepEqual(await as("authenticated", directCaseUpdate(column), [id, value], blake.jwt), [], column);
+    await assert.rejects(as("anon", directCaseUpdate(column), [id, value]), { code: "42501" });
+  }
+  // With valid proof, the write transaction must still obey owner RLS.
+  const client = await pool.connect();
+  try {
+    await asTransaction(client, "authenticated", blake.jwt, async (transaction) => {
+      await transaction.query("select private.authorize_write($1)", [proof]);
+      for (const [column, value] of deletionColumnUpdates) {
+        const { rows } = await transaction.query(directCaseUpdate(column), [id, value]);
+        assert.deepEqual(rows, [], column);
+      }
+    });
+  } finally {
+    client.release();
+  }
+  assert.equal(await beginDelete(blake.jwt, id), null);
+  assert.deepEqual(await deletionState(id), saved);
+});
+
+test("owner-authorized upload and deletion RPCs persist the intended case fields", async () => {
+  const { id } = await createOwned(alice.jwt);
+  assert.deepEqual(await deletionState(id), emptyDeletionState);
+  assert.equal((await reserveEvidence(alice.jwt, id)).status, "reserved");
+  const reserved = await deletionState(id);
+  assert(reserved.last_upload_reserved_at instanceof Date);
+  assert.deepEqual(reserved, { ...emptyDeletionState, last_upload_reserved_at: reserved.last_upload_reserved_at });
+
+  assert.equal((await beginDelete(alice.jwt, id)).status, "waiting");
+  const deleting = await deletionState(id);
+  assert(deleting.deletion_requested_at >= reserved.last_upload_reserved_at);
+  assert.equal(deleting.deletion_receipt.length, 32);
+  assert.deepEqual(deleting.last_upload_reserved_at, reserved.last_upload_reserved_at);
+  assert.equal((await beginDelete(alice.jwt, id)).status, "waiting");
+  assert.deepEqual(await deletionState(id), deleting);
+});
+
+test("the D77 marker clears after commit and rollback on the same connection", async () => {
+  const committed = await createOwned(alice.jwt);
+  const rolledBack = await createOwned(alice.jwt);
+  const client = await pool.connect();
+  const rollback = new Error("Roll back the authorized fixture operation");
+  const requestDeletion = async (transaction, id) => {
+    const { rows: [{ result }] } = await transaction.query(
+      "select public.begin_owned_case_deletion($1, $2) as result", [id, proof]);
+    assert.equal(result.status, "ready");
+    const { rows: [{ enabled }] } = await transaction.query("select current_setting('shadowbox.via_api', true) = 'on' as enabled");
+    assert.equal(enabled, true);
+  };
+  const assertNoDirectUpdate = async (transaction, id) => {
+    const { rows: [{ marker }] } = await transaction.query("select current_setting('shadowbox.via_api', true) as marker");
+    assert.notEqual(marker, "on");
+    for (const [column, value] of deletionColumnUpdates) {
+      const { rows } = await transaction.query(directCaseUpdate(column), [id, value]);
+      assert.deepEqual(rows, [], column);
+    }
+  };
+  try {
+    await asTransaction(client, "authenticated", alice.jwt, (transaction) => requestDeletion(transaction, committed.id));
+    const saved = await deletionState(committed.id);
+    assert(saved.deletion_requested_at instanceof Date);
+    await asTransaction(client, "authenticated", alice.jwt, (transaction) => assertNoDirectUpdate(transaction, committed.id));
+    assert.deepEqual(await deletionState(committed.id), saved);
+
+    await assert.rejects(asTransaction(client, "authenticated", alice.jwt, async (transaction) => {
+      await requestDeletion(transaction, rolledBack.id);
+      throw rollback;
+    }), (error) => error === rollback);
+    await asTransaction(client, "authenticated", alice.jwt, (transaction) => assertNoDirectUpdate(transaction, rolledBack.id));
+    assert.deepEqual(await deletionState(rolledBack.id), emptyDeletionState);
+  } finally {
+    client.release();
+  }
+});
+
+test("one-time extension uses Toronto midnight or the sixty-day cap and rejects expired, guest and other-owned cases", async () => {
+  const [eligible] = await as("service_role", `insert into public.cases (user_id, type, title, hearing_date, consent_at)
+    values ($1, 'LTB_T6', 'Fictional extension', (statement_timestamp() at time zone 'America/Toronto')::date + 33, statement_timestamp()) returning id`, [alice.jwt]);
+  const [ineligible] = await as("service_role", `insert into public.cases (user_id, type, title, consent_at)
+    values ($1, 'LTB_T6', 'No hearing', statement_timestamp()) returning id`, [alice.jwt]);
+  assert.equal(await editOwned(blake.jwt, eligible.id, { extendDelete: true }), null);
+  assert.deepEqual(await editOwned(alice.jwt, ineligible.id, { extendDelete: true }), { ineligibleExtension: true });
+  const attempts = await Promise.all([editOwned(alice.jwt, eligible.id, { extendDelete: true }),
+    editOwned(alice.jwt, eligible.id, { extendDelete: true })]);
+  const updated = attempts.find(({ id }) => id);
+  assert.equal(attempts.filter(({ ineligibleExtension }) => ineligibleExtension).length, 1);
+  const { rows: [expected] } = await pool.query(`select (hearing_date + 2)::timestamp at time zone 'America/Toronto' as deadline
+    from public.cases where id = $1`, [eligible.id]);
+  assert.equal(new Date(updated.deleteAfter).toISOString(), expected.deadline.toISOString());
+  assert.equal(updated.canExtendDelete, false);
+
+  const far = await createOwned(alice.jwt);
+  const saved = await editOwned(alice.jwt, far.id, { extendDelete: true, notes: "Fictional note" });
+  const { rows: [cap] } = await pool.query("select created_at + interval '1440 hours' as deadline from public.cases where id = $1", [far.id]);
+  assert.equal(new Date(saved.deleteAfter).toISOString(), cap.deadline.toISOString());
+  assert.equal(saved.notes, "Fictional note");
+  const sampleCase = await guestCase();
+  assert.equal(await editOwned(alice.jwt, sampleCase.id, { extendDelete: true }), null);
+  const { rows: [expired] } = await pool.query(`insert into public.cases (user_id, type, title, consent_at, created_at)
+    values ($1, 'LTB_T6', 'Expired extension', now(), now() - interval '31 days') returning id`, [alice.jwt]);
+  assert.equal(await editOwned(alice.jwt, expired.id, { extendDelete: true }), null);
+});
+
+test("case deletion waits for forms and reads, closes uploads, cascades identifying rows and replays only for its owner", async () => {
+  const target = await createOwned(alice.jwt);
+  const { exhibitId } = await reserveEvidence(alice.jwt, target.id);
+  const lease = randomUUID();
+  assert.equal((await claimEvidence(alice.jwt, exhibitId, lease)).status, "ready");
+  const [metric] = await as("service_role", "insert into public.metrics (case_type, round_index, clarity) values ('LTB_T6', 1, 90) returning id");
+  await pool.query(`insert into public.rounds (case_id, mode, started_at, closed_at, clarity, checks, highlights, metrics_id)
+    values ($1, 'typed', now(), now(), 90, '{"dates":25,"exhibits":25,"answers":25,"time":15}', '[]', $2)`, [target.id, metric.id]);
+
+  assert.equal(await beginDelete(blake.jwt, target.id), null);
+  assert.equal(await finishDelete(blake.jwt, target.id), false);
+  await assert.rejects(beginDelete(alice.jwt, target.id, "0".repeat(64)), { code: "42501" });
+  for (const role of ["anon", "service_role"]) {
+    await assert.rejects(as(role, "select public.begin_owned_case_deletion($1, $2)", [target.id, proof]), { code: "42501" });
+  }
+  const waiting = await beginDelete(alice.jwt, target.id);
+  assert.equal(waiting.status, "waiting");
+  assert(waiting.retryAfter > 0 && waiting.retryAfter <= 360);
+  assert.equal(await reserveEvidence(alice.jwt, target.id), null);
+  assert.equal(await claimEvidence(alice.jwt, exhibitId, randomUUID()), null);
+  assert.equal(await finishEvidence(alice.jwt, exhibitId, lease, null, "network"), null);
+  assert.equal(await finishDelete(alice.jwt, target.id), false);
+  await pool.query("update public.cases set last_upload_reserved_at = now() - interval '7 minutes' where id = $1", [target.id]);
+  assert.equal((await beginDelete(alice.jwt, target.id)).status, "waiting");
+  await pool.query("update public.exhibits set read_claim_until = now() - interval '1 second' where id = $1", [exhibitId]);
+  assert.deepEqual(await beginDelete(alice.jwt, target.id), { status: "ready" });
+  assert.equal(await finishDelete(alice.jwt, target.id), true);
+  assert.deepEqual(await beginDelete(alice.jwt, target.id), { status: "deleted" });
+  assert.equal(await beginDelete(blake.jwt, target.id), null);
+  assert.equal((await pool.query("select * from public.exhibits where id = $1", [exhibitId])).rowCount, 0);
+  assert.equal((await pool.query("select * from public.rounds where case_id = $1", [target.id])).rowCount, 0);
+  assert.equal((await pool.query("select * from public.metrics where id = $1", [metric.id])).rowCount, 1);
+  await assert.rejects(as("authenticated", "select * from private.completed_case_deletions", [], alice.jwt), { code: "42501" });
+});
+
+test("a pending case remains visible for retries without fresh signed exhibit links", async () => {
+  const target = await createOwned(alice.jwt);
+  const { exhibitId } = await reserveEvidence(alice.jwt, target.id);
+  const lease = randomUUID();
+  assert.equal((await claimEvidence(alice.jwt, exhibitId, lease)).status, "ready");
+  await finishEvidence(alice.jwt, exhibitId, lease, {
+    title: "Fictional file", summary: "Fictional evidence", maskedText: "", events: [],
+  });
+  const withLinks = { ...transport, userExhibitFile: async (_id, exhibit) =>
+    exhibit.contentType ? "https://s3.example.test/fixture-link" : undefined };
+  const before = (await readCase(withLinks, alice, target.id)).body;
+  assert.equal(before.canExtendDelete, true);
+  assert.equal(before.exhibits[0].fileUrl, "https://s3.example.test/fixture-link");
+
+  assert.equal((await beginDelete(alice.jwt, target.id)).status, "waiting");
+  const pending = await readCase(withLinks, alice, target.id);
+  assert.equal(pending.status, 200);
+  assert.equal(pending.body.canExtendDelete, false);
+  assert.equal(pending.body.exhibits[0].status, "read");
+  assert.equal(pending.body.exhibits[0].fileUrl, undefined);
+  assert.equal(pending.body.exhibits[0].contentType, undefined);
+  assert.equal(await claimEvidence(alice.jwt, exhibitId, randomUUID()), null);
+  assert.equal((await readCase(withLinks, blake, target.id)).status, 404);
+});
+
+test("upload reservations racing deletion either block cleanup for their forms or are refused", async () => {
+  for (let i = 0; i < 5; i++) {
+    const target = await createOwned(alice.jwt);
+    const [upload, deletion] = await Promise.all([reserveEvidence(alice.jwt, target.id), beginDelete(alice.jwt, target.id)]);
+    assert.equal(deletion.status, upload ? "waiting" : "ready");
+  }
+});
+
+test("guest creation prunes at most twenty expired guests and service purge only lists eligible bounded case batches", async () => {
+  await pool.query("delete from public.cases where user_id is null and delete_after <= now()");
+  for (let i = 0; i < 45; i++) {
+    await pool.query(`insert into public.cases (user_id, guest_token_hash, type, title, created_at)
+      values (null, $1, 'LTB_T6', 'Expired guest', now() - interval '25 hours')`, [randomBytes(32)]);
+  }
+  const guest = await guestCase();
+  const stale = async () => (await pool.query("select id from public.cases where user_id is null and delete_after <= now()")).rowCount;
+  assert.equal(await stale(), 25);
+  const prune = () => rpc("service_role", "select public.purge_expired_guests() as result");
+  assert.equal(await prune(), 20);
+  assert.equal(await stale(), 5);
+  assert.equal(await prune(), 5);
+  assert.equal(await prune(), 0);
+  assert.equal(await stale(), 0);
+  assert.equal((await readCase(transport, guest.access, guest.id)).status, 200);
+
+  const active = await createOwned(blake.jwt);
+  assert.equal(await rpc("service_role", "select public.finish_due_case_deletion($1, $2) as result", [active.id, blake.jwt]), false);
+  assert.equal(await rpc("service_role", "select public.case_accepts_storage($1, $2) as result", [active.id, blake.jwt]), true);
+  assert.equal(await rpc("service_role", "select public.case_accepts_storage($1, $2) as result", [active.id, alice.jwt]), false);
+  const { rows: expiredCases } = await pool.query(`insert into public.cases (user_id, type, title, consent_at, created_at)
+    select $1, 'LTB_T6', 'Expired fixture', now(), now() - interval '32 days'
+    from generate_series(1, 11) returning id`, [alice.jwt]);
+  await assert.rejects(as("authenticated", "select public.take_due_case_deletions()", [], alice.jwt), { code: "42501" });
+  await assert.rejects(as("anon", "select public.purge_expired_guests()"), { code: "42501" });
+  const pick = () => rpc("service_role", "select public.take_due_case_deletions() as result");
+  const finish = ({ caseId, userId }) => rpc("service_role",
+    "select public.finish_due_case_deletion($1, $2) as result", [caseId, userId]);
+  const first = await pick();
+  const second = await pick();
+  const third = await pick();
+  assert.equal(first.length, 5);
+  assert.equal(second.length, 5);
+  assert(third.length > 0 && third.length <= 5);
+  assert.deepEqual(await pick(), []);
+  const selected = [...first, ...second, ...third];
+  const distinct = new Set(selected.map(({ caseId }) => caseId));
+  assert.equal(distinct.size, selected.length);
+  assert(!distinct.has(active.id));
+  assert(expiredCases.every(({ id }) => distinct.has(id)));
+
+  // Simulate a failed sweep for one case, finish the others, then retry after cooldown.
+  const [failed, ...successful] = selected;
+  assert.equal(await finish({ ...failed, userId: "not-owner" }), false);
+  for (const row of successful) assert.equal(await finish(row), true);
+  assert.deepEqual(await pick(), []);
+  await pool.query("update public.cases set purge_attempted_at = now() - interval '2 minutes' where id = $1", [failed.caseId]);
+  assert.deepEqual(await pick(), [failed]);
+  assert.equal(await finish(failed), true);
+  assert.equal(await finish(failed), false);
 });
