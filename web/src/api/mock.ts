@@ -225,6 +225,7 @@ export function createMockFetch({ delayMs = 400, deleteWaitMs = 6 * 60_000 }: Mo
         exhibit.title = "Untitled";
       }
       if (attempt.sha256 !== req.sha256) return fail(409, "invalid_input", "This exhibit changed. Refresh the case and try again.");
+      lastUploadLink.set(c.id, Date.now());
       return json(200, { exhibitId, exhibitNumber: exhibit.number,
         upload: { url: `/mock-storage/${attempt.objectId}`, fields: { key: `cases/user/${c.id}/exhibits/${attempt.objectId}`, "Content-Type": req.contentType } },
         expiresAt: new Date(Date.now() + LIMITS.linkSeconds * 1000).toISOString(),

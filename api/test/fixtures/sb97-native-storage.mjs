@@ -14,7 +14,7 @@ const params = {
   reserve_evidence_upload: ["p_case_id", "p_content_type", "p_bytes", "p_sha256", "p_proof"],
   reserve_evidence_replacement: ["p_case_id", "p_exhibit_id", "p_request_id", "p_content_type", "p_bytes", "p_sha256", "p_proof"],
   claim_current_evidence_read: ["p_exhibit_id", "p_claim_id", "p_proof", "p_replacement_request_id"],
-  finish_evidence_read: ["p_exhibit_id", "p_claim_id", "p_proof", "p_result", "p_failure"],
+  finish_current_evidence_read: ["p_exhibit_id", "p_claim_id", "p_proof", "p_result", "p_failure", "p_object_id"],
   read_case_snapshot: ["case_id"],
   evidence_download_objects: ["p_case_id", "p_proof"],
   replace_case_timeline: ["case_id", "events", "token_digest", "p_proof"],

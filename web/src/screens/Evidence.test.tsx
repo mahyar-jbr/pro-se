@@ -25,6 +25,7 @@ let linkCalls: number;
 let readCalls: number;
 let maxAtOnce: number;
 let loseUploadReply: boolean;
+let rejectReplacement: boolean;
 
 beforeEach(async () => {
   localStorage.clear();
@@ -32,6 +33,7 @@ beforeEach(async () => {
   readCalls = 0;
   maxAtOnce = 0;
   loseUploadReply = false;
+  rejectReplacement = false;
   mock = createMockFetch({ delayMs: 20 });
   let active = 0;
   const countingUpload: UploadFn = async (...args) => {
@@ -51,6 +53,11 @@ beforeEach(async () => {
       const upload = String(input).endsWith("/evidence/upload-url");
       if (upload) linkCalls++;
       if (String(input).endsWith("/read")) readCalls++;
+      if (upload && rejectReplacement && JSON.parse(String(init?.body)).replace) {
+        rejectReplacement = false;
+        return Response.json({ error: { code: "invalid_input", message: "This exhibit changed. Refresh the case and try again." } },
+          { status: 409 });
+      }
       const response = await mock(input, init);
       if (upload && loseUploadReply) {
         loseUploadReply = false;
@@ -254,6 +261,21 @@ it("reuses the same replacement after a lost form response", async () => {
   const saved = await api("GET /cases/:id", { params: { id: caseId } });
   expect(saved.exhibits).toMatchObject([{ id: original.id, number: 1, status: "read" }]);
   expect(linkCalls).toBe(3);
+  expect(mock.uploads).toHaveLength(2);
+});
+
+it("lets the user choose a different replacement after a reservation conflict", async () => {
+  const original = await saveFailedPdf("fail-pages.pdf");
+  const { replacement } = renderEvidence();
+  await userEvent.click(await screen.findByRole("button", { name: "Choose another file for exhibit 1" }));
+  rejectReplacement = true;
+  await userEvent.upload(replacement(), pdf("rejected-scan.pdf"));
+  await userEvent.click(await screen.findByRole("button", { name: "Choose another file for rejected-scan.pdf" }));
+  expect(evidence().queryByRole("button", { name: "Try again for rejected-scan.pdf" })).toBeNull();
+  await userEvent.upload(replacement(), pdf("clearer-scan.pdf"));
+  await screen.findByText("Clearer scan");
+  const saved = await api("GET /cases/:id", { params: { id: caseId } });
+  expect(saved.exhibits).toMatchObject([{ id: original.id, number: 1, status: "read" }]);
   expect(mock.uploads).toHaveLength(2);
 });
 

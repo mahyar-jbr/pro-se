@@ -33,6 +33,7 @@ type Item = {
   exhibitNumber?: number;
   title?: string;
   replace?: UploadUrlReq["replace"];
+  chooseAnotherFile?: boolean;
 };
 
 const messageOf = (e: unknown) => (e instanceof FileProblem || e instanceof ApiRequestError ? e.message : MESSAGES.server);
@@ -123,7 +124,9 @@ export function EvidencePanel(props: {
       patch(key, { step: "done", prepared: undefined, exhibitNumber: read.exhibit.number, title: read.exhibit.title });
       setAnnouncement(`${item.name} added as Exhibit ${read.exhibit.number}.`);
     } catch (e) {
-      patch(key, { step: "failed", message: messageOf(e) });
+      const chooseAnotherFile = Boolean(item.replace && !uploaded && (e instanceof FileProblem ||
+        (e instanceof ApiRequestError && (e.status === 400 || e.status === 409 || e.status === 413))));
+      patch(key, { step: "failed", message: messageOf(e), chooseAnotherFile });
       setAnnouncement(uploaded ? `${item.name} couldn't be read.` : `${item.name} didn't upload.`);
     }
   }
@@ -215,8 +218,7 @@ export function EvidencePanel(props: {
   const readyForTimeline = items.some((it) => it.step === "done") &&
     items.every((it) => it.step === "done" || (it.step === "failed" && needsAnotherFile(it.failReason)));
 
-  function failureAction(file: string, retry: () => void, reason?: ExhibitFailReason, target?: { id: string; number: number }, reading = false) {
-    const choose = needsAnotherFile(reason);
+  function failureAction(file: string, retry: () => void, choose: boolean, target?: { id: string; number: number }, reading = false) {
     const label = choose ? "Choose another file" : "Try again";
     const Icon = choose ? FileText : RotateCcw;
     return (
@@ -262,7 +264,7 @@ export function EvidencePanel(props: {
             ? undefined
             : {
                 text: reading ? undefined : attempt?.message ?? (reason ? readFailure(reason) : failed ? undefined : "Not read yet"),
-                action: failureAction(`exhibit ${x.number}`, () => void retryStuck(x), reason, x, reading),
+                action: failureAction(`exhibit ${x.number}`, () => void retryStuck(x), needsAnotherFile(reason), x, reading),
               }
         }
       />
@@ -281,7 +283,7 @@ export function EvidencePanel(props: {
         fresh
         failed={it.step === "failed" ? {
           text: it.message ?? MESSAGES.server,
-          action: failureAction(it.name, () => enqueue([it.key]), it.failReason,
+          action: failureAction(it.name, () => enqueue([it.key]), needsAnotherFile(it.failReason) || Boolean(it.chooseAnotherFile),
             it.exhibitId && number ? { id: it.exhibitId, number } : undefined),
         } : undefined}
       >

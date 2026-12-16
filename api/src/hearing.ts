@@ -73,7 +73,10 @@ function caseFacts(snapshot: CaseRes): CaseFacts {
     hearingDate: snapshot.hearingDate,
     details: Object.fromEntries(Object.entries(snapshot.details).map(([key, value]) => [key, maskNumbers(value)])),
     events: snapshot.timeline.filter(({ approved }) => approved).map(({ date, what, exhibitNumber }) => ({
-      date, what: maskNumbers(what), ...(exhibitNumber !== undefined && readable.has(exhibitNumber) ? { exhibitNumber } : {}),
+      date,
+      what: maskNumbers(what).replace(/\bexhibit\s*#?\s*(\d+)\b/gi,
+        (reference, number: string) => readable.has(Number(number)) ? reference : "the file"),
+      ...(exhibitNumber !== undefined && readable.has(exhibitNumber) ? { exhibitNumber } : {}),
     })),
     exhibits: exhibits.map(({ number, title, date }) => ({ number, title: maskNumbers(title), date })),
   };

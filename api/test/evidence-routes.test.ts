@@ -78,8 +78,9 @@ async function fixture() {
       return Response.json({ status: "ready", caseId, caseType: "LTB_T6", number: 1,
         contentType: payload.contentType, sizeBytes: payload.sizeBytes, sha256, ...object });
     }
-    if (path.endsWith("/finish_evidence_read")) {
+    if (path.endsWith("/finish_current_evidence_read")) {
       expect(body.p_claim_id).toBe(claim);
+      expect(body.p_object_id).toBe(replaced ? objectId : null);
       claim = undefined;
       if (body.p_failure) exhibit = { ...base, status: "failed", failReason: body.p_failure };
       else exhibit = { ...base, title: body.p_result.title, date: body.p_result.date, status: "read" };
@@ -185,7 +186,7 @@ describe("private evidence routes", () => {
       exhibit: { title: "Fictional account [hidden]", date: "2026-11-03", status: "read", contentType: "application/pdf", fileUrl: download },
       summary: "Account number is [hidden].", events: [{ what: "Bank account [hidden].", approved: false }],
     });
-    const sent = f.fetch.mock.calls.find(([url]) => String(url).endsWith("/finish_evidence_read"));
+    const sent = f.fetch.mock.calls.find(([url]) => String(url).endsWith("/finish_current_evidence_read"));
     expect(JSON.parse(String(sent?.[1]?.body)).p_result.maskedText).toEqual("Card [hidden] " + "x".repeat(1486));
     expect(await (await f.request(f.path)).json()).toEqual(read);
     expect(f.model).toHaveBeenCalledOnce();

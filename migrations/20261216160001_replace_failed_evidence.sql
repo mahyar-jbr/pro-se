@@ -16,17 +16,19 @@ create table shadowbox_evidence.replacements (
   case_id uuid not null references public.cases(id) on delete cascade,
   request_id uuid not null,
   retired_key text not null unique,
+  retired_sha256 text not null,
   retry_after timestamptz,
   primary key (case_id, request_id)
 );
 alter table shadowbox_evidence.replacements enable row level security;
 revoke all on shadowbox_evidence.replacements from public, anon, authenticated, service_role;
--- A D77 transaction can recognize an older request, but cannot read retired keys.
-grant select (case_id, request_id) on shadowbox_evidence.replacements to authenticated;
+-- A D77 transaction can recognize an older request or upload digest without reading its retired key.
+grant select (case_id, request_id, retired_sha256) on shadowbox_evidence.replacements to authenticated;
 create policy replacements_owner_authorized on shadowbox_evidence.replacements for select to authenticated
   using ((select current_setting('shadowbox.via_api', true)) = 'on'
     and exists (select 1 from public.cases c where c.id = case_id and c.user_id = (select auth.uid())));
 create index evidence_replacements_due on shadowbox_evidence.replacements (retry_after) where retry_after is not null;
+create index evidence_replacements_old_upload on shadowbox_evidence.replacements (case_id, retired_sha256);
 
 create function shadowbox_evidence.file_suffix(p_type text) returns text
 language sql immutable set search_path = '' as $$
@@ -49,8 +51,8 @@ begin
       else left(old.s3_key, length(old.s3_key) - length(split_part(old.s3_key, '/', 5))) ||
         old.replacement_object_id::text || '.' || shadowbox_evidence.file_suffix(old.content_type)
       end;
-    insert into shadowbox_evidence.replacements(case_id, request_id, retired_key, retry_after)
-      values (old.case_id, new.replacement_request_id, retired, clock_timestamp() + interval '6 minutes');
+    insert into shadowbox_evidence.replacements(case_id, request_id, retired_key, retired_sha256, retry_after)
+      values (old.case_id, new.replacement_request_id, retired, old.upload_sha256, clock_timestamp() + interval '6 minutes');
   end if;
   if old.read_claim is not null and new.read_claim is null then
     new.replacement_until := null;
@@ -203,6 +205,10 @@ begin
       return jsonb_build_object('status', 'mismatch');
     end if;
   else
+    if exists (select 1 from shadowbox_evidence.replacements r
+      where r.case_id = p_case_id and r.retired_sha256 = p_sha256) then
+      return jsonb_build_object('status', 'mismatch');
+    end if;
     if (select count(*) from public.exhibits where case_id = p_case_id) >= 10 then
       return jsonb_build_object('status', 'full');
     end if;
@@ -264,10 +270,30 @@ returns jsonb language sql volatile security invoker set search_path = '' as $$
   select shadowbox_evidence.claim_current_read(p_exhibit_id, p_claim_id, p_proof, p_replacement_request_id, true)
 $$;
 
+-- Reject a read from a superseded object even if a newer generation is already read.
+create function public.finish_current_evidence_read(p_exhibit_id uuid, p_claim_id uuid, p_proof text,
+  p_result jsonb, p_failure text, p_object_id uuid)
+returns jsonb language plpgsql volatile security invoker set search_path = '' as $$
+declare
+  parent_id uuid;
+begin
+  perform private.authorize_write(p_proof);
+  select e.case_id into parent_id from public.exhibits e where e.id = p_exhibit_id and e.upload_sha256 is not null;
+  if not found or shadowbox_evidence.lock_case(parent_id) is null then return null; end if;
+  if not exists (select 1 from public.exhibits e where e.id = p_exhibit_id
+    and e.replacement_object_id is not distinct from p_object_id) then
+    return jsonb_build_object('status', 'pending');
+  end if;
+  return public.finish_evidence_read(p_exhibit_id, p_claim_id, p_proof, p_result, p_failure);
+end
+$$;
+
 revoke all on function shadowbox_evidence.claim_current_read(uuid, uuid, text, uuid, boolean),
-  public.claim_current_evidence_read(uuid, uuid, text, uuid) from public, anon, authenticated, service_role;
+  public.claim_current_evidence_read(uuid, uuid, text, uuid),
+  public.finish_current_evidence_read(uuid, uuid, text, jsonb, text, uuid) from public, anon, authenticated, service_role;
 grant execute on function shadowbox_evidence.claim_current_read(uuid, uuid, text, uuid, boolean),
-  public.claim_current_evidence_read(uuid, uuid, text, uuid) to authenticated;
+  public.claim_current_evidence_read(uuid, uuid, text, uuid),
+  public.finish_current_evidence_read(uuid, uuid, text, jsonb, text, uuid) to authenticated;
 
 -- Keep the live scoring RPC signature and lease while supplying readable exhibits only.
 create or replace function public.claim_round_score(round_id uuid, claim_id uuid,

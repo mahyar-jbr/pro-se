@@ -406,17 +406,20 @@ const reserveReplacement = (subject, target, id, request, sha, authorization = p
   [target, id, request, sha, authorization], subject);
 const currentEvidence = (subject, id, lease, request) => rpc("authenticated",
   "select public.claim_current_evidence_read($1,$2,$3,$4) as result", [id, lease, proof, request], subject);
+const finishCurrentEvidence = (subject, id, lease, object, result, failure = null) => rpc("authenticated",
+  "select public.finish_current_evidence_read($1,$2,$3,$4,$5,$6) as result", [id, lease, proof, result, failure, object], subject);
 const acceptsObject = (target, subject, key) => rpc("service_role",
   "select public.case_accepts_storage_object($1,$2,$3) as result", [target, subject, key]);
 const retiredObjects = () => rpc("service_role", "select public.take_retired_evidence_objects() as result", []);
 
 async function failedUpload(subject, reason = "unreadable") {
   const { id: target } = await createOwned(subject);
-  const { exhibitId: id } = await reserveEvidence(subject, target);
+  const sha = uploadDigest();
+  const { exhibitId: id } = await reserveEvidence(subject, target, sha);
   const lease = randomUUID();
   assert.equal((await claimEvidence(subject, id, lease)).status, "ready");
   assert.equal((await finishEvidence(subject, id, lease, null, reason)).status, "failed");
-  return { target, id, key: `cases/${subject}/${target}/exhibits/${id}.pdf` };
+  return { target, id, sha, key: `cases/${subject}/${target}/exhibits/${id}.pdf` };
 }
 
 test("replacement uses the same full-case slot, preserves events and signs a new object generation", async () => {
@@ -460,16 +463,18 @@ test("replacement uses the same full-case slot, preserves events and signs a new
 });
 
 test("replacement fences competing requests, failed reads and stale retries", async () => {
-  const { target, id } = await failedUpload(alice.jwt);
+  const { target, id, sha } = await failedUpload(alice.jwt);
   const requests = [randomUUID(), randomUUID()];
   const results = await Promise.all(requests.map((request) => reserveReplacement(alice.jwt, target, id, request, uploadDigest())));
   assert.deepEqual(results.map(({ status }) => status).sort(), ["conflict", "reserved"]);
   const winnerIndex = results.findIndex(({ status }) => status === "reserved");
   const winning = requests[winnerIndex];
+  assert.deepEqual(await reserveEvidence(alice.jwt, target, sha), { status: "mismatch" });
+  assert.equal((await readCase(transport, alice, target)).body.exhibits.length, 1);
   const lease = randomUUID();
   assert.equal((await currentEvidence(alice.jwt, id, lease, winning)).status, "ready");
   assert.deepEqual(await reserveReplacement(alice.jwt, target, id, randomUUID(), uploadDigest()), { status: "conflict" });
-  assert.equal((await finishEvidence(alice.jwt, id, lease, null, "unreadable")).status, "failed");
+  assert.equal((await finishCurrentEvidence(alice.jwt, id, lease, results[winnerIndex].objectId, null, "unreadable")).status, "failed");
   assert.equal((await currentEvidence(alice.jwt, id, randomUUID(), winning)).status, "failed");
   const retry = randomUUID();
   const another = await reserveReplacement(alice.jwt, target, id, retry, uploadDigest());
@@ -477,7 +482,12 @@ test("replacement fences competing requests, failed reads and stale retries", as
   assert.deepEqual(await currentEvidence(alice.jwt, id, randomUUID(), winning), { status: "pending" });
   assert.deepEqual(await reserveReplacement(alice.jwt, target, id, winning, uploadDigest()), { status: "conflict" });
   assert.deepEqual(await finishEvidence(alice.jwt, id, lease, null, "network"), { status: "pending" });
-  assert.equal((await currentEvidence(alice.jwt, id, randomUUID(), retry)).status, "ready");
+  const newLease = randomUUID();
+  assert.equal((await currentEvidence(alice.jwt, id, newLease, retry)).status, "ready");
+  const read = { title: "Current generation", summary: "Fictional replacement", maskedText: "", events: [] };
+  assert.equal((await finishCurrentEvidence(alice.jwt, id, newLease, another.objectId, read)).status, "read");
+  assert.deepEqual(await finishCurrentEvidence(alice.jwt, id, lease, results[winnerIndex].objectId, read), { status: "pending" });
+  assert.equal((await currentEvidence(alice.jwt, id, randomUUID(), retry)).read.exhibit.title, read.title);
 });
 
 test("replacement enforces proof, owner, case, eligibility and pending deletion boundaries", async () => {
@@ -769,7 +779,8 @@ test("upload reservations racing deletion either block cleanup for their forms o
 });
 
 test("guest creation prunes at most twenty expired guests and service purge only lists eligible bounded case batches", async () => {
-  await pool.query("delete from public.cases where user_id is null and delete_after <= now()");
+  // Earlier replacement and retention cases can leave queued deletions in this disposable database.
+  await pool.query("delete from public.cases where delete_after <= now() or deletion_requested_at is not null");
   for (let i = 0; i < 45; i++) {
     await pool.query(`insert into public.cases (user_id, guest_token_hash, type, title, created_at)
       values (null, $1, 'LTB_T6', 'Expired guest', now() - interval '25 hours')`, [randomBytes(32)]);
@@ -802,7 +813,7 @@ test("guest creation prunes at most twenty expired guests and service purge only
   const third = await pick();
   assert.equal(first.length, 5);
   assert.equal(second.length, 5);
-  assert(third.length > 0 && third.length <= 5);
+  assert.equal(third.length, 1);
   assert.deepEqual(await pick(), []);
   const selected = [...first, ...second, ...third];
   const distinct = new Set(selected.map(({ caseId }) => caseId));

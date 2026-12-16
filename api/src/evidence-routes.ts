@@ -171,8 +171,8 @@ export function registerEvidenceRoutes(app: Hono, env: AppEnv, access: ReturnTyp
       } catch (cause) {
         failure = cause instanceof EvidenceFileError ? cause.reason : "network";
       }
-      saved = await userRpc<SavedRead | ReadPending | null>("finish_evidence_read", user.jwt,
-        { ...args, p_result: result, p_failure: failure });
+      saved = await userRpc<SavedRead | ReadPending | null>("finish_current_evidence_read", user.jwt,
+        { ...args, p_result: result, p_failure: failure, p_object_id: claim.objectId ?? null });
     }
     if (!saved) return c.json(missing, 404);
     if (saved.status === "pending") return c.json(pending, 409);
