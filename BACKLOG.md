@@ -2,7 +2,7 @@
 
 Every ticket for the current phase: who owns it, what it needs first, and where it stands. For phases and gates, see [ROADMAP.md](ROADMAP.md). For how the parts fit together, see [ARCHITECTURE.md](ARCHITECTURE.md).
 
-> **Now:** Phase 1, setup and skeleton (Dec 7 to 13). **Gate 1 passed on Dec 9**, five days early: a typed round of the sample case runs on the live URL from the timeline to the replies. The AI runs on Claude Haiku 5.5 through the Anthropic API, live since Dec 10, so the Nova risk is closed. **The before-testers check passed on Dec 11**, four days early, with the natural voices live. **Next:** wave 1 testers from Dec 16. **On track, with two risks:** evidence uploads (SB-33) and booking enough testers (SB-35) for Gate 2, which requires 10 rounds by Dec 21. My cases went live Dec 11. If uploads slip past Dec 13, testers use the sample case as guests.
+> **Now:** Phase 1, setup and skeleton (Dec 7 to 13). **Gate 1 passed on Dec 9**, five days early: a typed round of the sample case runs on the live URL from the timeline to the replies. The AI runs on Claude Haiku 5.5 through the Anthropic API, live since Dec 10, so the Nova risk is closed. **The before-testers check passed on Dec 11**, four days early, with the natural voices live. **Next:** wave 1 testers from Dec 16. **On track, with two risks:** booking enough testers (SB-35) for Gate 2, which requires 10 rounds by Dec 21 (the call went out on LinkedIn and Instagram on Dec 16, and testers use the sample case as guests), and Delete my case and the purge (SB-56), which must be live before testers use their own files. Uploads went live Dec 16 and My cases Dec 11.
 
 **State:** ⬜ To do · 🔨 Doing · 👀 In review · ✅ Done · ⏳ Waiting · 🚫 Blocked
 **🎯 Gate 1 path:** do these first. Everything else can slip into next week without missing the gate.
@@ -25,9 +25,9 @@ Every ticket for the current phase: who owns it, what it needs first, and where 
 | ☁️ Hosting | Mahyar | 7 | 6 | 7 of 7 |
 | 🤖 AI | Mahyar | 7 | 6 | 7 of 7 |
 | 🎨 Front end | Mahyar | 10 | 5 | 10 of 10 |
-| 🗄️ Backend and data | Kasra | 9 | 6 | 8 of 9 |
+| 🗄️ Backend and data | Kasra | 9 | 6 | 9 of 9 |
 | 📣 Sample files and testers | Kasra | 2 | 0 | 1 of 2 |
-| **Total** | | **46** | **30** | **43 of 46** |
+| **Total** | | **46** | **30** | **44 of 46** |
 
 ## Who waits on whom
 
@@ -104,7 +104,7 @@ Every Phase 1 wait is cleared. What people wait on now is in the [Phase 2](#phas
 | ✅ | SB-30 | 🎯 Read a case and save its timeline | S | SB-28 | Dec 11 | `GET /cases/:id` and `PUT /cases/:id/timeline`, through the Data API as the signed-in user, so row-level security checks ownership (guests: service role plus an explicit guest check) |
 | ✅ | SB-31 | 🎯 Rounds and turns | M | SB-14, SB-26, SB-28 | Dec 11 | `POST /rounds` and `POST /turn` call `ai.openRound` and `ai.turn` (canned until SB-43 and SB-17 land), mask and save turns with their question IDs, and return `replies`; `clientTurnId` makes a retry safe; no approved events gives `invalid_input`; 5 rounds per guest token |
 | ✅ | SB-32 | Better Auth sign-in | M | SB-11 | Dec 12 | Email and password sign-up, sign-in and sign-out with Gen 3's Better Auth; email verification off for the hackathon, password reset through the built-in email; the API checks the user's token on every signed-in route |
-| 🔨 | SB-33 | Evidence upload and read routes | M | SB-14, SB-26, SB-32, SB-46 | Dec 13 | `POST /evidence/upload-url` returns a pre-signed POST in the user's own folder, with a 10 MB limit and a fixed content type; bucket CORS allows only our app's addresses; `POST /evidence/:exhibitId/read` saves masked text and events; each exhibit returns its `contentType` and, when a read fails, a `failReason` (`too_many_pages`, `unreadable` or `network`), both added to the contract in this PR |
+| ✅ | SB-33 | Evidence upload and read routes | M | SB-14, SB-26, SB-32, SB-46 | Dec 13 | `POST /evidence/upload-url` returns a pre-signed POST in the user's own folder, with a 10 MB limit and a fixed content type; bucket CORS allows only our app's addresses; `POST /evidence/:exhibitId/read` saves masked text and events; each exhibit returns its `contentType` and, when a read fails, a `failReason` (`too_many_pages`, `unreadable` or `network`), both added to the contract in this PR |
 | ✅ | SB-40 | Create, list and edit cases | S | SB-28 | Dec 13 | `POST /cases` (consent required), `GET /cases` and `PATCH /cases/:id`, each checking the caller |
 
 ## 📣 Kasra · Sample files and testers
@@ -112,7 +112,7 @@ Every Phase 1 wait is cleared. What people wait on now is in the [Phase 2](#phas
 | State | ID | Task | Size | Needs | Due | Done when |
 |---|---|---|---|---|---|---|
 | ✅ | SB-34 | Six sample evidence files | S | SB-4 | Real images and PDFs for Sam Rivera's case, dated Nov 3 to Dec 2, 2026: two texts, a thermostat photo, an email, a city notice and a hydro bill with a fake account number; no real logos, agencies or company names; served by the web app as static files |
-| ⬜ | SB-35 | Line up wave 1 testers | M | none | Dec 13 | Sign-up message approved by Mahyar; at least 4 people (12 rounds) booked for Dec 16 to 21 |
+| 🔨 | SB-35 | Line up wave 1 testers | M | none | Dec 13 | Sign-up message approved by Mahyar; at least 4 people (12 rounds) booked for Dec 16 to 21 |
 
 ---
 
