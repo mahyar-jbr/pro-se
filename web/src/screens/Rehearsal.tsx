@@ -499,11 +499,18 @@ export function Rehearsal() {
     }
   }
 
+  /**
+   * iOS plays sound only from a tap. The tap that starts a round opens it; a round reached without
+   * one (a reload, or an in-app browser bringing the page back) opens it at the next tap here.
+   */
+  function openSound() {
+    if (!voiceOut || !readAloudRef.current) return;
+    unlockSpeech();
+    unlockAudio();
+  }
+
   function retry() {
-    if (voiceOut && readAloudRef.current) {
-      unlockSpeech(); // iOS speaks only after a tap
-      unlockAudio();
-    }
+    openSound();
     impatientDone.current = false;
     if (status === "conflict") {
       setConflict(null);
@@ -544,6 +551,7 @@ export function Rehearsal() {
     }
     submission.sending = true;
     skipSpeech(); // answering ends any reply still being read
+    openSound(); // in the tap, so the replies can be heard even if this round opened without one
     setEmptyError(false);
     setProblem(null);
     setVoiceProblem(null);
