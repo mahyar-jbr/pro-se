@@ -24,6 +24,8 @@ const pending = error("invalid_input", "The score is still being calculated. Try
 const failure = error("server_error", "Could not save the score or feedback. Try again in a minute.");
 const tooLarge = error("too_large", "The score or feedback request is too large.");
 const maxBytes = 4096;
+// SB-55's claim lasts 60 seconds, longer than the Lambda invocation limit.
+const scoreClaimLeaseMs = 60_000;
 const noStore = createMiddleware(async (c, next) => {
   c.header("Cache-Control", "no-store");
   await next();
@@ -32,6 +34,15 @@ const noStore = createMiddleware(async (c, next) => {
 const response = (score: SavedScore): ScoreRes => ({
   clarity: score.clarity, checks: score.checks, highlights: score.highlights, caption: SCORE_CAPTION, metricsId: score.metricsId,
 });
+
+function logTesterEvent(type: "round_scored" | "survey_saved", check: boolean): void {
+  try {
+    // A single object becomes the message in Lambda's JSON log envelope.
+    console.log({ type, check });
+  } catch {
+    // Telemetry must not turn a committed write into a failed request.
+  }
+}
 
 export function registerScoreRoutes(app: Hono, env: AppEnv, access: ReturnType<typeof createRequestAccess>, score: AiModule["score"]) {
   const asUser = createUserRpc(env);
@@ -67,11 +78,14 @@ export function registerScoreRoutes(app: Hono, env: AppEnv, access: ReturnType<t
           const saved = await rpc<FeedbackRes | null>("save_round_feedback", {
             metrics_id: metricsId, more_prepared: morePrepared, felt_like_advice: feltLikeAdvice,
           });
-          return saved?.saved === true ? c.json({ saved: true } satisfies FeedbackRes) : c.json(missing, 404);
+          if (saved?.saved !== true) return c.json(missing, 404);
+          logTesterEvent("survey_saved", c.req.header("X-Shadowbox-Check") === "1");
+          return c.json({ saved: true } satisfies FeedbackRes);
         }
 
         if (Object.keys(fields).length !== 1 || !isUuid(fields.roundId)) return c.json(invalid, 400);
         const claimArgs = { round_id: fields.roundId, claim_id: randomUUID() };
+        const claimStarted = performance.now();
         const claim = await rpc<ScoreClaim | null>("claim_round_score", claimArgs);
         if (!claim) return c.json(missing, 404);
         if (claim.status === "saved") return c.json(response(claim.score));
@@ -88,7 +102,13 @@ export function registerScoreRoutes(app: Hono, env: AppEnv, access: ReturnType<t
             checks: result.checks, highlights: result.highlights.map(({ quote, note }) => ({ quote: safeText(quote), note: safeText(note) })),
           } });
           if (!saved) return c.json(missing, 404);
-          return saved.status === "saved" ? c.json(response(saved.score)) : c.json(pending, 409);
+          if (saved.status !== "saved") return c.json(pending, 409);
+          const reply = c.json(response(saved.score));
+          // After a lease could have expired, finish can return another caller's saved score.
+          if (performance.now() - claimStarted < scoreClaimLeaseMs) {
+            logTesterEvent("round_scored", c.req.header("X-Shadowbox-Check") === "1");
+          }
+          return reply;
         } catch (error) {
           // If a failed response reached us after a commit, the database keeps the saved score.
           await rpc("finish_round_score", { ...claimArgs, result: null }).catch(() => undefined);

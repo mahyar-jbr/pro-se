@@ -78,3 +78,35 @@ SB-33 adds a required `sha256` string to [`UploadUrlReq`](./contract.ts). It is 
 - Verify the eleventh file and a file over 10 MB are refused. Try an over-ten-page PDF and a corrupt or type-mismatched upload. Verify **Choose another file** on each failure immediately and after reloading. Check the page-limit copy reads “This PDF has more than 10 pages. Upload only the pages you need.” Choose a different fictional file and verify the failed exhibit keeps its slot and number. Interrupt an upload or reader response and verify **Try again** uses the existing exhibit when a reservation was already made.
 
 Local acceptance uses a disposable Finch-backed Gen 3 stack, a loopback-only S3-compatible server and a fictional Converse fixture passed to the existing reader. Use the real Hono routes with the fixture backend JWT, write-proof hash and bucket. Check S3's own policy enforcement by testing a valid POST, then individually changing the signed key, type, byte count and bytes. Hosted S3 permissions, CORS and model acceptance are checked separately during release.
+
+## SB-98 tester activity counts
+
+The API emits a single JSON message for a newly saved score or a successful survey save. Its application payload contains only `type` and `check`. Lambda places the object under `message` in its JSON log envelope. [Lambda Node.js structured logging](https://docs.aws.amazon.com/lambda/latest/dg/nodejs-logging.html).
+
+```jsonl
+{"type":"round_scored","check":false}
+{"type":"survey_saved","check":true}
+```
+
+In CloudWatch Logs Insights, select the production API Lambda's log group and the tester window. Logs Insights matches the JSON boolean as `message.check = 0` for ordinary traffic or `message.check = 1` for automated checks. The application payload still uses JSON booleans. [Hosted dev verification](https://github.com/mahyar-jbr/shadowbox/pull/172#issuecomment-7787076045).
+
+`bin(1d)` groups by UTC day. For a Toronto calendar day, select the time range from midnight to the next midnight in Toronto and remove `by bin(1d)`. [Logs Insights aggregation](https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/CWL_QuerySyntax-Stats.html).
+
+Gate 2's primary metric is real rounds that reached a score (`round_scored` with `message.check = 0`). The secondary metric is successful survey saves (`survey_saved` with `message.check = 0`). Occasional repeated survey saves are acceptable for Gate 2. The PM confirmed that no database-level deduplication is required.
+
+```text
+filter message.type = "round_scored" and message.check = 0
+| stats count(*) as scored_rounds by bin(1d)
+```
+
+```text
+filter message.type = "survey_saved" and message.check = 0
+| stats count(*) as survey_saves by bin(1d)
+```
+
+To count tagged checks separately, use `message.check = 1` in either query.
+
+- Only `X-Shadowbox-Check: 1` marks a request as a check. This caller-supplied marker does not identify testers. Send it on both scoring and feedback in automated and release checks. The live smoke may miss the score marker if its first answer closes the round before its header hook is installed. An untagged check is included in the ordinary totals.
+- A saved-score replay emits no event. Concurrent score requests use the existing 60-second database lease. The API Lambda's 30-second execution limit is shorter than the lease. If a request could have outlived its lease, the API returns the successful receipt but suppresses the event because the database can return another caller's saved score.
+- The survey RPC returns `saved: true` for both first and repeated saves. Identical retries and concurrent submissions can each produce an event for the same metrics row. The query counts successful save requests. The log contains no identifier for deduplicating them or tying a survey save to a scored round.
+- Counts are best effort. A commit followed by a lost database response, a terminated invocation or a logging failure can leave a saved result without an event. Replaying an already saved score does not backfill its event. Use these aggregates for activity reporting.
