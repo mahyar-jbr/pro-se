@@ -19,19 +19,26 @@ const pool = new Pool({ host: socket, database: "postgres", user: "sb30_test_adm
 const schemaDir = new URL("../../migrations/", import.meta.url);
 const roles = new Set(["anon", "authenticated", "service_role", "sb30_migration_owner"]);
 
-async function as(role, sql, args = [], subject) {
+async function asTransaction(client, role, subject, run) {
   assert(roles.has(role));
-  const client = await pool.connect();
   try {
     await client.query("begin");
     await client.query(`set local role ${role}`);
     await client.query("select set_config('request.jwt.claims', $1, true)", [JSON.stringify({ sub: subject })]);
-    const result = await client.query(sql, args);
+    const result = await run(client);
     await client.query("commit");
-    return result.rows;
+    return result;
   } catch (error) {
     await client.query("rollback");
     throw error;
+  }
+}
+
+async function as(role, sql, args = [], subject) {
+  const client = await pool.connect();
+  try {
+    const result = await asTransaction(client, role, subject, (transaction) => transaction.query(sql, args));
+    return result.rows;
   } finally {
     client.release();
   }
@@ -393,6 +400,121 @@ const beginDelete = (subject, caseId, writeProof = proof) => rpc("authenticated"
   "select public.begin_owned_case_deletion($1, $2) as result", [caseId, writeProof], subject);
 const finishDelete = (subject, caseId, writeProof = proof) => rpc("authenticated",
   "select public.finish_owned_case_deletion($1, $2) as result", [caseId, writeProof], subject);
+
+const emptyDeletionState = {
+  deletion_requested_at: null,
+  last_upload_reserved_at: null,
+  deletion_receipt: null,
+};
+const deletionColumnUpdates = Object.entries({
+  deletion_requested_at: "2099-01-02T00:00:00Z",
+  last_upload_reserved_at: "2099-01-01T00:00:00Z",
+  deletion_receipt: Buffer.alloc(32, 1),
+});
+const directCaseUpdate = (column) => `update public.cases set ${column} = $2 where id = $1 returning id`;
+
+async function deletionState(id) {
+  const { rows: [state] } = await pool.query(`select deletion_requested_at, last_upload_reserved_at, deletion_receipt
+    from public.cases where id = $1`, [id]);
+  return state;
+}
+
+test("case owners cannot directly update deletion or upload fields without D77 authorization", async () => {
+  const { id } = await createOwned(alice.jwt);
+  assert.deepEqual(await as("authenticated", "select id from public.cases where id = $1", [id], alice.jwt), [{ id }]);
+  assert.deepEqual(await deletionState(id), emptyDeletionState);
+  for (const [column, value] of deletionColumnUpdates) {
+    const [grant] = await as("authenticated", `select
+      has_column_privilege('public.cases', $1, 'update') as allowed`, [column], alice.jwt);
+    assert.equal(grant.allowed, true, column);
+    assert.deepEqual(await as("authenticated", directCaseUpdate(column), [id, value], alice.jwt), [], column);
+  }
+  await assert.rejects(beginDelete(alice.jwt, id, null), { code: "42501" });
+  await assert.rejects(beginDelete(alice.jwt, id, "fixture-wrong-proof"), { code: "42501" });
+  assert.deepEqual(await deletionState(id), emptyDeletionState);
+});
+
+test("anonymous and non-owner updates cannot change case deletion or upload fields", async () => {
+  const { id } = await createOwned(alice.jwt);
+  assert.equal((await reserveEvidence(alice.jwt, id)).status, "reserved");
+  assert.equal((await beginDelete(alice.jwt, id)).status, "waiting");
+  const saved = await deletionState(id);
+
+  for (const [column, value] of deletionColumnUpdates) {
+    assert.deepEqual(await as("authenticated", directCaseUpdate(column), [id, value], blake.jwt), [], column);
+    await assert.rejects(as("anon", directCaseUpdate(column), [id, value]), { code: "42501" });
+  }
+  // With valid proof, the write transaction must still obey owner RLS.
+  const client = await pool.connect();
+  try {
+    await asTransaction(client, "authenticated", blake.jwt, async (transaction) => {
+      await transaction.query("select private.authorize_write($1)", [proof]);
+      for (const [column, value] of deletionColumnUpdates) {
+        const { rows } = await transaction.query(directCaseUpdate(column), [id, value]);
+        assert.deepEqual(rows, [], column);
+      }
+    });
+  } finally {
+    client.release();
+  }
+  assert.equal(await beginDelete(blake.jwt, id), null);
+  assert.deepEqual(await deletionState(id), saved);
+});
+
+test("owner-authorized upload and deletion RPCs persist the intended case fields", async () => {
+  const { id } = await createOwned(alice.jwt);
+  assert.deepEqual(await deletionState(id), emptyDeletionState);
+  assert.equal((await reserveEvidence(alice.jwt, id)).status, "reserved");
+  const reserved = await deletionState(id);
+  assert(reserved.last_upload_reserved_at instanceof Date);
+  assert.deepEqual(reserved, { ...emptyDeletionState, last_upload_reserved_at: reserved.last_upload_reserved_at });
+
+  assert.equal((await beginDelete(alice.jwt, id)).status, "waiting");
+  const deleting = await deletionState(id);
+  assert(deleting.deletion_requested_at >= reserved.last_upload_reserved_at);
+  assert.equal(deleting.deletion_receipt.length, 32);
+  assert.deepEqual(deleting.last_upload_reserved_at, reserved.last_upload_reserved_at);
+  assert.equal((await beginDelete(alice.jwt, id)).status, "waiting");
+  assert.deepEqual(await deletionState(id), deleting);
+});
+
+test("the D77 marker clears after commit and rollback on the same connection", async () => {
+  const committed = await createOwned(alice.jwt);
+  const rolledBack = await createOwned(alice.jwt);
+  const client = await pool.connect();
+  const rollback = new Error("Roll back the authorized fixture operation");
+  const requestDeletion = async (transaction, id) => {
+    const { rows: [{ result }] } = await transaction.query(
+      "select public.begin_owned_case_deletion($1, $2) as result", [id, proof]);
+    assert.equal(result.status, "ready");
+    const { rows: [{ enabled }] } = await transaction.query("select current_setting('shadowbox.via_api', true) = 'on' as enabled");
+    assert.equal(enabled, true);
+  };
+  const assertNoDirectUpdate = async (transaction, id) => {
+    const { rows: [{ marker }] } = await transaction.query("select current_setting('shadowbox.via_api', true) as marker");
+    assert.notEqual(marker, "on");
+    for (const [column, value] of deletionColumnUpdates) {
+      const { rows } = await transaction.query(directCaseUpdate(column), [id, value]);
+      assert.deepEqual(rows, [], column);
+    }
+  };
+  try {
+    await asTransaction(client, "authenticated", alice.jwt, (transaction) => requestDeletion(transaction, committed.id));
+    const saved = await deletionState(committed.id);
+    assert(saved.deletion_requested_at instanceof Date);
+    await asTransaction(client, "authenticated", alice.jwt, (transaction) => assertNoDirectUpdate(transaction, committed.id));
+    assert.deepEqual(await deletionState(committed.id), saved);
+
+    await assert.rejects(asTransaction(client, "authenticated", alice.jwt, async (transaction) => {
+      await requestDeletion(transaction, rolledBack.id);
+      throw rollback;
+    }), (error) => error === rollback);
+    await asTransaction(client, "authenticated", alice.jwt, (transaction) => assertNoDirectUpdate(transaction, rolledBack.id));
+    assert.deepEqual(await deletionState(rolledBack.id), emptyDeletionState);
+  } finally {
+    client.release();
+  }
+});
 
 test("one-time extension uses Toronto midnight or the sixty-day cap and rejects expired, guest and other-owned cases", async () => {
   const [eligible] = await as("service_role", `insert into public.cases (user_id, type, title, hearing_date, consent_at)
