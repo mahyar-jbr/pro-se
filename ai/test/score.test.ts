@@ -85,6 +85,14 @@ describe("dates", () => {
 });
 
 describe("exhibits", () => {
+  it("gives citation credit only to readable exhibit numbers", async () => {
+    const turns = transcript([["t6.applicant.told_landlord", "I sent Exhibit 1 and Exhibit 9."],
+      ["t6.applicant.told_landlord", "Exhibit 10 is the photo."]]);
+    const available = await scoreRound({ caseType: "LTB_T6", transcript: turns, exhibits: [{ number: 1, title: "Readable" }] });
+    const empty = await scoreRound({ caseType: "LTB_T6", transcript: turns, exhibits: [] });
+    expect(available.checks.exhibits).toBe(8);
+    expect(empty.checks.exhibits).toBe(0);
+  });
   it("counts evidence named by number against evidence that isn't", async () => {
     const r = await score(
       transcript([

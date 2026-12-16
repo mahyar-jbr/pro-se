@@ -7,13 +7,15 @@ import { LIMITS, type Exhibit, type ReadRes } from "../contract.ts";
 import { createApp } from "../src/app.ts";
 import { validateEvidenceFile } from "../src/evidence-file.ts";
 import type { EvidenceDeps } from "../src/evidence-routes.ts";
-import { createEvidenceStorage } from "../src/evidence-storage.ts";
+import { createEvidenceStorage, EvidenceFileError } from "../src/evidence-storage.ts";
 import { S3Client } from "@aws-sdk/client-s3";
 
 const origin = "https://backend.example.test";
 const owner = "fictional-verified-owner";
 const caseId = "199fc2bf-4da4-4e2f-9c4e-cf5a54934c2a";
 const exhibitId = "98b73536-ba0e-4236-ab5a-980a29e3c35f";
+const objectId = "4e5daaba-5765-4425-ab53-ae3a2cd33c54";
+const replacementRequest = "f49067a5-313c-4758-9ed5-5984134cb6a3";
 const proof = "fictional-api-testing-proof";
 const deleteAfter = new Date(Date.now() + 86400_000).toISOString();
 const key = `cases/${owner}/${caseId}/exhibits/${exhibitId}.pdf`;
@@ -43,6 +45,7 @@ async function fixture() {
   let claim: string | undefined;
   let exhibit = { ...base };
   let result: ReadRes | undefined;
+  let replaced = false;
   const fetch = vi.fn<typeof globalThis.fetch>(async (url, init) => {
     const path = new URL(String(url)).pathname;
     if (path === "/auth/jwks") return Response.json({ keys: [jwk] });
@@ -53,16 +56,27 @@ async function fixture() {
         canExtendDelete: false, exhibits: [{ ...exhibit, s3_key: key }], timeline: [], rounds: [] });
     }
     expect(body.p_proof).toBe(proof);
+    if (path.endsWith("/evidence_download_objects")) return Response.json(replaced ? { [exhibitId]: objectId } : {});
+    if (path.endsWith("/reserve_evidence_replacement")) {
+      expect(body).toMatchObject({ p_exhibit_id: exhibitId, p_request_id: replacementRequest, p_sha256: sha256 });
+      if (exhibit.status !== "failed") return Response.json({ status: "conflict" });
+      replaced = true;
+      return Response.json({ status: "reserved", exhibitId, exhibitNumber: 1, deleteAfter, objectId });
+    }
     if (path.endsWith("/reserve_evidence_upload")) {
       expect(body).toEqual({ p_case_id: caseId, p_content_type: payload.contentType, p_bytes: payload.sizeBytes, p_sha256: sha256, p_proof: proof });
       return Response.json({ status: "reserved", exhibitId, exhibitNumber: 1, deleteAfter });
     }
-    if (path.endsWith("/claim_evidence_read")) {
-      if (result?.exhibit.status === "read") return Response.json({ status: "read", caseId, deleteAfter, read: result });
+    if (path.endsWith("/claim_current_evidence_read")) {
+      if (body.p_replacement_request_id && (!replaced || body.p_replacement_request_id !== replacementRequest)) {
+        return Response.json({ status: "pending" });
+      }
+      const object = replaced ? { objectId } : {};
+      if (result?.exhibit.status === "read") return Response.json({ status: "read", caseId, deleteAfter, read: result, ...object });
       if (claim) return Response.json({ status: "pending" });
       claim = body.p_claim_id;
       return Response.json({ status: "ready", caseId, caseType: "LTB_T6", number: 1,
-        contentType: payload.contentType, sizeBytes: payload.sizeBytes, sha256 });
+        contentType: payload.contentType, sizeBytes: payload.sizeBytes, sha256, ...object });
     }
     if (path.endsWith("/finish_evidence_read")) {
       expect(body.p_claim_id).toBe(claim);
@@ -90,6 +104,29 @@ async function fixture() {
 }
 
 describe("private evidence routes", () => {
+  it("binds a replacement POST and read to one generation without exposing the object ID", async () => {
+    const f = await fixture();
+    const replacement = { ...payload, replace: { exhibitId, requestId: replacementRequest } };
+    expect((await f.request("/evidence/upload-url", { body: replacement })).status).toBe(409);
+    expect(f.presign).not.toHaveBeenCalled();
+    f.stored.mockRejectedValueOnce(new EvidenceFileError("unreadable"));
+    expect((await f.request(f.path)).status).toBe(200);
+    const result = await f.request("/evidence/upload-url", { body: replacement });
+    expect(result.status).toBe(200);
+    expect(await result.json()).toMatchObject({ exhibitId, exhibitNumber: 1 });
+    const newKey = key.replace(exhibitId, objectId);
+    expect(f.presign).toHaveBeenCalledWith({ key: newKey, contentType: payload.contentType, sizeBytes: payload.sizeBytes, sha256 }, 300);
+    expect((await f.request(f.path, { body: { replacementRequestId: exhibitId } })).status).toBe(409);
+    expect(f.stored).toHaveBeenCalledTimes(1);
+    const read = await f.request(f.path, { body: { replacementRequestId: replacementRequest } });
+    expect(read.status).toBe(200);
+    expect(await read.text()).not.toContain(objectId);
+    expect(f.stored).toHaveBeenLastCalledWith(expect.objectContaining({ key: newKey, sha256 }));
+    const saved = await f.request(`/cases/${caseId}`, { method: "GET" });
+    expect(saved.status).toBe(200);
+    expect(await saved.text()).not.toContain(objectId);
+    expect(f.sign).toHaveBeenLastCalledWith(newKey, "exhibit-1.pdf", 300);
+  });
   it("requires a valid signed-in token and D77, with no S3 access on unauthorized attempts", async () => {
     const f = await fixture();
     for (const auth of [null, "Bearer bad.token.here"]) {

@@ -5,7 +5,7 @@ import { isCaseId, isDate, isRecord } from "../../db/case-input.ts";
 import { maskNumbers } from "../../db/mask.ts";
 import {
   LIMITS, UPLOAD_TYPES, type ApiError, type CaseType, type Exhibit, type ExhibitFailReason,
-  type ReadEvidenceInput, type ReadEvidenceResult, type ReadRes, type UploadType, type UploadUrlRes,
+  type ReadEvidenceInput, type ReadEvidenceResult, type ReadRes, type UploadType, type UploadUrlReq, type UploadUrlRes,
 } from "../contract.ts";
 import type { AppEnv } from "./app.ts";
 import { createUserRpc } from "./data-api.ts";
@@ -22,6 +22,7 @@ const missing = error("not_found", "We couldn't find that case or file.");
 const tooLarge = error("too_large", "This file is over 10 MB.");
 const unavailable = error("server_error", "Evidence uploads and reads are unavailable. Try again in a minute.");
 const pending = error("invalid_input", "This file is already being read. Try again shortly.");
+const replacementConflict = error("invalid_input", "This exhibit changed. Refresh the case and try again.");
 
 export type EvidenceDeps = {
   storage: EvidenceStorage;
@@ -30,17 +31,21 @@ export type EvidenceDeps = {
 
 type SignedIn = Extract<Awaited<ReturnType<ReturnType<typeof createRequestAccess>>>, { kind: "signed-in" }>;
 type UploadReservation = {
-  status: "reserved"; exhibitId: string; exhibitNumber: number; deleteAfter: string;
-} | { status: "full" | "mismatch" };
+  status: "reserved"; exhibitId: string; exhibitNumber: number; deleteAfter: string; objectId?: string;
+} | { status: "full" | "mismatch" | "conflict" };
 type ReadReady = {
   status: "ready"; caseId: string; caseType: CaseType; number: number; contentType: UploadType; sizeBytes: number; sha256: string;
+  objectId?: string | null;
 };
-type SavedRead = { status: "read" | "failed"; caseId: string; deleteAfter: string; read: ReadRes };
+type SavedRead = { status: "read" | "failed"; caseId: string; deleteAfter: string; read: ReadRes; objectId?: string | null };
 type ReadPending = { status: "pending" };
 
 const isUploadType = (value: unknown): value is UploadType => UPLOAD_TYPES.some((type) => value === type);
 const isSha256 = (value: unknown): value is string => typeof value === "string" && /^[A-Za-z0-9+/]{43}=$/.test(value) &&
   Buffer.from(value, "base64").toString("base64") === value;
+const isReplacement = (value: unknown): value is NonNullable<UploadUrlReq["replace"]> =>
+  isRecord(value) && Object.keys(value).length === 2 && typeof value.exhibitId === "string" && isCaseId(value.exhibitId) &&
+  typeof value.requestId === "string" && isCaseId(value.requestId);
 
 function cleanText(text: string, maxChars: number): string {
   return Array.from(maskNumbers(text.replaceAll("\0", "").replace(/[\uD800-\uDFFF]/gu, "\uFFFD")).trim()).slice(0, maxChars).join("");
@@ -62,12 +67,12 @@ function cleanRead(result: ReadEvidenceResult): ReadEvidenceResult {
 }
 
 export async function signedEvidenceLink(storage: EvidenceStorage, userId: string, caseId: string, exhibit: Exhibit,
-  deleteAfter: string): Promise<string | undefined> {
+  deleteAfter: string, objectId = exhibit.id): Promise<string | undefined> {
   if (exhibit.status !== "read" || !exhibit.contentType) return;
   const seconds = evidenceLinkSeconds(deleteAfter);
   if (!(seconds > 0)) return;
   try {
-    return await storage.download(evidenceKey(userId, caseId, exhibit.id, exhibit.contentType),
+    return await storage.download(evidenceKey(userId, caseId, objectId, exhibit.contentType),
       `exhibit-${exhibit.number}.${evidenceExtensions[exhibit.contentType]}`, seconds);
   } catch {
     // A signing failure must not hide the case or log the key or URL.
@@ -101,43 +106,62 @@ export function registerEvidenceRoutes(app: Hono, env: AppEnv, access: ReturnTyp
     },
   }), write(async (c, user, proof, deps) => {
     const body: unknown = await c.req.json().catch(() => undefined);
-    if (!isRecord(body) || Object.keys(body).some((key) => !["caseId", "fileName", "contentType", "sizeBytes", "sha256"].includes(key))) {
+    if (!isRecord(body) || Object.keys(body).some((key) => !["caseId", "fileName", "contentType", "sizeBytes", "sha256", "replace"].includes(key))) {
       return c.json(invalid, 400);
     }
-    const { caseId, fileName, contentType, sizeBytes, sha256 } = body;
+    const { caseId, fileName, contentType, sizeBytes, sha256, replace } = body;
     if (typeof caseId !== "string" || !isCaseId(caseId) || !isUploadType(contentType) || !isSha256(sha256) ||
       typeof fileName !== "string" || !fileName.trim() || fileName.length > 255 || fileName.includes("\0") ||
       typeof sizeBytes !== "number" || !Number.isSafeInteger(sizeBytes) || sizeBytes < 1) return c.json(invalid, 400);
     if (sizeBytes > LIMITS.maxFileBytes) return c.json(tooLarge, 413);
+    if (replace !== undefined && !isReplacement(replace)) return c.json(invalid, 400);
 
-    const allocation = await userRpc<UploadReservation | null>("reserve_evidence_upload", user.jwt,
-      { p_case_id: caseId, p_content_type: contentType, p_bytes: sizeBytes, p_sha256: sha256, p_proof: proof });
+    const args = { p_case_id: caseId, p_content_type: contentType, p_bytes: sizeBytes, p_sha256: sha256, p_proof: proof };
+    const allocation = replace
+      ? await userRpc<UploadReservation | null>("reserve_evidence_replacement", user.jwt,
+        { ...args, p_exhibit_id: replace.exhibitId, p_request_id: replace.requestId })
+      : await userRpc<UploadReservation | null>("reserve_evidence_upload", user.jwt, args);
     if (!allocation) return c.json(missing, 404);
     if (allocation.status === "full") return c.json(error("invalid_input", "This case already has 10 files."), 400);
+    if (allocation.status === "conflict" || (replace && allocation.status === "mismatch")) return c.json(replacementConflict, 409);
     if (allocation.status !== "reserved") return c.json(invalid, 400);
+    if (replace && (!allocation.objectId || allocation.exhibitId.toLowerCase() !== replace.exhibitId.toLowerCase() ||
+      allocation.objectId === allocation.exhibitId)) return c.json(unavailable, 503);
 
     const now = Date.now();
     const seconds = evidenceLinkSeconds(allocation.deleteAfter, now);
     if (!(seconds > 0)) return c.json(missing, 404);
     const { exhibitId, exhibitNumber } = allocation;
-    const upload = await deps.storage.upload({ key: evidenceKey(user.userId, caseId, exhibitId, contentType),
+    const upload = await deps.storage.upload({ key: evidenceKey(user.userId, caseId, allocation.objectId ?? exhibitId, contentType),
       contentType, sizeBytes, sha256 }, seconds);
     return c.json({ exhibitId, exhibitNumber, upload, expiresAt: new Date(now + seconds * 1000).toISOString() } satisfies UploadUrlRes);
   }));
 
-  app.post("/evidence/:exhibitId/read", write(async (c, user, proof, deps) => {
+  app.post("/evidence/:exhibitId/read", bodyLimit({ maxSize: maxBodyBytes, onError: (c) => {
+    c.header("Cache-Control", "no-store");
+    return c.json(invalid, 413);
+  } }), write(async (c, user, proof, deps) => {
     const id = c.req.param("exhibitId") ?? "";
     if (!isCaseId(id)) return c.json(missing, 404);
+    let replacementRequestId: string | null = null;
+    if (c.req.raw.body) {
+      const body: unknown = await c.req.json().catch(() => undefined);
+      if (!isRecord(body) || Object.keys(body).length !== 1 || typeof body.replacementRequestId !== "string" ||
+        !isCaseId(body.replacementRequestId)) return c.json(invalid, 400);
+      replacementRequestId = body.replacementRequestId;
+    }
     const args = { p_exhibit_id: id, p_claim_id: randomUUID(), p_proof: proof };
-    const claim = await userRpc<ReadReady | SavedRead | ReadPending | null>("claim_evidence_read", user.jwt, args);
+    const claim = await userRpc<ReadReady | SavedRead | ReadPending | null>("claim_current_evidence_read", user.jwt,
+      { ...args, p_replacement_request_id: replacementRequestId });
     if (!claim) return c.json(missing, 404);
     if (claim.status === "pending") return c.json(pending, 409);
+    if (replacementRequestId && !claim.objectId) return c.json(unavailable, 503);
     let saved: SavedRead | ReadPending | null = claim.status === "ready" ? null : claim;
     if (claim.status === "ready") {
       let result: ReadEvidenceResult | null = null;
       let failure: ExhibitFailReason | null = null;
       try {
-        const key = evidenceKey(user.userId, claim.caseId, id, claim.contentType);
+        const key = evidenceKey(user.userId, claim.caseId, claim.objectId ?? id, claim.contentType);
         const bytes = await deps.storage.read({ key, contentType: claim.contentType, sizeBytes: claim.sizeBytes, sha256: claim.sha256 });
         await validateEvidenceFile(bytes, claim.contentType);
         result = cleanRead(await deps.read({
@@ -154,7 +178,7 @@ export function registerEvidenceRoutes(app: Hono, env: AppEnv, access: ReturnTyp
     if (saved.status === "pending") return c.json(pending, 409);
 
     const { exhibit, summary, events } = saved.read;
-    const fileUrl = await signedEvidenceLink(deps.storage, user.userId, saved.caseId, exhibit, saved.deleteAfter);
+    const fileUrl = await signedEvidenceLink(deps.storage, user.userId, saved.caseId, exhibit, saved.deleteAfter, claim.objectId ?? id);
     return c.json({ exhibit: { ...exhibit, ...(fileUrl ? { fileUrl } : {}) }, summary, events } satisfies ReadRes);
   }));
 }

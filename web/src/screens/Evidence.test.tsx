@@ -72,7 +72,8 @@ function renderEvidence() {
     </MemoryRouter>,
   );
   const input = () => view.container.querySelector<HTMLInputElement>("#evidence-files")!;
-  return { ...view, input };
+  const replacement = () => view.container.querySelector<HTMLInputElement>("#evidence-replacement-file")!;
+  return { ...view, input, replacement };
 }
 
 const pdf = (name: string) => new File(["%PDF-1.4"], name, { type: "application/pdf" });
@@ -173,8 +174,8 @@ it("retries a saved network failure without requesting another upload", async ()
   expect(mock.uploads).toHaveLength(1);
 });
 
-it.each(newFileFailures)("offers another file for a new $reason failure and preserves the failed exhibit", async ({ name, reason, message }) => {
-  const { input } = renderEvidence();
+it.each(newFileFailures)("replaces a new $reason failure in its existing slot", async ({ name, reason, message }) => {
+  const { input, replacement } = renderEvidence();
   await screen.findByRole("heading", { name: "No files yet" });
   await userEvent.upload(input(), pdf(name));
   expect(await evidence().findByText(message, { exact: true })).toBeTruthy();
@@ -184,29 +185,26 @@ it.each(newFileFailures)("offers another file for a new $reason failure and pres
   const original = before.exhibits[0]!;
   expect(original).toMatchObject({ number: 1, status: "failed", failReason: reason });
 
-  const picker = vi.spyOn(input(), "click");
+  const picker = vi.spyOn(replacement(), "click");
   await userEvent.click(evidence().getByRole("button", { name: `Choose another file for ${name}` }));
   expect(picker).toHaveBeenCalledOnce();
   expect(readCalls).toBe(1);
-  await userEvent.upload(input(), pdf("updated-document.pdf"));
+  await userEvent.upload(replacement(), pdf("updated-document.pdf"));
   expect(await screen.findByRole("link", { name: "Check your timeline" })).toBeTruthy();
-  expect(await screen.findByText("2 of 10 files")).toBeTruthy();
+  expect(await screen.findByText("1 of 10 files")).toBeTruthy();
   const saved = await api("GET /cases/:id", { params: { id: caseId } });
-  expect(saved.exhibits).toMatchObject([
-    { id: original.id, number: 1, status: "failed", failReason: reason },
-    { number: 2, status: "read" },
-  ]);
+  expect(saved.exhibits).toMatchObject([{ id: original.id, number: 1, status: "read", title: "Updated document" }]);
 });
 
 it.each(newFileFailures)("offers another file for a previously saved $reason failure", async ({ name, reason, message }) => {
   const original = await saveFailedPdf(name);
   expect(original.failReason).toBe(reason);
 
-  const { input } = renderEvidence();
+  const { replacement } = renderEvidence();
   await screen.findByRole("list", { name: "Your evidence" });
   expect(evidence().getByText(message, { exact: true })).toBeTruthy();
   expect(evidence().queryByRole("button", { name: "Try again for exhibit 1" })).toBeNull();
-  const picker = vi.spyOn(input(), "click");
+  const picker = vi.spyOn(replacement(), "click");
   await userEvent.click(evidence().getByRole("button", { name: "Choose another file for exhibit 1" }));
   expect(picker).toHaveBeenCalledOnce();
   expect(readCalls).toBe(1);
@@ -223,23 +221,40 @@ it("offers another file if a saved network retry finds an unreadable file", asyn
   expect(linkCalls).toBe(1);
 });
 
-it("keeps the failed exhibit in its slot when a full case cannot add another file", async () => {
+it("allows a full case to replace an exhibit, but still denies an eleventh file", async () => {
   const original = await saveFailedPdf("fail-pages.pdf");
   for (let i = 2; i <= 10; i++) {
     await api("POST /evidence/upload-url", {
       body: { caseId, fileName: `reserved-${i}.pdf`, contentType: "application/pdf", sizeBytes: 8, sha256: String(i) },
     });
   }
-  const { input } = renderEvidence();
+  const { input, replacement } = renderEvidence();
   await screen.findByText("10 of 10 files");
-  expect(evidence().getByRole<HTMLButtonElement>("button", { name: "Choose another file for exhibit 1" }).disabled).toBe(true);
+  expect(evidence().getByRole<HTMLButtonElement>("button", { name: "Choose another file for exhibit 1" }).disabled).toBe(false);
   expect(await screen.findByText("You've added 10 files, the most a case can hold.")).toBeTruthy();
   await userEvent.upload(input(), pdf("extra.pdf"));
   expect(screen.getByRole("alert").textContent).toBe("This case already has 10 files, the most it can hold.");
   expect(linkCalls).toBe(10);
+  await userEvent.click(evidence().getByRole("button", { name: "Choose another file for exhibit 1" }));
+  await userEvent.upload(replacement(), pdf("confirmed.pdf"));
+  expect(await evidence().findByText("Confirmed")).toBeTruthy();
   const saved = await api("GET /cases/:id", { params: { id: caseId } });
   expect(saved.exhibits).toHaveLength(10);
-  expect(saved.exhibits[0]).toEqual(original);
+  expect(saved.exhibits[0]).toMatchObject({ id: original.id, number: 1, status: "read" });
+});
+
+it("reuses the same replacement after a lost form response", async () => {
+  const original = await saveFailedPdf("fail-pages.pdf");
+  const { replacement } = renderEvidence();
+  await userEvent.click(await screen.findByRole("button", { name: "Choose another file for exhibit 1" }));
+  loseUploadReply = true;
+  await userEvent.upload(replacement(), pdf("new-scan.pdf"));
+  await userEvent.click(await screen.findByRole("button", { name: "Try again for new-scan.pdf" }));
+  await screen.findByText("New scan");
+  const saved = await api("GET /cases/:id", { params: { id: caseId } });
+  expect(saved.exhibits).toMatchObject([{ id: original.id, number: 1, status: "read" }]);
+  expect(linkCalls).toBe(3);
+  expect(mock.uploads).toHaveLength(2);
 });
 
 it("counts the same files on the Evidence tab and in the panel, files on their way included", async () => {
