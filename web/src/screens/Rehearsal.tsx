@@ -13,7 +13,7 @@ import { BackGuard } from "../components/BackGuard";
 import { DayNight } from "../components/DayNight";
 import { type AnswerMode, type RoundLabel, savedMode } from "../components/BeforeRound";
 import { Button, ButtonAnchor, ButtonLink, IconButton } from "../components/Button";
-import { ExhibitItem, ExhibitList, exhibitLook } from "../components/casebits";
+import { ExhibitItem, ExhibitList, exhibitLook, usableExhibits } from "../components/casebits";
 import { AppBar, Masthead } from "../components/frame";
 import { AnswerDock, CasePage, HearingRoom, PhaseTrack, Transcript, Turn as TurnEntry, type RoomMood } from "../components/round";
 import type { MouthSource } from "../components/cast";
@@ -47,6 +47,8 @@ const READ_ALOUD_KEY = "shadowbox.readAloud";
 const nowMs = () => Date.now();
 /** Motion only when the browser says it's welcome: reduced motion, or no way to ask, gets the calm version. */
 const calmMotion = () => typeof window.matchMedia !== "function" || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+/** A short laptop window, as rehearsal.css sets it: the room is a letterbox and the record's help card is set tighter. */
+const SHORT_WINDOW = "(min-width: 960px) and (max-height: 1000px)";
 
 /** Each entry in the record, with when it started in the round. An AI line also says what kind of line it is, for the cast. */
 type Item = ({ key: string; turn: Turn; cast?: CastLine } | { key: string; referral: Referral }) & { at?: number };
@@ -385,18 +387,27 @@ export function Rehearsal() {
   // Keep the newest message in view, above the docked answer box. On a laptop the record scrolls
   // inside its own page, so only that page moves and the window stays where it is: new replies
   // show from their start, just under the record's top fade (as tall as its top padding), so a
-  // reply's speaker and its first words are never faded, however short the record is.
-  const seenTurns = useRef(new WeakSet<Element>());
+  // reply's speaker and its first words are never faded, however short the record is. In a short
+  // window a free legal help card that comes with a reply shows whole: its links are what someone
+  // acts on, so it may lift the reply's start under the fade.
+  const seenItems = useRef(new WeakSet<Element>());
   useEffect(() => {
     const log = logRef.current;
     const page = log?.closest<HTMLElement>(".round__page");
-    const fresh = log ? [...log.querySelectorAll(".sb-turn")].filter((turn) => !seenTurns.current.has(turn)) : [];
-    for (const turn of fresh) seenTurns.current.add(turn);
+    const fresh = log ? [...log.querySelectorAll(".sb-turn, .sb-notice--help")].filter((item) => !seenItems.current.has(item)) : [];
+    for (const item of fresh) seenItems.current.add(item);
     if (page && page.scrollHeight > page.clientHeight && getComputedStyle(page).overflowY === "auto") {
       // Your own answer arrives with the reply to it: the reply is what's new to read
-      const start = fresh.find((turn) => !turn.classList.contains("sb-turn--user"));
-      if (start) page.scrollTop += start.getBoundingClientRect().top - page.getBoundingClientRect().top - parseFloat(getComputedStyle(page).paddingTop);
-      else page.scrollTop = page.scrollHeight;
+      const start = fresh.find((item) => item.classList.contains("sb-turn") && !item.classList.contains("sb-turn--user"));
+      if (!start) {
+        page.scrollTop = page.scrollHeight;
+        return;
+      }
+      const fade = parseFloat(getComputedStyle(page).paddingTop);
+      page.scrollTop += start.getBoundingClientRect().top - page.getBoundingClientRect().top - fade;
+      const help = fresh.find((item) => item.classList.contains("sb-notice--help"))?.getBoundingClientRect();
+      const cut = help ? help.bottom - page.getBoundingClientRect().bottom : 0;
+      if (help && cut > 0 && help.height <= page.clientHeight - fade && window.matchMedia?.(SHORT_WINDOW).matches) page.scrollTop += cut;
       return;
     }
     const last = log?.lastElementChild;
@@ -598,7 +609,8 @@ export function Rehearsal() {
   }
 
   const inRound = status === "active" || status === "sending" || status === "paused";
-  const exhibits = caseState.status === "ready" ? [...caseState.data.exhibits].sort((a, b) => a.number - b.number) : [];
+  // The case page and the exhibits sheet leave out a file that couldn't be read until it's replaced
+  const exhibits = caseState.status === "ready" ? usableExhibits(caseState.data.exhibits) : [];
   const words = wordCount(draft);
 
   const firstAdjudicatorKey = items.find((it) => "turn" in it && it.turn.speaker === "adjudicator")?.key;

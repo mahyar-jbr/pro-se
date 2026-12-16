@@ -17,7 +17,7 @@ import { useCase } from "../api/useCase";
 import { FOOTER_NOTE, LEGAL_HELP } from "../copy";
 import { byDay, formatDay, mediumDay } from "../lib/dates";
 import { Button } from "../components/Button";
-import { Stub } from "../components/casebits";
+import { Stub, usableExhibits } from "../components/casebits";
 import { ActionBar, AppBar, Masthead } from "../components/frame";
 import { TextField } from "../components/fields";
 import { Loading, Notice } from "../components/notices";
@@ -108,7 +108,8 @@ export function Pack() {
   const shown: PageId = wide && at === "cover" ? first : at;
   const order: PageId[] = ["cover", ...sections.map((s) => s.id)];
   const events = byDay(c.timeline.filter((e) => e.approved));
-  const exhibits = [...c.exhibits].sort((a, b) => a.number - b.number);
+  // A file that couldn't be read stays out of the pack until it's replaced
+  const exhibits = usableExhibits(c.exhibits);
   const draft = notes ?? c.notes ?? "";
 
   /** Turns to a page. Focus follows it, except while the arrow keys move along the tabs. */

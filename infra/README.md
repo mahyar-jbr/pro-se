@@ -9,6 +9,19 @@ AWS resources Shadowbox runs in its own account, in us-east-1, as CloudFormation
 | `deploy-role.yaml` | The role CI's "Deploy production" job assumes to run `aws amplifygen3 deploy -e production`. Only this repository's `production` environment can assume it |
 | `api-deploy-role.yaml` (+ `deploy-api-code.sh`) | The role CI's "Deploy the API" job assumes to put new code on the API stacks' Lambdas: update the code, publish a version, move the `live` alias. Nothing else. Only this repository's `api-production` environment can assume it |
 
+## Signing in to AWS
+
+Local AWS work (stack deploys, change sets, `aws amplifygen3` on dev) uses console credentials through `aws login`, with no access keys. The `shadowbox` profile in `~/.aws/config` holds only `login_session` (your IAM user) and `region = us-east-1`. Sign in with:
+
+```bash
+aws login --profile shadowbox
+aws sts get-caller-identity --profile shadowbox   # answers as your IAM user
+```
+
+The CLI refreshes the credentials by itself while the login session lasts. When it says "Your session has expired", run `aws login --profile shadowbox` again. The IAM user needs the AWS managed policy `SignInLocalDevelopmentAccess` (`signin:AuthorizeOAuth2Access` and `signin:CreateOAuth2Token`).
+
+**If the browser shows `400 Bad Request` at `signin.aws.amazon.com/oauth`** and the CLI just waits, the cause is a known AWS sign-in issue with stale console cookies ([aws/aws-cli#10186](https://github.com/aws/aws-cli/issues/10186)). On Dec 16 this fixed it: sign in to the AWS console yourself first, as your IAM user (not the root email), then run `aws login --profile shadowbox` again. Updating the CLI doesn't help.
+
 ## The API stack
 
 One stack per Amplify Gen 3 app: `shadowbox-dev-api` for the dev app and `shadowbox-api` for production. Each holds:

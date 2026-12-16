@@ -2,7 +2,7 @@
 
 Every ticket for the current phase: who owns it, what it needs first, and where it stands. For phases and gates, see [ROADMAP.md](ROADMAP.md). For how the parts fit together, see [ARCHITECTURE.md](ARCHITECTURE.md).
 
-> **Now:** Phase 1, setup and skeleton (Dec 7 to 13). **Gate 1 passed on Dec 9**, five days early: a typed round of the sample case runs on the live URL from the timeline to the replies. The AI runs on Claude Haiku 5.5 through the Anthropic API, live since Dec 10, so the Nova risk is closed. **The before-testers check passed on Dec 11**, four days early, with the natural voices live. **Next:** wave 1 testers from Dec 16. **On track, with two risks:** evidence uploads (SB-33) and booking enough testers (SB-35) for Gate 2, which requires 10 rounds by Dec 21. My cases went live Dec 11. If uploads slip past Dec 13, testers use the sample case as guests.
+> **Now:** Phase 1, setup and skeleton (Dec 7 to 13). **Gate 1 passed on Dec 9**, five days early: a typed round of the sample case runs on the live URL from the timeline to the replies. The AI runs on Claude Haiku 5.5 through the Anthropic API, live since Dec 10, so the Nova risk is closed. **The before-testers check passed on Dec 11**, four days early, with the natural voices live. **Next:** wave 1 testers from Dec 16. **On track, with two risks:** booking enough testers (SB-35) for Gate 2, which requires 10 rounds by Dec 21 (the call went out on LinkedIn and Instagram on Dec 16, and testers use the sample case as guests), and Delete my case and the purge (SB-56), which must be live before testers use their own files. Uploads went live Dec 16 and My cases Dec 11.
 
 **State:** ⬜ To do · 🔨 Doing · 👀 In review · ✅ Done · ⏳ Waiting · 🚫 Blocked
 **🎯 Gate 1 path:** do these first. Everything else can slip into next week without missing the gate.
@@ -25,9 +25,9 @@ Every ticket for the current phase: who owns it, what it needs first, and where 
 | ☁️ Hosting | Mahyar | 7 | 6 | 7 of 7 |
 | 🤖 AI | Mahyar | 7 | 6 | 7 of 7 |
 | 🎨 Front end | Mahyar | 10 | 5 | 10 of 10 |
-| 🗄️ Backend and data | Kasra | 9 | 6 | 8 of 9 |
+| 🗄️ Backend and data | Kasra | 9 | 6 | 9 of 9 |
 | 📣 Sample files and testers | Kasra | 2 | 0 | 1 of 2 |
-| **Total** | | **46** | **30** | **43 of 46** |
+| **Total** | | **46** | **30** | **44 of 46** |
 
 ## Who waits on whom
 
@@ -104,7 +104,7 @@ Every Phase 1 wait is cleared. What people wait on now is in the [Phase 2](#phas
 | ✅ | SB-30 | 🎯 Read a case and save its timeline | S | SB-28 | Dec 11 | `GET /cases/:id` and `PUT /cases/:id/timeline`, through the Data API as the signed-in user, so row-level security checks ownership (guests: service role plus an explicit guest check) |
 | ✅ | SB-31 | 🎯 Rounds and turns | M | SB-14, SB-26, SB-28 | Dec 11 | `POST /rounds` and `POST /turn` call `ai.openRound` and `ai.turn` (canned until SB-43 and SB-17 land), mask and save turns with their question IDs, and return `replies`; `clientTurnId` makes a retry safe; no approved events gives `invalid_input`; 5 rounds per guest token |
 | ✅ | SB-32 | Better Auth sign-in | M | SB-11 | Dec 12 | Email and password sign-up, sign-in and sign-out with Gen 3's Better Auth; email verification off for the hackathon, password reset through the built-in email; the API checks the user's token on every signed-in route |
-| 🔨 | SB-33 | Evidence upload and read routes | M | SB-14, SB-26, SB-32, SB-46 | Dec 13 | `POST /evidence/upload-url` returns a pre-signed POST in the user's own folder, with a 10 MB limit and a fixed content type; bucket CORS allows only our app's addresses; `POST /evidence/:exhibitId/read` saves masked text and events; each exhibit returns its `contentType` and, when a read fails, a `failReason` (`too_many_pages`, `unreadable` or `network`), both added to the contract in this PR |
+| ✅ | SB-33 | Evidence upload and read routes | M | SB-14, SB-26, SB-32, SB-46 | Dec 13 | `POST /evidence/upload-url` returns a pre-signed POST in the user's own folder, with a 10 MB limit and a fixed content type; bucket CORS allows only our app's addresses; `POST /evidence/:exhibitId/read` saves masked text and events; each exhibit returns its `contentType` and, when a read fails, a `failReason` (`too_many_pages`, `unreadable` or `network`), both added to the contract in this PR |
 | ✅ | SB-40 | Create, list and edit cases | S | SB-28 | Dec 13 | `POST /cases` (consent required), `GET /cases` and `PATCH /cases/:id`, each checking the caller |
 
 ## 📣 Kasra · Sample files and testers
@@ -112,7 +112,7 @@ Every Phase 1 wait is cleared. What people wait on now is in the [Phase 2](#phas
 | State | ID | Task | Size | Needs | Due | Done when |
 |---|---|---|---|---|---|---|
 | ✅ | SB-34 | Six sample evidence files | S | SB-4 | Real images and PDFs for Sam Rivera's case, dated Nov 3 to Dec 2, 2026: two texts, a thermostat photo, an email, a city notice and a hydro bill with a fake account number; no real logos, agencies or company names; served by the web app as static files |
-| ⬜ | SB-35 | Line up wave 1 testers | M | none | Dec 13 | Sign-up message approved by Mahyar; at least 4 people (12 rounds) booked for Dec 16 to 21 |
+| 🔨 | SB-35 | Line up wave 1 testers | M | none | Dec 13 | Sign-up message approved by Mahyar; at least 4 people (12 rounds) booked for Dec 16 to 21 |
 
 ---
 
@@ -126,10 +126,10 @@ Every Phase 1 wait is cleared. What people wait on now is in the [Phase 2](#phas
 | 📋 Accounts and admin | Mahyar | 1 | 0 | 1 of 1 |
 | ☁️ Hosting | Mahyar | 1 | 1 | 1 of 1 |
 | 🤖 AI | Mahyar | 3 | 2 | 3 of 3 |
-| 🎨 Front end | Mahyar | 7 | 1 | 6 of 7 |
-| 🗄️ Backend and data | Kasra | 5 | 2 | 2 of 5 |
+| 🎨 Front end | Mahyar | 7 | 1 | 7 of 7 |
+| 🗄️ Backend and data | Kasra | 6 | 2 | 2 of 6 |
 | 📣 Sample files and testers | Kasra | 1 | 1 | 0 of 1 |
-| **Total** | | **21** | **9** | **14 of 21** |
+| **Total** | | **22** | **9** | **15 of 22** |
 
 | Who waits | What they need | Ticket | From | Due |
 |---|---|---|---|---|
@@ -175,7 +175,7 @@ Every Phase 1 wait is cleared. What people wait on now is in the [Phase 2](#phas
 | ✅ | SB-50 | Hearing pack view | M | SB-21 | Dec 20 | An HTML preview of the pack built from the case, a **Download PDF** button, and notes edited here (`PATCH /cases/:id`) |
 | ✅ | SB-91 | Pre-tester sweep of the live site | S | SB-86 | Dec 14 | The guest sample-case flow, from the landing to the pack, checked on production at 390, 768 and 1440 in Chromium, WebKit and Firefox, keyboard-only and with screen reader basics, guest-only (D87); small fixes merged as their own PRs, anything bigger listed for the PM; the smoke test stays green |
 | ✅ | SB-95 | Forgot password screens | S | SB-32 | Dec 12 | "Forgot your password?" on Sign in, Reset your password (the same answer whether or not an account exists) and Choose a new password where the email's link lands (the one-time token taken out of the address bar), through Gen 3's Better Auth client in token mode (D79), in the 11 lines Mahyar approved (D107); a used, expired or broken link offers Get a new link; the full reset checked on dev with a real email to a plus address on Mahyar's Gmail; Kasra's #142 acceptance then runs |
-| ⬜ | SB-96 | The round on short laptop windows | S | SB-91 | Dec 12 | Built to the studio's short-window frame (CSS only, no new words): on windows 960 px wide or more and up to 1000 px tall, a letterboxed room that keeps every face, card and bubble, the parts list at the room's height, a typed dock of 2 to 5 lines and less padding, so the record is about 330 px or more at 1440x790 (a real 1440x900 laptop's browser), up from 140; nothing changes at 1000 px and taller; the crisis card and the advice line with its Free legal help card fit whole; shots at 1440x790, 1440x900 and 1440x1080 |
+| ✅ | SB-96 | The round on short laptop windows | S | SB-91 | Dec 12 | Built to the studio's short-window frame (CSS only, no new words): on windows 960 px wide or more and up to 1000 px tall, a letterboxed room that keeps every face, card and bubble, the parts list at the room's height, a typed dock of 2 to 5 lines and less padding, so the record is about 330 px or more at 1440x790 (a real 1440x900 laptop's browser), up from 140; nothing changes at 1000 px and taller; the crisis card and the advice line with its Free legal help card fit whole; shots at 1440x790, 1440x900 and 1440x1080 |
 
 ### 🗄️ Kasra · Backend and data
 
@@ -184,7 +184,8 @@ Every Phase 1 wait is cleared. What people wait on now is in the [Phase 2](#phas
 | ✅ | SB-54 | 🎯 Rate limits | S | SB-31 | Dec 15 | 15 rounds a day per signed-in user; guests: 5 per token, 50 a day per IP, 200 a day in total; over a limit, `429 rate_limited` with "You've practised a lot today. Come back tomorrow." |
 | ✅ | SB-55 | 🎯 Score and feedback routes | M | SB-31, SB-51 | Dec 15 | `POST /score` ends an open round, calls `ai.score`, saves Clarity and its four checks on the round and an anonymous metrics row, and returns `metricsId`; `GET /cases/:id` returns `rounds[].checks` (new contract field, added in this PR); a repeat call returns the saved score; `POST /feedback` saves the structured survey answers on that row, through an owned, unexpired round (D77); the live smoke test's temporary stop at the Clarity card (marked "delete once SB-55 is live") is removed, so the test runs through the pack again |
 | 🔨 | SB-56 | Delete, extend and purge | M | SB-40, SB-46 | Dec 15 | `DELETE /cases/:id` removes the S3 folder, then the rows, at once; `PATCH /cases/:id` handles the one-time extension; `POST /purge` (shared secret) deletes cases past their date and guest rows over 24 hours, and the nightly Lambda calls it; `POST /guest` also deletes up to 20 expired cases |
-| ⬜ | SB-97 | Replace a failed file in place | S | SB-33, SB-56 | Dec 15 | A file that failed (too_many_pages or unreadable) is replaced through its row's "Choose another file": the new upload takes the same exhibit number and slot, and the failed object is deleted from S3; until it's replaced, failed files are left out of the pack and the round's case page. The backend is Kasra's; the front end's side (the replace flow, skipping failed files, the button wrap at 1440) is FE's after the SB-33 merge |
+| 🔨 | SB-97 | Replace a failed file in place | S | SB-33, SB-56 | Dec 15 | A file that failed (too_many_pages or unreadable) is replaced through its row's "Choose another file": the new upload takes the same exhibit number and slot, and the failed object is deleted from S3; until it's replaced, failed files are left out of the pack, the round's case page and the timeline's exhibit picker (events already linked to one keep the link, which comes good on replacement), and `caseFacts` in api/src/hearing.ts passes only readable exhibits to the AI, so the adjudicator never cites and the score never counts a file the person can't see. The backend is Kasra's; the front end's side (the replace flow, skipping failed files, the button wrap at 1440) is FE's after the SB-33 merge |
+| ⬜ | SB-98 | Count real tester rounds without reading data | S | SB-55 | Dec 18 | The score and feedback routes log one counts-only JSON line when a round is scored and when a survey is saved, with check: true when the request carries X-Shadowbox-Check: 1 (the CI live smoke and every release check send it), so Gate 2's daily count is a log filter on production: rounds scored and surveys saved by real testers, with no database reads and no tester words or IDs |
 | ⬜ | SB-57 | Hearing pack PDF | M | SB-61 | Dec 20 | `GET /pack/:caseId` builds the PDF (timeline, exhibit list, notes, the approved checklist from `api/checklist.ts` for LTB T6 cases, free legal help links) into S3 and returns a 5-minute link |
 
 ### 📣 Kasra · Sample files and testers

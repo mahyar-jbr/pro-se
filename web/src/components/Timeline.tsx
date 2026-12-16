@@ -349,11 +349,15 @@ function EventForm(props: {
           onChange={(e) => setDraft({ ...draft, exhibitNumber: e.target.value })}
         >
           <option value="">No exhibit</option>
-          {props.exhibits.map((x) => (
-            <option key={x.id} value={x.number}>
-              Exhibit {x.number}: {x.title}
-            </option>
-          ))}
+          {/* A file that couldn't be read isn't offered for a new pick. An event that already points at
+              one keeps it: its replacement takes the same number. */}
+          {props.exhibits
+            .filter((x) => x.status !== "failed" || String(x.number) === props.initial.exhibitNumber)
+            .map((x) => (
+              <option key={x.id} value={x.number}>
+                Exhibit {x.number}: {x.title}
+              </option>
+            ))}
         </select>
       </div>
       {props.error && (

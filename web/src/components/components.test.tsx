@@ -7,7 +7,7 @@ import { MemoryRouter, Route, Routes } from "react-router";
 import { Upload } from "lucide-react";
 import { FOOTER_NOTE } from "../copy";
 import { Button } from "./Button";
-import { ExhibitItem } from "./casebits";
+import { ExhibitItem, usableExhibits } from "./casebits";
 import { Checkbox, Choice, TextField } from "./fields";
 import { ActionBar, AppBar, Footer, Masthead, TabPanel, Tabs } from "./frame";
 import { EmptyState, Notice, StatusChip } from "./notices";
@@ -428,4 +428,11 @@ it("begins a round from the empty desks: low, then lit, then everyone settling i
   rerender(room());
   expect(root().hasAttribute("data-begin")).toBe(false);
   expect([empty(), people()]).toEqual([0, 4]); // up: the empty desks are gone
+});
+
+it("leaves a file that couldn't be read out of the exhibits a hearing uses, in number order", () => {
+  const ex = (number: number, status: "uploaded" | "read" | "failed") => ({ id: `ex-${number}`, number, title: `File ${number}`, status });
+  const all = [ex(3, "read"), ex(1, "failed"), ex(4, "uploaded"), ex(2, "read")];
+  expect(usableExhibits(all).map((x) => x.number)).toEqual([2, 3, 4]);
+  expect(all.map((x) => x.number)).toEqual([3, 1, 4, 2]); // the case's own list is left as it was
 });
