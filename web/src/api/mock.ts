@@ -138,17 +138,23 @@ export function mockScore(texts: string[], metricsId: string): ScoreRes {
   };
 }
 
-type MockOptions = { delayMs?: number };
+type MockOptions = {
+  delayMs?: number;
+  /** How long deleting a case waits after its last upload link, as the API does: the link's 5 minutes and one more. */
+  deleteWaitMs?: number;
+};
 
 /** What the mock storage received, for tests and for checking photos in a browser. */
 type MockUpload = { exhibitId: string; fileName: string; fields: Record<string, string>; blob: Blob };
 
-export function createMockFetch({ delayMs = 400 }: MockOptions = {}) {
+export function createMockFetch({ delayMs = 400, deleteWaitMs = 6 * 60_000 }: MockOptions = {}) {
   let timeline: TimelineEvent[] = seedEvents.map((e, i) => ({ ...e, id: `ev-${i + 1}` }));
   let nextId = timeline.length + 1;
   const rounds = new Map<string, MockRound>();
   const ownCases = new Map<string, CaseRes>();
   const createdAt = new Map<string, number>();
+  /** When each case last gave out an upload link: deleting waits until that link can't be used. */
+  const lastUploadLink = new Map<string, number>();
   const DAY = 24 * 3600 * 1000;
 
   const summaryOf = ({ exhibits: _e, timeline: _t, rounds: _r, ...summary }: CaseRes): CaseSummary => summary;
@@ -200,6 +206,7 @@ export function createMockFetch({ delayMs = 400 }: MockOptions = {}) {
     const retryKey = `${req.caseId}:${req.sha256}`;
     const existing = req.sha256 && c.exhibits.find((exhibit) => exhibit.id === reserved.get(retryKey));
     if (!existing && c.exhibits.length >= LIMITS.filesPerCase) return fail(400, "invalid_input", "This case already has 10 files.");
+    lastUploadLink.set(c.id, Date.now());
     const number = existing ? existing.number : Math.max(0, ...c.exhibits.map((x) => x.number)) + 1;
     const exhibitId = existing ? existing.id : crypto.randomUUID();
     if (!existing) {
@@ -418,6 +425,10 @@ export function createMockFetch({ delayMs = 400 }: MockOptions = {}) {
       const id = own[2];
       if (own[1] === "GET") return json(200, ownCases.get(id));
       if (own[1] === "PATCH") return updateCase(id, body as UpdateCaseReq);
+      // An upload may still be finishing: the API answers 409 with its general words until it's safe
+      if (Date.now() < (lastUploadLink.get(id) ?? -Infinity) + deleteWaitMs) {
+        return fail(409, "server_error", "Something went wrong on our side. Try again in a minute.");
+      }
       ownCases.delete(id);
       return json(200, { deleted: true });
     }

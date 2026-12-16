@@ -3,7 +3,7 @@
  * reversible steps) and danger (destructive, after a confirmation). Also as an app link or
  * an outside link styled the same, and the square icon button for app bars and sheets.
  */
-import { useState, type AnchorHTMLAttributes, type ButtonHTMLAttributes, type ReactNode } from "react";
+import { useState, type AnchorHTMLAttributes, type ButtonHTMLAttributes, type ReactNode, type Ref } from "react";
 import { Link, type LinkProps } from "react-router";
 import { markMove } from "../lib/nav";
 
@@ -42,11 +42,14 @@ export function Spinner(props: { small?: boolean }) {
 }
 
 /** A button. `loading` shows a spinner, sets aria-busy and disables it; give it a label ending in "…". */
-export function Button(props: Look & { loading?: boolean } & Omit<ButtonHTMLAttributes<HTMLButtonElement>, "className" | "children">) {
-  const { variant: _v, size: _s, full: _f, icon, iconAfter, className: _c, children, loading, type, disabled, ...rest } = props;
+export function Button(
+  props: Look & { loading?: boolean; ref?: Ref<HTMLButtonElement> } & Omit<ButtonHTMLAttributes<HTMLButtonElement>, "className" | "children">,
+) {
+  const { variant: _v, size: _s, full: _f, icon, iconAfter, className: _c, children, loading, type, disabled, ref, ...rest } = props;
   return (
     <button
       {...rest}
+      ref={ref}
       type={type ?? "button"}
       className={lookClass(props)}
       aria-busy={loading ? true : undefined}
