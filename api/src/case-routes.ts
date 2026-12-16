@@ -78,9 +78,12 @@ export function registerCaseRoutes(app: Hono, env: AppEnv, access: ReturnType<ty
     if (!isCaseId(id)) return c.json(missing, 404);
     const changes = parseCaseEdits(body);
     if (!changes) return c.json(invalid, 400);
-    const updated = await userRpc<CaseSummary | null>("edit_owned_case", jwt, {
+    const updated = await userRpc<CaseSummary | { ineligibleExtension: true } | null>("edit_owned_case", jwt, {
       p_case_id: id, p_changes: changes, p_proof: proof,
     });
+    if (updated && "ineligibleExtension" in updated) {
+      return c.json({ error: { code: "invalid_input", message: "This case can't be kept longer." } }, 400);
+    }
     return updated ? c.json(updated) : c.json(missing, 404);
   }));
 
