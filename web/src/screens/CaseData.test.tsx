@@ -108,6 +108,8 @@ describe("Delete my case while an upload may still be finishing", () => {
   const KEEP_OPEN = "Keep this open and your case is deleted as soon as it can be. If you close it, your case is still deleted within a day.";
   const SLOW = "This is taking longer than it should. Try again, or close this. Your case is still deleted within a day.";
   const DELETED = '"No heat" was deleted, with its files, timeline and practice rounds.';
+  /** Words as Testing Library reads them off the page: the name's no-break space becomes a plain one. */
+  const asShown = (words: string) => words.replace(/\s+/g, " ");
   let failDeletes = false;
 
   /** A case that has just given out an upload link, so the API waits before deleting it. */
@@ -181,11 +183,11 @@ describe("Delete my case while an upload may still be finishing", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Delete my case" }));
     await userEvent.click(screen.getByRole("button", { name: "Delete my case now" }));
     const dialog = screen.getByRole("alertdialog", { name: "Delete this case now?" });
-    expect(await within(dialog).findByText(MESSAGES.network)).toBeTruthy();
+    expect(await within(dialog).findByText(asShown(MESSAGES.network))).toBeTruthy();
     // Focus stays in the dialog, on the way forward
     await vi.waitFor(() => expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: "Try again" })));
     expect(within(dialog).getByRole("button", { name: "Keep my case" })).toBeTruthy();
-    expect(within(section()).queryByText(MESSAGES.network)).toBeNull(); // not behind the dialog
+    expect(within(section()).queryByText(asShown(MESSAGES.network))).toBeNull(); // not behind the dialog
 
     failDeletes = false;
     await userEvent.click(within(dialog).getByRole("button", { name: "Try again" }));
