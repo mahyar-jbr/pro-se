@@ -6,6 +6,7 @@
  */
 import type { UploadType } from "../../../api/contract";
 import { LIMITS } from "../../../api/contract";
+import { PRODUCT_NAME } from "../copy";
 
 const MAX_SIDE = 2000;
 export const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
@@ -74,7 +75,7 @@ export async function prepareFile(file: File, tools: PhotoTools = browserTools):
     if (file.size > LIMITS.maxFileBytes) throw new FileProblem("This PDF is over 10 MB. Save it smaller, or split it in two.");
     return { blob: file, name: file.name, type: "application/pdf" };
   }
-  if (!isImage(file)) throw new FileProblem("Shadowbox takes photos, screenshots and PDFs.");
+  if (!isImage(file)) throw new FileProblem(`${PRODUCT_NAME} takes photos, screenshots and PDFs.`);
 
   let decoded: Decoded;
   try {

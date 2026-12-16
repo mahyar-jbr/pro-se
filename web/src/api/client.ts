@@ -8,6 +8,7 @@
  * Signed-in calls send `Authorization: Bearer <token>`; guests send `X-Guest-Token`.
  */
 import type { ApiError, ApiErrorCode, GuestRes, Routes, SpeechReq } from "../../../api/contract";
+import { PRODUCT_NAME } from "../copy";
 
 type RouteKey = keyof Routes;
 type ReqOf<K extends RouteKey> = Routes[K]["req"];
@@ -42,8 +43,8 @@ export class ApiRequestError extends Error {
 }
 
 export const MESSAGES = {
-  network: "Can't reach Shadowbox. Check your connection, then try again.",
-  timeout: "Shadowbox is taking too long to answer. Try again.",
+  network: `Can't reach ${PRODUCT_NAME}. Check your connection, then try again.`,
+  timeout: `${PRODUCT_NAME} is taking too long to answer. Try again.`,
   server: "Something went wrong on our side. Try again in a minute.",
 } as const;
 

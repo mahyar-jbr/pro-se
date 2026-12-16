@@ -9,7 +9,7 @@ import { Spinner } from "./Button";
 
 const NOTICE_ICON = { done: Check, info: Info, error: CircleAlert, help: HandHelping, crisis: LifeBuoy };
 
-export type NoticeLink = { label: string; href: string; /** False for links inside Shadowbox and phone numbers. */ external?: boolean };
+export type NoticeLink = { label: string; href: string; /** False for links inside Pro Se and phone numbers. */ external?: boolean };
 
 /**
  * A card for the moments the hearing steps aside. Crisis and error notices are alerts; something

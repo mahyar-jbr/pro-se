@@ -6,7 +6,7 @@ The PDF the person brings into the real hearing (SB-57): their timeline, their e
 
 The page is 8.5 by 11 inches (816 by 1056 px at 96 px per inch). Sizes below are in px at that scale; multiply by 0.75 for points.
 
-- **The band:** a dark strip across the top (`cover` #16171b, text `on-cover` #f4f3ef), padded 40 top, 64 sides, 26 bottom. On the left, "Shadowbox hearing pack" (Atkinson Hyperlegible Next, 15/20, weight 800, -0.02em), then the case name in Source Serif 4 (34/40, weight 600). On the right, in `cover-soft` #a3a5ac at 13/18: "Prepared Dec 11, 2026." and a line from the disclaimer, then the hearing day as a calendar leaf.
+- **The band:** a dark strip across the top (`cover` #16171b, text `on-cover` #f4f3ef), padded 40 top, 64 sides, 26 bottom. On the left, "Pro Se hearing pack" (Atkinson Hyperlegible Next, 15/20, weight 800, -0.02em), then the case name in Source Serif 4 (34/40, weight 600). On the right, in `cover-soft` #a3a5ac at 13/18: "Prepared Dec 11, 2026." and a line from the disclaimer, then the hearing day as a calendar leaf.
 - **Facts:** under the band, 64 px side margins, three columns with a 24 px gap, 14/20. Each fact is a label in `ink-soft` #4f5158 over a value at weight 640: hearing (date and format), application (LTB Form T6, repairs), tenant, address, file number, and practice so far.
 - **Two columns** (1.15 to 1, 32 px gap):
   - Left: **Your timeline** (date, what happened, exhibit sticker) and **Your exhibits** (sticker, what it is, its date). Tables at 13/18; header cells at weight 640 in `ink-soft` over a 1 px `rule-strong` #85877f line; rows divided by 1 px `rule` #e5e5e1. Dates are bold with tabular figures.
@@ -21,7 +21,7 @@ Exhibit stickers print as white labels with a printed double rule: a 1.5 px ink 
 These are fixed. Where the design's sample differs, this wording wins:
 
 - **The checklist** is the approved one, word for word, with its title: `HEARING_DAY_TITLE` and `HEARING_DAY_CHECKLIST` in `api/checklist.ts`, for LTB T6 cases only.
-- **The disclaimer** is `FOOTER_NOTE` in `web/src/copy.ts`: "Shadowbox is a practice tool. It is not legal advice and not a lawyer."
+- **The disclaimer** is `FOOTER_NOTE` in `web/src/copy.ts`: "Pro Se is a practice tool. It is not legal advice and not a lawyer."
 - **Free legal help** is `LEGAL_HELP` in `web/src/copy.ts`.
 - **Practice so far** names the number of rounds. The design's sample also shows the latest Clarity number; if it's printed, the caption "How clearly you spoke, not how strong your case is." goes with it, as on every score.
 

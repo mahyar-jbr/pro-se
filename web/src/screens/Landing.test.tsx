@@ -54,7 +54,7 @@ it("shows the headline, the lines we hold and the footer note", () => {
   expect(screen.getByRole("heading", { level: 1 })).toBeTruthy();
   expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Rehearse your hearing out loud.");
   expect(screen.getByRole("heading", { name: "Practice, never advice" })).toBeTruthy();
-  expect(screen.getByText(FOOTER_NOTE)).toBeTruthy();
+  expect(screen.getByText(FOOTER_NOTE.replaceAll("\u00A0", " "))).toBeTruthy();
 });
 
 it("wakes the backend as it loads", async () => {
@@ -237,6 +237,9 @@ describe("the lit room and the proof card", () => {
 
 it("shows the pack ready by the door in the closing band, as decoration that loads late", () => {
   renderLanding();
+  expect(screen.getByText("Lawyers practise before a hearing.").textContent).toBe(
+    "Lawyers practise before a hearing. People who go alone deserve the same.",
+  );
   const pack = document.querySelector(".ring__pack")!;
   expect(pack.getAttribute("alt")).toBe(""); // the band's words carry it
   expect(pack.getAttribute("loading")).toBe("lazy"); // far below the fold

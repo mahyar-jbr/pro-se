@@ -1,6 +1,6 @@
 # Infrastructure
 
-AWS resources Shadowbox runs in its own account, in us-east-1, as CloudFormation and AWS SAM templates. Amplify Gen 3 itself (hosting, Postgres, sign-in, the Data API) is set up by `amplify.jsonc` at the repo root, not here.
+AWS resources Pro Se runs in its own account, in us-east-1, as CloudFormation and AWS SAM templates. Amplify Gen 3 itself (hosting, Postgres, sign-in, the Data API) is set up by `amplify.jsonc` at the repo root, not here.
 
 | Template | What it creates |
 |---|---|
@@ -34,7 +34,7 @@ The API may call Nova 2 Lite only through the `us.` inference profile, so prompt
 
 ### Deploy
 
-Needs the AWS CLI, the AWS SAM CLI and Shadowbox's AWS account. Bundle from the repo root, then deploy from `infra/`, where SAM finds `template.yaml` and `samconfig.toml`. If SAM can't read your `aws login` session, run `eval "$(aws configure export-credentials --profile shadowbox --format env)"` first.
+Needs the AWS CLI, the AWS SAM CLI and Pro Se's AWS account. Bundle from the repo root, then deploy from `infra/`, where SAM finds `template.yaml` and `samconfig.toml`. If SAM can't read your `aws login` session, run `eval "$(aws configure export-credentials --profile shadowbox --format env)"` first.
 
 ```bash
 # 1. Bundle the Lambda code into api/dist

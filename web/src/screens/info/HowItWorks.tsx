@@ -1,11 +1,12 @@
 /**
  * How it works: the five steps, the order of a hearing as the lit room in miniature (each part's
- * moment drawn over it), and what Shadowbox will never do.
+ * moment drawn over it), and what Pro Se will never do.
  */
 import type { Phase, Speaker } from "../../../../api/contract";
 import { GuidePage, GuideSection } from "../../components/Guide";
 import { NeverDo } from "../../components/NeverDo";
 import { HearingRoom } from "../../components/round";
+import { PRODUCT_NAME } from "../../copy";
 import { PHASES } from "../../lib/hearing";
 
 /** Who is lit in each part's miniature room. */
@@ -37,8 +38,8 @@ const STEPS = [
 export function HowItWorks() {
   return (
     <GuidePage
-      title="How Shadowbox works"
-      lead="Shadowbox helps you practise your Landlord and Tenant Board hearing before the real one. It is a practice tool, not legal advice."
+      title={`How ${PRODUCT_NAME} works`}
+      lead={`${PRODUCT_NAME} helps you practise your Landlord and Tenant Board hearing before the real one. It is a practice tool, not legal advice.`}
       art={{ src: "/art/scenes/hero", small: 1280, large: 2560, at: "62% 50%" }}
     >
       <GuideSection n={1} title="Five steps" id="how-steps">
@@ -74,7 +75,7 @@ export function HowItWorks() {
         <p className="guide__source">The same order as the Landlord and Tenant Board's public guide to a video hearing.</p>
       </GuideSection>
 
-      <GuideSection n={3} title="What Shadowbox will never do" id="never-do">
+      <GuideSection n={3} title={`What ${PRODUCT_NAME} will never do`} id="never-do">
         <NeverDo />
       </GuideSection>
     </GuidePage>

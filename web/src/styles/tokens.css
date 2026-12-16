@@ -1,5 +1,5 @@
 /*
-  Shadowbox design tokens, the Day theme. Names and values come from
+  Pro Se design tokens, the Day theme. Names and values come from
   docs/design/tokens.json; what each one is for is in docs/design/README.md.
   Every text and control color pair is listed in web/scripts/check-contrast.mjs
   and must pass WCAG 2.2 AA. Run: node web/scripts/check-contrast.mjs

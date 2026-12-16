@@ -54,8 +54,8 @@ it("draws the cover, the binder tabs and their panel, the action bar and the foo
   expect(screen.getByRole("tab", { name: "Timeline" }).getAttribute("aria-selected")).toBe("true");
   expect(screen.getByRole("tabpanel", { name: "Timeline" }).textContent).toBe("The timeline page");
   expect(screen.getByText("Rehearsal opens once your timeline looks right.")).toBeTruthy();
-  expect(screen.getByText(FOOTER_NOTE)).toBeTruthy();
-  expect(within(screen.getByRole("navigation", { name: "About Shadowbox" })).getAllByRole("link")).toHaveLength(3);
+  expect(screen.getByText(FOOTER_NOTE.replaceAll("\u00A0", " "))).toBeTruthy();
+  expect(within(screen.getByRole("navigation", { name: "About Pro Se" })).getAllByRole("link")).toHaveLength(3);
   await expectAccessible(container);
 });
 
@@ -406,7 +406,7 @@ it("leaves the site footer off a round, so the answer dock rests at the foot of 
   expect(screen.queryByRole("contentinfo")).toBeNull();
   unmount();
   render(at("/cases/c-1/practice"));
-  expect(within(screen.getByRole("contentinfo")).getByText(FOOTER_NOTE)).toBeTruthy(); // the binder's pages keep it
+  expect(within(screen.getByRole("contentinfo")).getByText(FOOTER_NOTE.replaceAll("\u00A0", " "))).toBeTruthy(); // the binder's pages keep it
 });
 
 it("begins a round from the empty desks: low, then lit, then everyone settling in", async () => {

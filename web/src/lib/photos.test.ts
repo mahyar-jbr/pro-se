@@ -66,7 +66,7 @@ describe("prepareFile", () => {
   it("refuses other kinds of files plainly", async () => {
     const error = await prepareFile(file("notes.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")).catch((e) => e);
     expect(error).toBeInstanceOf(FileProblem);
-    expect(error.message).toBe("Shadowbox takes photos, screenshots and PDFs.");
+    expect(error.message).toBe("Pro\u00A0Se takes photos, screenshots and PDFs.");
   });
 
   it("says what to do when a photo can't be opened", async () => {

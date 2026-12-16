@@ -3,8 +3,11 @@
  * Copy shared with the backend (score caption, guest note) lives in api/contract.ts.
  */
 
+/** Keep the product name together in displayed copy. */
+export const PRODUCT_NAME = "Pro\u00A0Se";
+
 /** On every screen. */
-export const FOOTER_NOTE = "Shadowbox is a practice tool. It is not legal advice and not a lawyer.";
+export const FOOTER_NOTE = `${PRODUCT_NAME} is a practice tool. It is not legal advice and not a lawyer.`;
 
 
 /** Shown with the crisis card and on the Free legal help page. */

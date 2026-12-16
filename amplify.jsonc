@@ -1,4 +1,4 @@
-// Shadowbox on AWS Amplify Gen 3.
+// Pro Se on AWS Amplify Gen 3.
 // Gen 3 hosts the web app in web/ and runs the backend: Postgres, Better Auth
 // sign-in and the Data API. Our own API runs on AWS Lambda (see ARCHITECTURE.md).
 {
@@ -17,7 +17,7 @@
       // Production trusts only the addresses Amplify hosts for it.
       "backend": {
         "auth": {
-          "appName": "Shadowbox",
+          "appName": "Pro Se",
           "emailAndPassword": { "enabled": true }
         }
       }
@@ -26,7 +26,7 @@
   },
   "backend": {
     "auth": {
-      "appName": "Shadowbox",
+      "appName": "Pro Se",
       // Email verification stays off for the hackathon; password reset uses
       // Gen 3's built-in email.
       "emailAndPassword": { "enabled": true },

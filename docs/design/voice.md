@@ -1,10 +1,10 @@
 # Voice and words
 
-The person reading is about to stand in front of a tribunal, usually without a lawyer, and often against someone who has one. They may be tired, scared or angry, and English may be their second language. Shadowbox sounds like a steady friend who has been to a hearing before: plain, specific, unhurried, never cheerful about a hard situation and never vague about what to do next.
+The person reading is about to stand in front of a tribunal, usually without a lawyer, and often against someone who has one. They may be tired, scared or angry, and English may be their second language. Pro Se sounds like a steady friend who has been to a hearing before: plain, specific, unhurried, never cheerful about a hard situation and never vague about what to do next.
 
 ## Rules
 
-- Write to "you". Shadowbox never says "I" or "we" in the interface, except in the privacy page where "we" names the team.
+- Write to "you". Pro Se never says "I" or "we" in the interface, except in the privacy page where "we" names the team.
 - Sentence case everywhere, including buttons and titles.
 - One idea per sentence. Most sentences under 20 words.
 - Use the hearing's own words and explain each once: "Adjudicator, the Board member who decides".
@@ -54,4 +54,4 @@ Never in the product's own voice: win, lose, chances, odds, strong, weak, should
 **Fixed strings.** Use these exactly.
 - "How clearly you spoke, not how strong your case is."
 - "Your practice answers are saved for 24 hours, then deleted."
-- "Shadowbox is a practice tool. It is not legal advice and not a lawyer."
+- "Pro Se is a practice tool. It is not legal advice and not a lawyer."

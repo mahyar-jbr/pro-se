@@ -1,17 +1,17 @@
 /**
- * Free legal help: where to get the advice Shadowbox can't give, as a directory of index cards, the
+ * Free legal help: where to get the advice Pro Se can't give, as a directory of index cards, the
  * Duty Counsel line pulled out, and the crisis line on a plain card with no picture near it.
  */
 import { ExternalLink, MessageSquare, Phone } from "lucide-react";
 import { ButtonAnchor } from "../../components/Button";
 import { GuidePage } from "../../components/Guide";
-import { CRISIS_LINE, LEGAL_HELP } from "../../copy";
+import { CRISIS_LINE, LEGAL_HELP, PRODUCT_NAME } from "../../copy";
 
 export function FreeLegalHelp() {
   return (
     <GuidePage
       title="Free legal help"
-      lead="Shadowbox can't give legal advice. These services can."
+      lead={`${PRODUCT_NAME} can't give legal advice. These services can.`}
       art={{ src: "/art/scenes/help-desk", small: 1200, large: 2400, at: "50% 60%" }}
     >
       <ul className="help-list">
