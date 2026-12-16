@@ -13,6 +13,7 @@ import { Notice } from "../components/notices";
 import { Turn as TurnEntry } from "../components/round";
 import { usePageTitle } from "../components/newPage";
 import { Plate } from "../components/Plate";
+import { PRODUCT_NAME } from "../copy";
 import { nightPlate, useTheme } from "../lib/theme";
 
 /** The free services named on the landing page, at the addresses we've checked. */
@@ -282,8 +283,8 @@ export function Landing() {
               ))}
             </div>
             <p className="ring__line">
-              Boxers practise before a fight.
-              <span>People going to a hearing alone deserve the same.</span>
+              Lawyers practise before a hearing.{" "}
+              <span>People who go alone deserve the same.</span>
             </p>
             <ButtonLink size="lg" full to="/sample" viewTransition>
               Try the sample case
@@ -294,7 +295,7 @@ export function Landing() {
 
       <div className="page">
         <Notice kind="help" title="Need advice about your case?" links={HELP_LINKS}>
-          <p>Pro Se is practice. For advice, these services are free.</p>
+          <p>{PRODUCT_NAME} is practice. For advice, these services are free.</p>
         </Notice>
       </div>
     </div>

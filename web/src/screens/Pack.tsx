@@ -14,7 +14,7 @@ import { HEARING_DAY_CHECKLIST, HEARING_DAY_TITLE } from "../../../api/checklist
 import type { CaseRes, PackRes } from "../../../api/contract";
 import { ApiRequestError, MESSAGES, api, loadGuest } from "../api/client";
 import { useCase } from "../api/useCase";
-import { FOOTER_NOTE, LEGAL_HELP } from "../copy";
+import { FOOTER_NOTE, LEGAL_HELP, PRODUCT_NAME } from "../copy";
 import { byDay, formatDay, mediumDay } from "../lib/dates";
 import { Button } from "../components/Button";
 import { Stub, usableExhibits } from "../components/casebits";
@@ -171,7 +171,7 @@ export function Pack() {
 
   const cover = (
     <>
-      <p className="pack-page__k">Pro Se hearing pack</p>
+      <p className="pack-page__k">{PRODUCT_NAME} hearing pack</p>
       <h2 className="pack-page__title">{c.title}</h2>
       {c.hearingDate && <Stub date={c.hearingDate} />}
       {facts.length > 0 && (

@@ -98,7 +98,7 @@ it("opens on the cover, then turns to each section from its tab: checked events,
   expect(screen.queryByLabelText("Edit your notes")).toBeNull(); // the sample case has no notes to edit
   const help = await openSection(binder, "5 Free legal help", "Free legal help");
   for (const h of LEGAL_HELP) expect(help.textContent).toContain(h.url);
-  expect(within(help).getByText(FOOTER_NOTE)).toBeTruthy();
+  expect(within(help).getByText(FOOTER_NOTE.replaceAll("\u00A0", " "))).toBeTruthy();
 });
 
 it("turns the page from the cover's index, moves focus to the new page, and the arrow keys move between tabs", async () => {

@@ -2,7 +2,7 @@
 
 **Rehearse your LTB or Small Claims hearing out loud, built from your own evidence, before the day it counts.**
 
-*Boxers practise before a fight. People going to a hearing alone deserve the same.*
+*Lawyers practise before a hearing. People who go alone deserve the same.*
 
 **Live app:** coming soon · **Demo video:** coming Jan 14 · **Article:** coming Jan 14
 

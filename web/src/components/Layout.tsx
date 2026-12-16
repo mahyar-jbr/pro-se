@@ -1,6 +1,7 @@
 /** The frame around every screen: skip link, the app bar, the screen, and the footer. */
 import { Link, Outlet, useLocation, useMatch, useNavigate } from "react-router";
 import { useAuth } from "../auth/AuthContext";
+import { PRODUCT_NAME } from "../copy";
 import { Button, ButtonLink } from "./Button";
 import { AppBar, Footer } from "./frame";
 
@@ -44,7 +45,7 @@ export function AccountLinks() {
 export function Brand() {
   return (
     <Link className="sb-appbar__brand" to="/">
-      Pro Se
+      {PRODUCT_NAME}
     </Link>
   );
 }

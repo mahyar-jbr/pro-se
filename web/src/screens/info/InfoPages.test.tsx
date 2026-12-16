@@ -31,7 +31,7 @@ it("reaches every info page from the footer on any screen", async () => {
   renderAt("/");
   const footer = () => screen.getByRole("navigation", { name: "About Pro Se" });
   await userEvent.click(within(footer()).getByRole("link", { name: "How it works" }));
-  expect(screen.getByRole("heading", { level: 1, name: "How Pro Se works" })).toBeTruthy();
+  expect(screen.getByRole("heading", { level: 1, name: "How Pro\u00A0Se works" }).textContent).toBe("How Pro\u00A0Se works");
   await userEvent.click(within(footer()).getByRole("link", { name: "Free legal help" }));
   expect(screen.getByRole("heading", { level: 1, name: "Free legal help" })).toBeTruthy();
   await userEvent.click(within(footer()).getByRole("link", { name: "Privacy" }));
@@ -73,7 +73,7 @@ it("names the AI on Privacy, as the last and widest protection", () => {
   const items = within(protect).getAllByRole("listitem");
   const ai = items.at(-1)!;
   expect(ai.querySelector("strong")?.textContent).toBe("The AI.");
-  expect(ai.textContent).toContain("Pro Se's AI is Claude, made by Anthropic.");
+  expect(ai.textContent).toContain("Pro\u00A0Se's AI is Claude, made by Anthropic.");
   // On a laptop it runs across both columns; no other protection does
   expect(items.filter((li) => li.classList.contains("guide-protect__wide"))).toEqual([ai]);
 });

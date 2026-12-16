@@ -7,7 +7,7 @@
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { Keyboard, Lock, Mic, RotateCcw } from "lucide-react";
-import { VOICE_NOTICE } from "../copy";
+import { PRODUCT_NAME, VOICE_NOTICE } from "../copy";
 import { markMove } from "../lib/nav";
 import { Listener, canListen, canSpeak, installOnDevice, listenProblem, onDeviceStatus, unlockSpeech, type OnDevice } from "../voice/voice";
 import { unlockAudio } from "../voice/player";
@@ -303,7 +303,7 @@ export function MicCheck(props: { back: { label: string; to: string }; onDone: (
           )}
           <p className="sb-lockline">
             <Lock className="sb-icon" aria-hidden="true" />
-            <span>Pro Se only gets the words, never a recording.</span>
+            <span>{PRODUCT_NAME} only gets the words, never a recording.</span>
           </p>
           <div className="sb-miccheck__actions">
             <Button size="lg" full icon={<Mic className="sb-icon" />} onClick={allow}>
@@ -335,7 +335,7 @@ export function MicCheck(props: { back: { label: string; to: string }; onDone: (
           {state === "denied" &&
             "That's fine. You can type your answers, and your score works the same way. To speak later, allow the microphone for this site in your browser's settings, then try again."}
           {state === "unsupported" &&
-            "Speaking doesn't work in this browser. You can type your answers, and your score works the same way. To speak, open Pro Se in Chrome or Safari."}
+            `Speaking doesn't work in this browser. You can type your answers, and your score works the same way. To speak, open ${PRODUCT_NAME} in Chrome or Safari.`}
         </p>
         {slip && (
           // What the mic heard, on a taped slip of paper in your blue
