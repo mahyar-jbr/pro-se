@@ -4,6 +4,8 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { api, configureApi, ensureGuest } from "../api/client";
 import { createMockFetch } from "../api/mock";
+import type { Exhibit, TimelineEvent } from "../../../api/contract";
+import { Timeline } from "../components/Timeline";
 import { CaseScreen } from "./CaseScreen";
 
 let sampleId: string;
@@ -145,6 +147,33 @@ it("adds an event, and says what's missing first", async () => {
   expect(items[4]?.textContent).toContain("Nov 20"); // sorted into place
   expect(items[4]?.textContent).toContain("Exhibit 4");
   expect(items[4]?.textContent).toContain("Added by you");
+});
+
+it("offers only readable files for a new pick, and keeps a failed file on an event that already points at it", async () => {
+  const exhibits: Exhibit[] = [
+    { id: "ex-1", number: 1, title: "fail-pages.pdf", status: "failed", failReason: "too_many_pages" },
+    { id: "ex-2", number: 2, title: "Lease", status: "read" },
+  ];
+  const events: TimelineEvent[] = [
+    { id: "ev-1", date: "2026-11-03", what: "Texted the manager about the heat.", exhibitNumber: 1, source: "user", approved: true },
+  ];
+  render(
+    <MemoryRouter>
+      <Timeline caseId="case-1" events={events} exhibits={exhibits} onSaved={() => {}} />
+    </MemoryRouter>,
+  );
+  const picks = (sheet: HTMLElement) => within(within(sheet).getByLabelText("Exhibit")).getAllByRole("option").map((o) => o.textContent);
+
+  await userEvent.click(screen.getByRole("button", { name: "Add an event" }));
+  const add = screen.getByRole("dialog", { name: "Add an event" });
+  expect(picks(add)).toEqual(["No exhibit", "Exhibit 2: Lease"]); // the file that couldn't be read isn't offered
+  await userEvent.click(within(add).getByRole("button", { name: "Cancel" }));
+
+  await userEvent.click(screen.getByRole("button", { name: "Edit the event on November 3, 2026" }));
+  const edit = screen.getByRole("dialog", { name: "Edit the event" });
+  // Its own link stays, as the replacement takes the same number
+  expect(picks(edit)).toEqual(["No exhibit", "Exhibit 1: fail-pages.pdf", "Exhibit 2: Lease"]);
+  expect((within(edit).getByLabelText("Exhibit") as HTMLSelectElement).value).toBe("1");
 });
 
 it("puts each event still to check in pencil, sketches the ribbon from the first event, and inks them in turn", async () => {
