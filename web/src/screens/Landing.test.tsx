@@ -174,6 +174,17 @@ describe("the lit room and the proof card", () => {
   }
   afterEach(() => vi.unstubAllGlobals());
 
+  it("gives the wide and square loops their own keys, so a theme change can't mix them up", () => {
+    motion(false);
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      renderLanding();
+      expect(errors.mock.calls.filter((call) => String(call[0]).includes("same key"))).toEqual([]);
+    } finally {
+      errors.mockRestore();
+    }
+  });
+
   it("shows the room's still first, and plays its loop only while it's on screen", () => {
     motion(false);
     const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
