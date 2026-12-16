@@ -38,6 +38,7 @@ export function CaseData(props: { data: CaseRes; onChange: (update: Partial<Case
   const retry = useRef<number | undefined>(undefined);
   const closeRef = useRef<HTMLButtonElement>(null);
   const tryAgainRef = useRef<HTMLButtonElement>(null);
+  const deleteRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => () => window.clearTimeout(retry.current), []);
 
@@ -107,11 +108,13 @@ export function CaseData(props: { data: CaseRes; onChange: (update: Partial<Case
     void deleteCase();
   }
 
-  // Once the case is marked, the one button to act on gets the focus: Close while it waits, Try again once it's slow
+  // The button to act on gets the focus, which a button loses while it's busy: Close while it waits, Try
+  // again once it's slow or something went wrong
   const waiting = marked && !slow && !deleteProblem;
   useEffect(() => {
-    if (!confirming || !marked) return;
-    (slow || deleteProblem ? tryAgainRef : closeRef).current?.focus();
+    if (!confirming) return;
+    if (marked) (slow || deleteProblem ? tryAgainRef : closeRef).current?.focus();
+    else if (deleteProblem) deleteRef.current?.focus();
   }, [confirming, marked, slow, deleteProblem]);
 
   return (
@@ -169,7 +172,7 @@ export function CaseData(props: { data: CaseRes; onChange: (update: Partial<Case
             </>
           ) : (
             <>
-              <Button variant="danger" full onClick={() => void deleteCase()} loading={sending}>
+              <Button ref={deleteRef} variant="danger" full onClick={() => void deleteCase()} loading={sending}>
                 {sending ? "Deleting…" : deleteProblem ? "Try again" : "Delete my case now"}
               </Button>
               <Button variant="secondary" full onClick={closeDelete} disabled={sending}>

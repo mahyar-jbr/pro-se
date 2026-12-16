@@ -695,6 +695,13 @@
   display: none;
 }
 
+/* The delete dialog's wait: its lines spaced like paragraphs. It stays in the page when empty, so
+   screen readers hear the words as they arrive. */
+.case-data__deleting {
+  display: grid;
+  gap: var(--space-3);
+}
+
 /* New case on a laptop: the fresh binder stands atop the right page, and the card gets more room */
 @media (min-width: 960px) {
   .new-case__consent {

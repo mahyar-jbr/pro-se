@@ -182,6 +182,8 @@ describe("Delete my case while an upload may still be finishing", () => {
     await userEvent.click(screen.getByRole("button", { name: "Delete my case now" }));
     const dialog = screen.getByRole("alertdialog", { name: "Delete this case now?" });
     expect(await within(dialog).findByText(MESSAGES.network)).toBeTruthy();
+    // Focus stays in the dialog, on the way forward
+    await vi.waitFor(() => expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: "Try again" })));
     expect(within(dialog).getByRole("button", { name: "Keep my case" })).toBeTruthy();
     expect(within(section()).queryByText(MESSAGES.network)).toBeNull(); // not behind the dialog
 
