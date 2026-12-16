@@ -300,8 +300,10 @@ export function PhaseTrack(props: { phase: Phase; before?: boolean }) {
   const carded = card ? PHASES[card.index]! : null;
   const CardIcon = carded ? PART_ICONS[carded.id] : null;
 
-  // Where the list scrolls (a short laptop window), the current part stays in view
+  // Where the list scrolls (a short laptop window), the current part stays in view, and the list
+  // takes a tab stop so the keys can scroll it too
   const list = useRef<HTMLOListElement>(null);
+  const [scrolls, setScrolls] = useState(false);
   useEffect(() => {
     const box = list.current;
     const part = box?.children[index];
@@ -310,6 +312,13 @@ export function PhaseTrack(props: { phase: Phase; before?: boolean }) {
     const view = box.getBoundingClientRect();
     if (at.top < view.top) box.scrollTop -= view.top - at.top;
     else if (at.bottom > view.bottom) box.scrollTop += at.bottom - view.bottom;
+  }, [index]);
+  useEffect(() => {
+    const box = list.current;
+    if (!box || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => setScrolls(box.scrollHeight > box.clientHeight));
+    observer.observe(box);
+    return () => observer.disconnect();
   }, [index]);
 
   return (
@@ -321,7 +330,7 @@ export function PhaseTrack(props: { phase: Phase; before?: boolean }) {
       <p className="sb-phases__title" aria-hidden="true">
         Parts of the hearing
       </p>
-      <ol className="sb-phases__parts" ref={list}>
+      <ol className="sb-phases__parts" ref={list} tabIndex={scrolls ? 0 : undefined}>
         {PHASES.map((p, i) => {
           const state = i < index ? "done" : i === index ? "current" : "next";
           const Icon = PART_ICONS[p.id];
