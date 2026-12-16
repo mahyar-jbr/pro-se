@@ -109,6 +109,7 @@ test("guest reads return the exact CaseRes shape, chronological seed and static 
   assert.deepEqual(sampleCase, seed.case);
   assert.deepEqual(exhibits.map(({ id, ...exhibit }) => exhibit), seed.exhibits.map(({ number, title, date, file }) => ({
     number, title, date, status: "read", fileUrl: file,
+    contentType: file.endsWith(".png") ? "image/png" : file.endsWith(".jpg") ? "image/jpeg" : "application/pdf",
   })));
   assert.deepEqual(timeline.map(({ id, ...event }) => event), seed.events.map((event) => ({ ...event, source: "ai", approved: false })));
   assert.deepEqual(rounds, []);
@@ -280,4 +281,110 @@ test("case edits keep the owner and retention, clear optional fields and preserv
   }]);
   const { rows: [stored] } = await pool.query("select user_id, retention_extended from public.cases where id = $1", [created.id]);
   assert.deepEqual(stored, { user_id: subject, retention_extended: false });
+});
+
+const uploadDigest = (text = randomUUID()) => createHash("sha256").update(text).digest("base64");
+const reserveEvidence = (subject, caseId, sha = uploadDigest(), authorization = proof, type = "application/pdf", bytes = 120) =>
+  rpc("authenticated", "select public.reserve_evidence_upload($1, $2, $3, $4, $5) as result", [caseId, type, bytes, sha, authorization], subject);
+const claimEvidence = (subject, id, lease, authorization = proof) =>
+  rpc("authenticated", "select public.claim_evidence_read($1, $2, $3) as result", [id, lease, authorization], subject);
+const finishEvidence = (subject, id, lease, result, failure = null) =>
+  rpc("authenticated", "select public.finish_evidence_read($1, $2, $3, $4, $5) as result", [id, lease, proof, result, failure], subject);
+
+test("concurrent evidence reservations enforce the ten-file boundary, use unique numbers and replay the same digest", async () => {
+  const target = await createOwned(alice.jwt);
+  const same = uploadDigest();
+  const replay = await Promise.all(Array.from({ length: 4 }, () => reserveEvidence(alice.jwt, target.id, same)));
+  assert.equal(new Set(replay.map(({ exhibitId }) => exhibitId)).size, 1);
+  const allocations = await Promise.all(Array.from({ length: 14 }, () => reserveEvidence(alice.jwt, target.id)));
+  assert.equal(allocations.filter(({ status }) => status === "full").length, 5);
+  const numbers = [replay[0], ...allocations.filter(({ status }) => status === "reserved")].map(({ exhibitNumber }) => exhibitNumber);
+  assert.deepEqual(numbers.sort((a, b) => a - b), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  assert.deepEqual(await reserveEvidence(alice.jwt, target.id, same), replay[0]);
+  assert.deepEqual(await reserveEvidence(alice.jwt, target.id, same, proof, "image/png"), { status: "mismatch" });
+  const other = await createOwned(blake.jwt);
+  assert.equal((await reserveEvidence(blake.jwt, other.id, same)).exhibitNumber, 1);
+});
+
+test("evidence requires ownership, consent, a live signed-in case and D77 proof, and raw keys remain private", async () => {
+  const target = await createOwned(alice.jwt);
+  const allocation = await reserveEvidence(alice.jwt, target.id);
+  const id = allocation.exhibitId;
+  const { rows: [record] } = await pool.query("select s3_key from public.exhibits where id = $1", [id]);
+  assert.equal(record.s3_key, `cases/${alice.jwt}/${target.id}/exhibits/${id}.pdf`);
+  assert.equal(await reserveEvidence(blake.jwt, target.id), null);
+  assert.equal(await claimEvidence(blake.jwt, id, randomUUID()), null);
+  assert.equal(await finishEvidence(blake.jwt, id, randomUUID(), null, "network"), null);
+  for (const badProof of [null, "fixture-wrong-proof"]) {
+    await assert.rejects(reserveEvidence(alice.jwt, target.id, uploadDigest(), badProof), { code: "42501" });
+    await assert.rejects(claimEvidence(alice.jwt, id, randomUUID(), badProof), { code: "42501" });
+  }
+  for (const role of ["anon", "service_role"]) {
+    await assert.rejects(as(role, "select public.claim_evidence_read($1, $2, $3)", [id, randomUUID(), proof]), { code: "42501" });
+  }
+  await assert.rejects(as("authenticated", "select s3_key from public.exhibits where id = $1", [id], alice.jwt), { code: "42501" });
+  assert.deepEqual(await as("authenticated", "update public.exhibits set fail_reason = 'network' where id = $1 returning id", [id], alice.jwt), []);
+  const fixtureGuest = await guestCase();
+  assert.equal(await reserveEvidence(alice.jwt, fixtureGuest.id), null);
+  const { rows: [expired] } = await pool.query(`insert into public.cases (user_id, type, title, consent_at, created_at)
+    values ($1, 'LTB_T6', 'Expired fixture', statement_timestamp(), statement_timestamp() - interval '31 days') returning id`, [alice.jwt]);
+  assert.equal(await reserveEvidence(alice.jwt, expired.id), null);
+});
+
+test("evidence leases serialize reads and roll back failed finalization without touching manual or approved events", async () => {
+  const target = await createOwned(alice.jwt);
+  const allocation = await reserveEvidence(alice.jwt, target.id);
+  const id = allocation.exhibitId;
+  const { timeline: [manual] } = (await replaceTimeline(transport, alice, target.id, {
+    events: [{ date: "2026-11-17", what: "Edited manually.", source: "user", exhibitNumber: 1, approved: true }],
+  })).body;
+  const leases = Array.from({ length: 5 }, randomUUID);
+  const claims = await Promise.all(leases.map((lease) => claimEvidence(alice.jwt, id, lease)));
+  assert.equal(claims.filter(({ status }) => status === "pending").length, 4);
+  const lease = leases[claims.findIndex(({ status }) => status === "ready")];
+  assert(lease);
+  const valid = {
+    title: "Fictional evidence", date: "2026-11-17", summary: "Fictional description", maskedText: "Account: [hidden]",
+    events: [{ date: "2026-11-16", what: "Tenant wrote a note." }, { date: "2026-11-17", what: manual.what }],
+  };
+  assert.deepEqual(await finishEvidence(alice.jwt, id, randomUUID(), valid), { status: "pending" });
+  await assert.rejects(finishEvidence(alice.jwt, id, lease, { ...valid, events: [{ date: "2026-02-30", what: "Invalid date." }] }), { code: "22008" });
+  const before = (await readCase(transport, alice, target.id)).body;
+  assert.equal(before.exhibits[0].status, "uploaded");
+  assert.deepEqual(before.timeline, [manual]);
+  const failed = await finishEvidence(alice.jwt, id, lease, null, "too_many_pages");
+  assert.equal(failed.read.exhibit.failReason, "too_many_pages");
+  const retry = randomUUID();
+  assert.equal((await claimEvidence(alice.jwt, id, retry)).status, "ready");
+  const saved = await finishEvidence(alice.jwt, id, retry, { ...valid, events: [...valid.events, valid.events[0]] });
+  assert.equal(saved.status, "read");
+  assert.equal(saved.read.exhibit.contentType, "application/pdf");
+  assert.equal(saved.read.exhibit.failReason, undefined);
+  assert.deepEqual(saved.read.events.map(({ approved, source, what }) => ({ approved, source, what })), [
+    { approved: false, source: "ai", what: valid.events[0].what }, { approved: true, source: "user", what: manual.what },
+  ]);
+  assert.deepEqual(await claimEvidence(alice.jwt, id, randomUUID()), saved);
+  assert.deepEqual(await finishEvidence(alice.jwt, id, retry, valid), saved);
+  assert.equal((await readCase(transport, alice, target.id)).body.timeline.length, 2);
+});
+
+test("adding evidence suggestions keeps the existing timeline within the approval limit", async () => {
+  const target = await createOwned(alice.jwt);
+  const { exhibitId } = await reserveEvidence(alice.jwt, target.id);
+  await replaceTimeline(transport, alice, target.id, {
+    events: Array.from({ length: 199 }, (_, i) => ({
+      date: "2026-11-16", what: `Fictional manual entry ${i + 1}.`, source: "user", approved: true,
+    })),
+  });
+  const lease = randomUUID();
+  assert.equal((await claimEvidence(alice.jwt, exhibitId, lease)).status, "ready");
+  const result = await finishEvidence(alice.jwt, exhibitId, lease, {
+    title: "Fictional evidence", summary: "Fictional description", maskedText: "",
+    events: [{ date: "2026-11-24", what: "Later suggestion." }, { date: "2026-11-23", what: "Earlier suggestion." }],
+  });
+  assert.equal(result.read.events.length, 1);
+  assert.equal(result.read.events[0].what, "Earlier suggestion.");
+  const { timeline } = (await readCase(transport, alice, target.id)).body;
+  assert.equal(timeline.length, 200);
+  assert.equal(timeline.filter(({ approved }) => approved).length, 199);
 });

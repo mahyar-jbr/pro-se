@@ -15,8 +15,8 @@ type Params = Anthropic.MessageCreateParamsNonStreaming;
 
 /** The two Messages API calls the adapter makes. Tests pass a fake. */
 export type MessagesClient = {
-  create(params: Params): Promise<Anthropic.Message>;
-  parse(params: Params): Promise<Anthropic.Message & { parsed_output?: unknown }>;
+  create(params: Params, signal?: AbortSignal): Promise<Anthropic.Message>;
+  parse(params: Params, signal?: AbortSignal): Promise<Anthropic.Message & { parsed_output?: unknown }>;
 };
 
 /**
@@ -131,7 +131,10 @@ function defaultMessagesClient(): Promise<MessagesClient> {
     if (!apiKey) throw new ServiceStopError("key_missing", "key");
     // No hidden retries: the module retries once itself and pauses on limits.
     const client = new Anthropic({ apiKey, maxRetries: 0, timeout: TIMEOUT_MS });
-    const messages: MessagesClient = { create: (p) => client.messages.create(p), parse: (p) => client.messages.parse(p) };
+    const messages: MessagesClient = {
+      create: (p, signal) => client.messages.create(p, { signal }),
+      parse: (p, signal) => client.messages.parse(p, { signal }),
+    };
     return messages;
   })().catch((err: unknown) => {
     cachedClient = undefined;
@@ -142,16 +145,17 @@ function defaultMessagesClient(): Promise<MessagesClient> {
 
 /** Claude as a ConverseFn. The API passes it through modelConverse() when AI_PROVIDER is "anthropic". */
 export function anthropicConverse(getClient: () => Promise<MessagesClient> = defaultMessagesClient): ConverseFn {
-  return async (input) => {
+  return async (input, signal) => {
     const { params, schema, toolName } = toAnthropicRequest(input);
     const client = await getClient();
     try {
+      signal?.throwIfAborted();
       if (schema) {
         const format = jsonSchemaOutputFormat(schema as { type: "object" });
-        const res = await client.parse({ ...params, output_config: { ...params.output_config, format } });
+        const res = await client.parse({ ...params, output_config: { ...params.output_config, format } }, signal);
         return toConverseOutput(res, toolName, res.parsed_output);
       }
-      return toConverseOutput(await client.create(params));
+      return toConverseOutput(await client.create(params, signal));
     } catch (err) {
       throw namedError(err);
     }

@@ -5,6 +5,7 @@ type DataApiEnv = {
 };
 
 export type HearingRpcName = "start_hearing_round" | "hearing_turn_context" | "save_hearing_turn";
+type EvidenceRpcName = "reserve_evidence_upload" | "claim_evidence_read" | "finish_evidence_read";
 export type ScoreRpcName = "claim_round_score" | "finish_round_score" | "save_round_feedback";
 type CaseRpcName = "read_case_snapshot" | "replace_case_timeline" | "list_owned_cases" | "create_owned_case" | "edit_owned_case";
 
@@ -33,7 +34,7 @@ export async function readRpcResponse<T>(response: Response): Promise<T> {
 /** The caller's original verified JWT is the only identity used for user RPCs. */
 export function createUserRpc({ backendUrl, publishableKey, fetch: send = fetch }: DataApiEnv) {
   const origin = backendOrigin(backendUrl);
-  return async <T>(name: CaseRpcName | HearingRpcName | ScoreRpcName, jwt: string, args: object): Promise<T> => {
+  return async <T>(name: CaseRpcName | HearingRpcName | ScoreRpcName | EvidenceRpcName, jwt: string, args: object): Promise<T> => {
     if (!origin || !publishableKey) throw new Error("The user database is unavailable.");
     const response = await send(new URL(`/rest/rpc/${name}`, origin), {
       method: "POST",

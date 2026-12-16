@@ -15,6 +15,7 @@ export type ReaderDeps = {
   /** The file's bytes, from S3 (the API passes a function that reads the user's own folder). */
   getFile: (s3Key: string) => Promise<Uint8Array>;
   log?: Logger;
+  signal?: AbortSignal;
 };
 
 /** A plain message the route can show as is; `code` maps to the API's error codes. */
@@ -48,7 +49,8 @@ const cut = (s: string, max: number) => {
   return w.length <= max ? s.trim() : `${w.slice(0, max).join(" ").replace(/[,;:]$/, "")}.`;
 };
 const isDate = (s: unknown): s is string =>
-  typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s) && new Date(`${s}T00:00:00Z`).toISOString().startsWith(s);
+  typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s) && !s.startsWith("0000") &&
+  Number.isFinite(Date.parse(s)) && new Date(s).toISOString().startsWith(s);
 
 /** HEIC files start with an "ftyp" box naming a HEIF brand, whatever their declared type. */
 function isHeic(bytes: Uint8Array): boolean {
@@ -95,11 +97,12 @@ export async function readEvidence(input: ReadEvidenceInput, deps: ReaderDeps): 
     maxTokens: 1200,
     fallback: { title: "", date: null, summary: "", text: "", events: [] },
     converse: deps.converse,
+    signal: deps.signal,
     log: deps.log,
   });
   if (!ok) throw new ReaderError("server_error", MESSAGES.failed);
 
-  const maskedText = maskNumbers(value.text).slice(0, LIMITS.maxStoredTextChars);
+  const maskedText = Array.from(maskNumbers(value.text)).slice(0, LIMITS.maxStoredTextChars).join("");
   return {
     title: maskNumbers(cut(value.title, 8).replace(/\.$/, "")),
     ...(isDate(value.date) ? { date: value.date } : {}),

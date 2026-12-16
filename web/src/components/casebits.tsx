@@ -245,8 +245,10 @@ export function sampleThumb(fileUrl: string | undefined): string | undefined {
 }
 
 /** How an exhibit is drawn: its kind, and its own picture when it has one. */
-export function exhibitLook(x: Pick<Exhibit, "fileUrl" | "title">) {
-  return { kind: docKind(x.fileUrl ?? x.title), thumb: sampleThumb(x.fileUrl) };
+export function exhibitLook(x: Pick<Exhibit, "fileUrl" | "title" | "contentType">) {
+  const kind = x.contentType === "application/pdf" ? "pdf" : x.contentType === "image/png" ? "screenshot"
+    : x.contentType ? "photo" : docKind(x.fileUrl ?? x.title);
+  return { kind, thumb: sampleThumb(x.fileUrl) };
 }
 
 /**

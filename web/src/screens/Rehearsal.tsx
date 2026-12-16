@@ -963,7 +963,7 @@ export function Rehearsal() {
               meta={x.date ? formatDay(x.date) : undefined}
               status={{ tone: x.status === "read" ? "done" : "neutral", text: x.status === "read" ? "Read" : "Uploaded" }}
             >
-              {x.fileUrl && (
+              {x.fileUrl?.startsWith("/sample/") && (
                 <a href={x.fileUrl} target="_blank" rel="noreferrer" aria-label={`View exhibit ${x.number} (opens in a new tab)`}>
                   View
                 </a>

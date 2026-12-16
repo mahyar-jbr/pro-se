@@ -223,7 +223,11 @@ test("all migrations apply as a non-superuser, reject invalid legacy data and re
   const grants = await serviceGrants();
   const replayGrants = grants.filter((p) => p.table_name === "turns" && p.column_name === "bank_item_id");
   assert.deepEqual(replayGrants.map((p) => p.privilege_type), ["INSERT", "SELECT"]);
-  assert.deepEqual(grants.filter((p) => !replayGrants.includes(p)), previousServiceGrants.filter((p) =>
+  const evidenceColumns = ["content_type", "fail_reason", "read_claim", "read_claim_until", "read_summary", "upload_bytes", "upload_sha256"];
+  const evidenceGrants = grants.filter((p) => p.table_name === "exhibits" && evidenceColumns.includes(p.column_name));
+  assert.deepEqual(evidenceGrants.map(({ column_name, privilege_type }) => [column_name, privilege_type]),
+    evidenceColumns.map((column) => [column, "SELECT"]));
+  assert.deepEqual(grants.filter((p) => !replayGrants.includes(p) && !evidenceGrants.includes(p)), previousServiceGrants.filter((p) =>
     !(p.table_name === "metrics" && p.column_name === "comment" && p.privilege_type === "UPDATE")));
 });
 
@@ -429,7 +433,7 @@ test("only a canonical owner, case and exhibit key can be bound, even through se
   const canonical = storageKey(alice, a.case_id, a.id);
   const foreignKey = storageKey(blake, neighbour.c.id, neighbour.e.id);
   const setKey = "update public.exhibits set s3_key = $1 where id = $2 returning s3_key";
-  assert.equal((await ownerQuery(setKey, [canonical, a.id])).rowCount, 0);
+  assert.equal((await ownerQuery("update public.exhibits set s3_key = $1 where id = $2", [canonical, a.id])).rowCount, 0);
   await rejectsAs("authenticated", alice,
     "insert into public.exhibits (case_id, title, s3_key) values ($1, 'Forged upload', $2)", [a.case_id, foreignKey], "23514");
   await rejectsService(
@@ -447,8 +451,9 @@ test("only a canonical owner, case and exhibit key can be bound, even through se
 
   assert.equal(single(await serviceQuery(setKey, [canonical, a.id])).s3_key, canonical);
   assert.equal(single(await serviceQuery(setKey, [foreignKey, neighbour.e.id])).s3_key, foreignKey);
-  assert.equal((await ownerQuery("select s3_key from public.exhibits where id = $1", [neighbour.e.id])).rowCount, 0);
-  assert.equal(single(await ownerQuery("select s3_key from public.exhibits where id = $1", [a.id])).s3_key, canonical);
+  for (const id of [a.id, neighbour.e.id]) {
+    await rejectsAs("authenticated", alice, "select s3_key from public.exhibits where id = $1", [id], "42501");
+  }
   await rejectsService(setKey, [storageKey(alice, a.case_id, a.id, "jpg"), a.id], "23514");
   await rejectsService(setKey, [null, a.id], "23514");
   assert.equal((await serviceQuery("update public.exhibits set status = 'read' where id = $1", [a.id])).rowCount, 1);

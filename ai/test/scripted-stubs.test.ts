@@ -203,10 +203,12 @@ describe("scripted routes", () => {
     expect((await receive(ticket.upload.url)).status).toBe(204);
     await fails(receive(ticket.upload.url), 404, "not_found");
     await fails(post(path, undefined, owner), 500, "server_error");
-    expect((await getCase(c.id, owner)).exhibits[0].status).toBe("failed");
+    expect((await getCase(c.id, owner)).exhibits[0]).toMatchObject({
+      status: "failed", failReason: "network", contentType: "application/pdf",
+    });
     const read = await succeeds<ReadRes>(post(path, undefined, owner));
     expect(read).toEqual({
-      exhibit: { id: ticket.exhibitId, number: 1, title: "Uploaded exhibit 1", status: "read" },
+      exhibit: { id: ticket.exhibitId, number: 1, title: "Uploaded exhibit 1", status: "read", contentType: "application/pdf" },
       summary: "A file you added.", events: [],
     });
     const bad = await succeeds<UploadUrlRes>(post("/evidence/upload-url", { ...uploadBody, fileName: "fail-upload.pdf" }, owner));

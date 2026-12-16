@@ -97,6 +97,7 @@ function sampleCase(now: number): StubCase {
   c.exhibits = seed.exhibits.map((fixture) => ({
     id: crypto.randomUUID(), number: fixture.number, title: fixture.title,
     date: fixture.date, status: "read", fileUrl: fixture.file,
+    contentType: fixture.file.endsWith(".png") ? "image/png" : fixture.file.endsWith(".jpg") ? "image/jpeg" : "application/pdf",
   }));
   c.timeline = seed.events.map((event) => ({
     ...event, id: crypto.randomUUID(), source: "ai", approved: false,
@@ -269,7 +270,7 @@ export function createScriptedApi(options: StubOptions) {
         const exhibitNumber = (c.exhibits.at(-1)?.number ?? 0) + 1;
         const ticket = crypto.randomUUID();
         const expiresAt = now() + LINK_AGE;
-        c.exhibits.push({ id: exhibitId, number: exhibitNumber, title: "Untitled", status: "uploaded" });
+        c.exhibits.push({ id: exhibitId, number: exhibitNumber, title: "Untitled", status: "uploaded", contentType });
         c.uploads.set(exhibitId, {
           ticket, expiresAt, received: false,
           failUpload: fileName.includes("fail-upload"), failReadOnce: fileName.includes("fail-read"),
@@ -294,8 +295,10 @@ export function createScriptedApi(options: StubOptions) {
           if (upload.failReadOnce) {
             upload.failReadOnce = false;
             exhibit.status = "failed";
+            exhibit.failReason = "network";
             throw new StubError(500, "server_error", "We couldn't read this file. Try again.");
           }
+          delete exhibit.failReason;
           Object.assign(exhibit, { title: `Uploaded exhibit ${exhibit.number}`, status: "read" });
           return { exhibit, summary: "A file you added.", events: [] };
         }

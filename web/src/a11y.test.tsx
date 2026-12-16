@@ -180,7 +180,7 @@ it("your own case: a file that couldn't be read, with Try again", async () => {
   configureApi({ getAuthToken: () => auth.getToken() });
   const { id } = await api("POST /cases", { body: { type: "LTB_T6", title: "No heat", consent: true } });
   const link = await api("POST /evidence/upload-url", {
-    body: { caseId: id, fileName: "fail-read-photo.jpg", contentType: "image/jpeg", sizeBytes: 4 },
+    body: { caseId: id, fileName: "fail-read-photo.jpg", contentType: "image/jpeg", sizeBytes: 4, sha256: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=" },
   });
   await mock.upload(link.upload, new Blob(["x"], { type: "image/jpeg" }), "fail-read-photo.jpg", () => {});
   await api("POST /evidence/:exhibitId/read", { params: { exhibitId: link.exhibitId } }).catch(() => {});

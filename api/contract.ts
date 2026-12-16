@@ -117,6 +117,8 @@ export type CaseDetails = {
   landlordName?: string;
 };
 
+export type ExhibitFailReason = "too_many_pages" | "unreadable" | "network";
+
 export type Exhibit = {
   id: string;
   /** 1, 2, 3 ... per case. Never reused after a delete. */
@@ -125,6 +127,9 @@ export type Exhibit = {
   /** The document's own date, if it shows one. */
   date?: string;
   status: "uploaded" | "read" | "failed";
+  /** Absent only for legacy exhibits with no recorded file type. */
+  contentType?: UploadType;
+  failReason?: ExhibitFailReason;
   /** Sample case: a static path. Real cases: a signed link that lasts LIMITS.linkSeconds. */
   fileUrl?: string;
 };
@@ -228,6 +233,8 @@ export type UploadUrlReq = {
   fileName: string;
   contentType: UploadType;
   sizeBytes: number;
+  /** Base64 SHA-256 of the prepared bytes. Also makes retrying the same file idempotent per case. */
+  sha256: string;
 };
 
 /**

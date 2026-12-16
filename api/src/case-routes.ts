@@ -7,6 +7,8 @@ import { sampleExhibitFile } from "../../db/guest.ts";
 import type { ApiError, CaseListRes, CaseSummary } from "../contract.ts";
 import type { AppEnv } from "./app.ts";
 import { createUserRpc } from "./data-api.ts";
+import { signedEvidenceLink } from "./evidence-routes.ts";
+import type { EvidenceStorage } from "./evidence-storage.ts";
 import { createServiceRpc } from "./guest-data-api.ts";
 import type { createRequestAccess } from "./user-auth.ts";
 
@@ -35,7 +37,7 @@ async function readBody(c: Context, maxBytes: number): Promise<{ oversized: true
 }
 
 /** Register private case routes using the least-privileged transport for each identity. */
-export function registerCaseRoutes(app: Hono, env: AppEnv, access: ReturnType<typeof createRequestAccess>) {
+export function registerCaseRoutes(app: Hono, env: AppEnv, access: ReturnType<typeof createRequestAccess>, evidence?: EvidenceStorage) {
   const guestRpc = createServiceRpc(env);
   const userRpc = createUserRpc(env);
   const withSession = (handle: (c: Context, jwt: string) => Promise<Response>) => async (c: Context) => {
@@ -94,7 +96,13 @@ export function registerCaseRoutes(app: Hono, env: AppEnv, access: ReturnType<ty
   };
 
   app.get("/cases/:id", noStore, async (c) => {
-    const result = await readCase(transport, await access(c.req.raw.headers), c.req.param("id"));
+    const identity = await access(c.req.raw.headers);
+    const result = await readCase({
+      ...transport,
+      userExhibitFile: evidence && identity?.kind === "signed-in"
+        ? (id, exhibit, deleteAfter) => signedEvidenceLink(evidence, identity.userId, id, exhibit, deleteAfter)
+        : undefined,
+    }, identity, c.req.param("id"));
     return c.json(result.body, result.status);
   });
   app.put("/cases/:id/timeline", noStore, bodyLimit({

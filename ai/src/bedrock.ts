@@ -9,5 +9,5 @@ import type { ConverseFn } from "./model.ts";
  * only adds seconds before the fallback.
  */
 export function bedrockConverse(client = new BedrockRuntimeClient({ region: NOVA_REGION, maxAttempts: 1 })): ConverseFn {
-  return (input) => client.send(new ConverseCommand(input));
+  return (input, signal) => client.send(new ConverseCommand(input), signal ? { abortSignal: signal } : undefined);
 }

@@ -96,3 +96,9 @@ export async function prepareFile(file: File, tools: PhotoTools = browserTools):
     decoded.close();
   }
 }
+
+/** Bind the storage form to the exact prepared file, and reuse its exhibit on retry. */
+export async function fileSha256(file: Blob): Promise<string> {
+  const hash = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
+  return btoa(String.fromCharCode(...new Uint8Array(hash)));
+}

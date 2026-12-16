@@ -116,7 +116,7 @@ it("serves all 16 contract routes over HTTP and completes the scripted hearing",
     expect((await ok("PATCH /cases/:id", { path: signedInPath, headers: user, body: { notes: "My account number is 12345678" } })).notes)
       .toBe("My account number is [hidden]");
     const upload = await ok("POST /evidence/upload-url", { headers: user, body: {
-      caseId: signedIn.id, fileName: "fail-read.pdf", contentType: "application/pdf", sizeBytes: 16,
+      caseId: signedIn.id, fileName: "fail-read.pdf", contentType: "application/pdf", sizeBytes: 16, sha256: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
     } });
     expect(new URL(upload.upload.url).origin).toBe(base);
     const form = new FormData();

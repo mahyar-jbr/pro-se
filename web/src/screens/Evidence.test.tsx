@@ -11,6 +11,7 @@ vi.mock("../lib/photos", async (importOriginal) => {
   const original = await importOriginal<typeof import("../lib/photos")>();
   return {
     ...original,
+    fileSha256: async (file: File) => file.name,
     prepareFile: async (file: File) => {
       const pdf = file.type === "application/pdf";
       return { blob: file, name: pdf ? file.name : original.jpegName(file.name), type: pdf ? "application/pdf" : "image/jpeg" };
@@ -21,12 +22,16 @@ vi.mock("../lib/photos", async (importOriginal) => {
 let mock: ReturnType<typeof createMockFetch>;
 let caseId: string;
 let linkCalls: number;
+let readCalls: number;
 let maxAtOnce: number;
+let loseUploadReply: boolean;
 
 beforeEach(async () => {
   localStorage.clear();
   linkCalls = 0;
+  readCalls = 0;
   maxAtOnce = 0;
+  loseUploadReply = false;
   mock = createMockFetch({ delayMs: 20 });
   let active = 0;
   const countingUpload: UploadFn = async (...args) => {
@@ -42,9 +47,16 @@ beforeEach(async () => {
     baseUrl: "/api",
     getAuthToken: async () => "user-token",
     upload: countingUpload,
-    fetch: (input, init) => {
-      if (String(input).endsWith("/evidence/upload-url")) linkCalls++;
-      return mock(input, init);
+    fetch: async (input, init) => {
+      const upload = String(input).endsWith("/evidence/upload-url");
+      if (upload) linkCalls++;
+      if (String(input).endsWith("/read")) readCalls++;
+      const response = await mock(input, init);
+      if (upload && loseUploadReply) {
+        loseUploadReply = false;
+        throw new Error("Fixture connection loss after reserving the exhibit");
+      }
+      return response;
     },
   });
   caseId = (await api("POST /cases", { body: { type: "LTB_T6", title: "No heat", consent: true } })).id;
@@ -67,6 +79,21 @@ const pdf = (name: string) => new File(["%PDF-1.4"], name, { type: "application/
 const jpg = (name: string) => new File(["jpeg"], name, { type: "image/jpeg" });
 
 const evidence = () => within(screen.getByRole("list", { name: "Your evidence" }));
+const newFileFailures = [
+  { name: "fail-pages.pdf", reason: "too_many_pages", message: "This PDF has more than 10 pages. Upload only the pages you need." },
+  { name: "fail-unreadable.pdf", reason: "unreadable", message: "We couldn't read this file. Try a clearer copy, or add the events yourself." },
+];
+
+async function saveFailedPdf(name: string) {
+  const file = pdf(name);
+  const link = await api("POST /evidence/upload-url", {
+    body: { caseId, fileName: name, contentType: "application/pdf", sizeBytes: file.size, sha256: name },
+  });
+  await mock.upload(link.upload, file, name, () => {});
+  const { exhibit } = await api("POST /evidence/:exhibitId/read", { params: { exhibitId: link.exhibitId } });
+  expect(exhibit.status).toBe("failed");
+  return exhibit;
+}
 
 it("starts empty, and adds files through the Add a file sheet", async () => {
   renderEvidence();
@@ -106,12 +133,13 @@ it("checks the 10-file limit before asking for any upload link", async () => {
   expect(linkCalls).toBe(0);
 });
 
-it("retries only the reading when reading fails", async () => {
+it("retries only the reading when a newly uploaded file has a network failure", async () => {
   const { input } = renderEvidence();
   await screen.findByRole("heading", { name: "No files yet" });
   await userEvent.upload(input(), [pdf("fail-read-lease.pdf")]);
-  expect(await screen.findByText("We couldn't read this file. Try again.")).toBeTruthy();
-  expect(evidence().getByText("Didn't upload")).toBeTruthy();
+  expect(await screen.findByText("We couldn't read this file just now. Try again.", { exact: true })).toBeTruthy();
+  expect(evidence().getByText("Couldn't read")).toBeTruthy();
+  expect(screen.getAllByRole("status").map((status) => status.textContent)).toContain("fail-read-lease.pdf couldn't be read.");
   await userEvent.click(screen.getByRole("button", { name: "Try again for fail-read-lease.pdf" }));
   expect(await evidence().findByText("Fail read lease")).toBeTruthy();
   await vi.waitFor(() => expect(evidence().getByText("Read")).toBeTruthy());
@@ -127,20 +155,91 @@ it("says plainly when an upload can't reach storage", async () => {
   expect(screen.getByRole("button", { name: "Try again for fail-upload.jpg" })).toBeTruthy();
 });
 
-it("offers Try again for files a past visit left unread", async () => {
-  const link = await api("POST /evidence/upload-url", {
-    body: { caseId, fileName: "fail-read-photo.jpg", contentType: "image/jpeg", sizeBytes: 4 },
-  });
-  await mock.upload(link.upload, jpg("x"), "fail-read-photo.jpg", () => {});
-  await api("POST /evidence/:exhibitId/read", { params: { exhibitId: link.exhibitId } }).catch(() => {});
+it("retries a saved network failure without requesting another upload", async () => {
+  const original = await saveFailedPdf("fail-read-photo.pdf");
+  expect(original.failReason).toBe("network");
 
   renderEvidence();
   await screen.findByRole("list", { name: "Your evidence" });
   expect(evidence().getByText("Couldn't read")).toBeTruthy();
-  // Until reads say why they failed, the chip says it once: no second line repeating it
-  expect(evidence().queryByText("Couldn't be read")).toBeNull();
+  expect(evidence().getByText("We couldn't read this file just now. Try again.")).toBeTruthy();
+  expect(evidence().queryByRole("button", { name: /^Choose another file/ })).toBeNull();
   await userEvent.click(evidence().getByRole("button", { name: "Try again for exhibit 1" }));
   await vi.waitFor(() => expect(evidence().getByText("Read")).toBeTruthy());
+
+  const saved = await api("GET /cases/:id", { params: { id: caseId } });
+  expect(saved.exhibits).toMatchObject([{ id: original.id, number: 1, status: "read" }]);
+  expect(linkCalls).toBe(1);
+  expect(mock.uploads).toHaveLength(1);
+});
+
+it.each(newFileFailures)("offers another file for a new $reason failure and preserves the failed exhibit", async ({ name, reason, message }) => {
+  const { input } = renderEvidence();
+  await screen.findByRole("heading", { name: "No files yet" });
+  await userEvent.upload(input(), pdf(name));
+  expect(await evidence().findByText(message, { exact: true })).toBeTruthy();
+  expect(evidence().queryByRole("button", { name: /^Try again/ })).toBeNull();
+  const before = await api("GET /cases/:id", { params: { id: caseId } });
+  expect(before.exhibits).toHaveLength(1);
+  const original = before.exhibits[0]!;
+  expect(original).toMatchObject({ number: 1, status: "failed", failReason: reason });
+
+  const picker = vi.spyOn(input(), "click");
+  await userEvent.click(evidence().getByRole("button", { name: `Choose another file for ${name}` }));
+  expect(picker).toHaveBeenCalledOnce();
+  expect(readCalls).toBe(1);
+  await userEvent.upload(input(), pdf("updated-document.pdf"));
+  expect(await screen.findByRole("link", { name: "Check your timeline" })).toBeTruthy();
+  expect(await screen.findByText("2 of 10 files")).toBeTruthy();
+  const saved = await api("GET /cases/:id", { params: { id: caseId } });
+  expect(saved.exhibits).toMatchObject([
+    { id: original.id, number: 1, status: "failed", failReason: reason },
+    { number: 2, status: "read" },
+  ]);
+});
+
+it.each(newFileFailures)("offers another file for a previously saved $reason failure", async ({ name, reason, message }) => {
+  const original = await saveFailedPdf(name);
+  expect(original.failReason).toBe(reason);
+
+  const { input } = renderEvidence();
+  await screen.findByRole("list", { name: "Your evidence" });
+  expect(evidence().getByText(message, { exact: true })).toBeTruthy();
+  expect(evidence().queryByRole("button", { name: "Try again for exhibit 1" })).toBeNull();
+  const picker = vi.spyOn(input(), "click");
+  await userEvent.click(evidence().getByRole("button", { name: "Choose another file for exhibit 1" }));
+  expect(picker).toHaveBeenCalledOnce();
+  expect(readCalls).toBe(1);
+});
+
+it("offers another file if a saved network retry finds an unreadable file", async () => {
+  const original = await saveFailedPdf("fail-read-fail-unreadable.pdf");
+  expect(original.failReason).toBe("network");
+
+  renderEvidence();
+  await userEvent.click(await screen.findByRole("button", { name: "Try again for exhibit 1" }));
+  expect(await screen.findByRole("button", { name: "Choose another file for exhibit 1" })).toBeTruthy();
+  expect(evidence().queryByRole("button", { name: "Try again for exhibit 1" })).toBeNull();
+  expect(linkCalls).toBe(1);
+});
+
+it("keeps the failed exhibit in its slot when a full case cannot add another file", async () => {
+  const original = await saveFailedPdf("fail-pages.pdf");
+  for (let i = 2; i <= 10; i++) {
+    await api("POST /evidence/upload-url", {
+      body: { caseId, fileName: `reserved-${i}.pdf`, contentType: "application/pdf", sizeBytes: 8, sha256: String(i) },
+    });
+  }
+  const { input } = renderEvidence();
+  await screen.findByText("10 of 10 files");
+  expect(evidence().getByRole<HTMLButtonElement>("button", { name: "Choose another file for exhibit 1" }).disabled).toBe(true);
+  expect(await screen.findByText("You've added 10 files, the most a case can hold.")).toBeTruthy();
+  await userEvent.upload(input(), pdf("extra.pdf"));
+  expect(screen.getByRole("alert").textContent).toBe("This case already has 10 files, the most it can hold.");
+  expect(linkCalls).toBe(10);
+  const saved = await api("GET /cases/:id", { params: { id: caseId } });
+  expect(saved.exhibits).toHaveLength(10);
+  expect(saved.exhibits[0]).toEqual(original);
 });
 
 it("counts the same files on the Evidence tab and in the panel, files on their way included", async () => {
@@ -156,4 +255,18 @@ it("counts the same files on the Evidence tab and in the panel, files on their w
   await screen.findByRole("link", { name: "Check your timeline" }, { timeout: 3000 });
   expect(shown()).toBe("3");
   expect(tab.textContent).toContain("3");
+});
+
+it("can retry after a lost upload form response without allocating another exhibit", async () => {
+  const { input } = renderEvidence();
+  await screen.findByRole("heading", { name: "No files yet" });
+  loseUploadReply = true;
+  await userEvent.upload(input(), [pdf("retry-document.pdf")]);
+  await userEvent.click(await screen.findByRole("button", { name: "Try again for retry-document.pdf" }));
+  expect(await evidence().findByText("Retry document")).toBeTruthy();
+  await vi.waitFor(() => expect(evidence().getByText("Read")).toBeTruthy());
+  expect(linkCalls).toBe(2);
+  const saved = await api("GET /cases/:id", { params: { id: caseId } });
+  expect(saved.exhibits).toHaveLength(1);
+  expect(mock.uploads).toHaveLength(1);
 });

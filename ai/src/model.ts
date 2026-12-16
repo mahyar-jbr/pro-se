@@ -10,7 +10,7 @@ import { modelFor } from "./config.ts";
 import { consoleLogger, type AiJob, type Logger } from "./log.ts";
 
 /** One model call. Tests pass a fake; the API passes `modelConverse()` from provider.ts. */
-export type ConverseFn = (input: ConverseCommandInput) => Promise<ConverseCommandOutput>;
+export type ConverseFn = (input: ConverseCommandInput, signal?: AbortSignal) => Promise<ConverseCommandOutput>;
 
 export type JsonCallOptions<T> = {
   job: AiJob;
@@ -28,6 +28,7 @@ export type JsonCallOptions<T> = {
   /** Used when the model fails twice, so the caller always gets a valid value. */
   fallback: T;
   converse: ConverseFn;
+  signal?: AbortSignal;
   toolName?: string;
   toolDescription?: string;
   log?: Logger;
@@ -148,7 +149,8 @@ export async function callModelJson<T>(o: JsonCallOptions<T>): Promise<JsonCallR
   for (let attempt = 1; attempt <= 2; attempt++) {
     attempts = attempt;
     try {
-      const res = await o.converse(buildConverseInput(o, attempt > 1));
+      o.signal?.throwIfAborted();
+      const res = await o.converse(buildConverseInput(o, attempt > 1), o.signal);
       inputTokens += res.usage?.inputTokens ?? 0;
       outputTokens += res.usage?.outputTokens ?? 0;
       const parsed = o.schema.safeParse(extractJson(res, o.mode));
@@ -158,6 +160,7 @@ export async function callModelJson<T>(o: JsonCallOptions<T>): Promise<JsonCallR
       }
     } catch (err) {
       errorName = err instanceof Error ? err.name : "UnknownError";
+      if (o.signal?.aborted) break;
       if (stopsModel(err)) {
         pausedUntil = now() + MODEL_PAUSE_MS;
         // One line per trip, so CloudWatch shows when and why the model was skipped.

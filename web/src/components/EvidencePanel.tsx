@@ -5,11 +5,11 @@
  */
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { Camera, EyeOff, FileText, Image, Info, Lock, Plus, RotateCcw, Upload } from "lucide-react";
-import type { CaseRes, Exhibit } from "../../../api/contract";
+import type { CaseRes, Exhibit, ExhibitFailReason } from "../../../api/contract";
 import { LIMITS, UPLOAD_TYPES } from "../../../api/contract";
 import { ApiRequestError, MESSAGES, api, uploadFile } from "../api/client";
 import { mediumDay } from "../lib/dates";
-import { FileProblem, prepareFile } from "../lib/photos";
+import { FileProblem, fileSha256, prepareFile } from "../lib/photos";
 import { Button, ButtonLink } from "./Button";
 import { ExhibitItem, ExhibitList, docKind, exhibitLook } from "./casebits";
 import { EmptyState, Notice } from "./notices";
@@ -25,14 +25,30 @@ type Item = {
   step: "waiting" | "preparing" | "uploading" | "reading" | "done" | "failed";
   progress: number;
   message?: string;
-  /** Set once the server knows the file, so a retry only reads it again. */
+  failReason?: ExhibitFailReason;
+  /** The exhibit stays allocated even if upload or reading fails. */
   exhibitId?: string;
   uploaded?: boolean;
+  prepared?: Awaited<ReturnType<typeof prepareFile>> & { sha256: string };
   exhibitNumber?: number;
   title?: string;
 };
 
 const messageOf = (e: unknown) => (e instanceof FileProblem || e instanceof ApiRequestError ? e.message : MESSAGES.server);
+
+type SavedReadAttempt = "reading" | { message: string; reason?: ExhibitFailReason };
+
+function readFailure(reason?: ExhibitFailReason): string {
+  switch (reason) {
+    case "too_many_pages": return "This PDF has more than 10 pages. Upload only the pages you need.";
+    case "unreadable": return "We couldn't read this file. Try a clearer copy, or add the events yourself.";
+    default: return "We couldn't read this file just now. Try again.";
+  }
+}
+
+function needsAnotherFile(reason?: ExhibitFailReason): boolean {
+  return reason === "too_many_pages" || reason === "unreadable";
+}
 
 const ITEM_STATUS: Record<Item["step"], { tone: "neutral" | "working" | "done" | "alert"; text: string }> = {
   waiting: { tone: "neutral", text: "Waiting" },
@@ -54,7 +70,7 @@ export function EvidencePanel(props: {
   const caseId = data.id;
   const [items, setItems] = useState<Item[]>([]);
   const [limitError, setLimitError] = useState<string | null>(null);
-  const [stuckBusy, setStuckBusy] = useState<Record<string, string>>({});
+  const [savedReads, setSavedReads] = useState<Record<string, SavedReadAttempt | undefined>>({});
   const [announcement, setAnnouncement] = useState("");
   const [adding, setAdding] = useState(false);
   const cameraRef = useRef<HTMLInputElement>(null);
@@ -72,26 +88,38 @@ export function EvidencePanel(props: {
   async function process(key: string) {
     const item = itemsRef.current.find((it) => it.key === key);
     if (!item) return;
+    let { exhibitId, uploaded } = item;
     try {
-      let { exhibitId } = item;
-      if (!exhibitId || !item.uploaded) {
+      if (!exhibitId || !uploaded) {
         patch(key, { step: "preparing", message: undefined, progress: 0 });
-        const prepared = await prepareFile(item.file);
+        let prepared = item.prepared;
+        if (!prepared) {
+          const file = await prepareFile(item.file);
+          prepared = { ...file, sha256: await fileSha256(file.blob) };
+          patch(key, { prepared });
+        }
         const link = await api("POST /evidence/upload-url", {
-          body: { caseId, fileName: prepared.name, contentType: prepared.type, sizeBytes: prepared.blob.size },
+          body: { caseId, fileName: prepared.name, contentType: prepared.type, sizeBytes: prepared.blob.size, sha256: prepared.sha256 },
         });
         exhibitId = link.exhibitId;
         patch(key, { step: "uploading", exhibitId, exhibitNumber: link.exhibitNumber });
         await uploadFile(link.upload, prepared.blob, prepared.name, (progress) => patch(key, { progress }));
-        patch(key, { uploaded: true });
+        uploaded = true;
+        patch(key, { uploaded });
       }
-      patch(key, { step: "reading", message: undefined });
-      const read = await api("POST /evidence/:exhibitId/read", { params: { exhibitId: exhibitId! } });
-      patch(key, { step: "done", exhibitNumber: read.exhibit.number, title: read.exhibit.title });
+      patch(key, { step: "reading", message: undefined, failReason: undefined });
+      const read = await api("POST /evidence/:exhibitId/read", { params: { exhibitId } });
+      if (read.exhibit.status === "failed") {
+        const reason = read.exhibit.failReason;
+        patch(key, { step: "failed", failReason: reason, message: readFailure(reason) });
+        setAnnouncement(`${item.name} couldn't be read.`);
+        return;
+      }
+      patch(key, { step: "done", prepared: undefined, exhibitNumber: read.exhibit.number, title: read.exhibit.title });
       setAnnouncement(`${item.name} added as Exhibit ${read.exhibit.number}.`);
     } catch (e) {
       patch(key, { step: "failed", message: messageOf(e) });
-      setAnnouncement(`${item.name} didn't upload.`);
+      setAnnouncement(uploaded ? `${item.name} couldn't be read.` : `${item.name} didn't upload.`);
     }
   }
 
@@ -150,33 +178,53 @@ export function EvidencePanel(props: {
   }
 
   async function retryStuck(exhibit: Exhibit) {
-    setStuckBusy((b) => ({ ...b, [exhibit.id]: "Reading" }));
+    setSavedReads((reads) => ({ ...reads, [exhibit.id]: "reading" }));
     try {
-      await api("POST /evidence/:exhibitId/read", { params: { exhibitId: exhibit.id } });
-      setStuckBusy((b) => ({ ...b, [exhibit.id]: "" }));
+      const { exhibit: result } = await api("POST /evidence/:exhibitId/read", { params: { exhibitId: exhibit.id } });
+      const reason = result.failReason;
+      setSavedReads((reads) => ({
+        ...reads, [exhibit.id]: result.status === "failed" ? { message: readFailure(reason), reason } : undefined,
+      }));
       reload();
     } catch (e) {
-      setStuckBusy((b) => ({ ...b, [exhibit.id]: messageOf(e) }));
+      setSavedReads((reads) => ({ ...reads, [exhibit.id]: { message: messageOf(e) } }));
     }
   }
 
   const live = new Map(items.filter((it) => it.exhibitId).map((it) => [it.exhibitId!, it]));
-  const unlisted = pending.filter((it) => !it.exhibitId || !existingIds.has(it.exhibitId));
-  const allDone = items.length > 0 && items.every((it) => it.step === "done");
-  // Its spoken name starts with the words it shows, "Try again for exhibit 2", so it works by voice too (WCAG 2.5.3).
-  const tryAgain = (onClick: () => void, file: string, disabled = false) => (
-    <Button variant="secondary" icon={<RotateCcw className="sb-icon" />} onClick={onClick} aria-label={`Try again for ${file}`} disabled={disabled}>
-      Try again
-    </Button>
-  );
+  const unlisted = items.filter((it) => !it.exhibitId || !existingIds.has(it.exhibitId));
+  const readyForTimeline = items.some((it) => it.step === "done") &&
+    items.every((it) => it.step === "done" || (it.step === "failed" && needsAnotherFile(it.failReason)));
+
+  function failureAction(file: string, retry: () => void, reason?: ExhibitFailReason, reading = false) {
+    const choose = needsAnotherFile(reason);
+    const label = choose ? "Choose another file" : "Try again";
+    const Icon = choose ? FileText : RotateCcw;
+    return (
+      <Button
+        variant="secondary"
+        icon={<Icon className="sb-icon" />}
+        onClick={choose ? () => pick(fileRef.current) : retry}
+        aria-label={`${label} for ${file}`}
+        disabled={reading || (choose && room <= 0)}
+      >
+        {label}
+      </Button>
+    );
+  }
 
   function exhibitRow(x: Exhibit) {
     const it = live.get(x.id);
     const meta = x.date ? mediumDay(x.date) : undefined;
     if (it && it.step !== "done") return itemRow(it, x.number);
-    const busy = stuckBusy[x.id];
+    const attempt = savedReads[x.id];
+    const reading = attempt === "reading";
+    const failed = x.status === "failed" || (attempt !== undefined && !reading);
+    const reason = reading ? x.failReason : attempt?.reason ?? x.failReason;
     if (x.status === "read")
-      return <ExhibitItem key={x.id} number={x.number} {...exhibitLook(x)} title={x.title} meta={meta} status={{ tone: "done", text: "Read" }} />;
+      return (
+        <ExhibitItem key={x.id} number={x.number} {...exhibitLook(x)} title={x.title} meta={meta} status={{ tone: "done", text: "Read" }} />
+      );
     return (
       <ExhibitItem
         key={x.id}
@@ -184,14 +232,14 @@ export function EvidencePanel(props: {
         {...exhibitLook(x)}
         title={x.title}
         meta={meta}
-        status={busy === "Reading" ? { tone: "working", text: "Reading…" } : x.status === "failed" ? { tone: "alert", text: "Couldn't read" } : { tone: "neutral", text: "Uploaded" }}
-        state={busy === "Reading" ? "reading" : x.status === "failed" ? "failed" : undefined}
+        status={reading ? { tone: "working", text: "Reading…" } : failed ? { tone: "alert", text: "Couldn't read" } : { tone: "neutral", text: "Uploaded" }}
+        state={reading ? "reading" : failed ? "failed" : undefined}
         failed={
           isSample
             ? undefined
             : {
-                text: busy && busy !== "Reading" ? busy : x.status === "failed" ? undefined : "Not read yet",
-                action: tryAgain(() => void retryStuck(x), `exhibit ${x.number}`, busy === "Reading"),
+                text: reading ? undefined : attempt?.message ?? (reason ? readFailure(reason) : failed ? undefined : "Not read yet"),
+                action: failureAction(`exhibit ${x.number}`, () => void retryStuck(x), reason, reading),
               }
         }
       />
@@ -205,10 +253,13 @@ export function EvidencePanel(props: {
         number={number}
         kind={docKind(it.name)}
         title={it.title ?? it.name}
-        status={ITEM_STATUS[it.step]}
+        status={it.step === "failed" && it.uploaded ? { tone: "alert", text: "Couldn't read" } : ITEM_STATUS[it.step]}
         state={it.step === "failed" ? "failed" : it.step === "reading" ? "reading" : it.step === "done" ? undefined : "uploading"}
         fresh
-        failed={it.step === "failed" ? { text: it.message ?? MESSAGES.server, action: tryAgain(() => enqueue([it.key]), it.name) } : undefined}
+        failed={it.step === "failed" ? {
+          text: it.message ?? MESSAGES.server,
+          action: failureAction(it.name, () => enqueue([it.key]), it.failReason),
+        } : undefined}
       >
         {it.step === "uploading" && <progress className="sb-file__bar" max={1} value={it.progress} aria-label={`Uploading ${it.name}`} />}
       </ExhibitItem>
@@ -245,8 +296,8 @@ export function EvidencePanel(props: {
         </EmptyState>
       ) : (
         <ExhibitList>
-          {exhibits.map(exhibitRow)}
-          {unlisted.map((it) => itemRow(it))}
+          {/* Keep the same row and focus when an upload appears in the saved exhibits. */}
+          {[...exhibits.map(exhibitRow), ...unlisted.map((it) => itemRow(it))]}
           {/* An empty sleeve waits for the next file */}
           {!isSample && room > 0 && (
             <li className="sb-file sb-file--add">
@@ -268,7 +319,7 @@ export function EvidencePanel(props: {
         {announcement}
       </p>
 
-      {allDone && (
+      {readyForTimeline && (
         <p>
           <ButtonLink to={`/cases/${caseId}/timeline`}>Check your timeline</ButtonLink>
         </p>

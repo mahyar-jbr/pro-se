@@ -1,5 +1,5 @@
 /** Server-side case reads and timeline replacement. */
-import type { ApiError, CaseRes, TimelineReq, TimelineRes } from "../api/contract.ts";
+import type { ApiError, CaseRes, Exhibit, TimelineReq, TimelineRes } from "../api/contract.ts";
 import { isCaseId, isDate, isRecord } from "./case-input.ts";
 import { tokenDigest } from "./guest.ts";
 import { maskNumbers } from "./mask.ts";
@@ -12,6 +12,7 @@ export type CaseTimelineTransport = {
   replaceAsUser(jwt: string, args: { case_id: string } & TimelineReq): Promise<TimelineRes | null>;
   replaceAsGuest(args: GuestCase & TimelineReq): Promise<TimelineRes | null>;
   sampleExhibitFile(number: number): string | undefined;
+  userExhibitFile?(caseId: string, exhibit: Exhibit, deleteAfter: string): Promise<string | undefined>;
 };
 
 type Result<T> = { status: 200; body: T } | { status: 400 | 401 | 403 | 404 | 500; body: ApiError };
@@ -65,10 +66,13 @@ export async function readCase(transport: CaseTimelineTransport, access: CaseAcc
       body: {
         id, type, title, details, deleteAfter: new Date(deleteAfter).toISOString(), canExtendDelete,
         ...(hearingDate === undefined ? {} : { hearingDate }), ...(notes === undefined ? {} : { notes }),
-        exhibits: exhibits.map(({ id, number, title, date, status }) => {
-          const fileUrl = access.kind === "guest" ? transport.sampleExhibitFile(number) : undefined;
-          return { id, number, title, status, ...(date === undefined ? {} : { date }), ...(fileUrl ? { fileUrl } : {}) };
-        }),
+        exhibits: await Promise.all(exhibits.map(async ({ id: exhibitId, number, title, date, status, contentType, failReason }) => {
+          const exhibit: Exhibit = { id: exhibitId, number, title, status,
+            ...(date ? { date } : {}), ...(contentType ? { contentType } : {}), ...(failReason ? { failReason } : {}) };
+          const fileUrl = access.kind === "guest" ? transport.sampleExhibitFile(number)
+            : await transport.userExhibitFile?.(id, exhibit, deleteAfter);
+          return { ...exhibit, ...(fileUrl ? { fileUrl } : {}) };
+        })),
         timeline,
         rounds: rounds.map(({ id, startedAt, clarity, checks }) => ({
           id, startedAt: new Date(startedAt).toISOString(),

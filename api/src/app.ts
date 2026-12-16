@@ -6,6 +6,7 @@ import type { Speak } from "../../ai/src/voice.ts";
 import { createGuest } from "../../db/guest.ts";
 import type { AiModule, HealthRes } from "../contract.ts";
 import { registerCaseRoutes } from "./case-routes.ts";
+import { registerEvidenceRoutes, type EvidenceDeps } from "./evidence-routes.ts";
 import { createGuestRpc } from "./guest-data-api.ts";
 import { registerHearingRoutes } from "./hearing-routes.ts";
 import { registerScoreRoutes } from "./score-routes.ts";
@@ -50,13 +51,14 @@ async function checkBackend(env: AppEnv): Promise<HealthRes["db"]> {
  * exists only when `speak` is given (Polly in AWS; tests pass a fake).
  */
 export function createApp(env: AppEnv, registerLocalRoutes?: (app: Hono) => void,
-  ai: Pick<AiModule, "openRound" | "turn" | "score"> = createAi(), speak?: Speak) {
+  ai: Pick<AiModule, "openRound" | "turn" | "score"> = createAi(), speak?: Speak, evidence?: EvidenceDeps) {
   const app = new Hono();
 
   if (registerLocalRoutes) registerLocalRoutes(app);
   else {
     const access = createRequestAccess(env);
-    registerCaseRoutes(app, env, access);
+    registerCaseRoutes(app, env, access, evidence?.storage);
+    registerEvidenceRoutes(app, env, access, evidence);
     registerHearingRoutes(app, env, access, ai);
     registerScoreRoutes(app, env, access, ai.score);
     if (speak) registerSpeechRoutes(app, env, access, speak);
