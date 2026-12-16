@@ -28,14 +28,16 @@ it("links the favicon, its PNG fallback, the home screen icon and the manifest, 
 });
 
 it("gives link previews the share image at its real size, with the page's own description", () => {
-  const image = "https://shadowbox.amplify.app/art/brand/social.png";
+  const image = "https://shadowbox.amplify.app/art/brand/social-prose.png";
+  const alt = "Pro Se: Rehearse your hearing out loud. A practice tool, not legal advice.";
   expect(meta("og:image")).toBe(image); // crawlers need the full address
   expect(meta("twitter:image")).toBe(image);
   expect(meta("twitter:card")).toBe("summary_large_image");
   const size = pngSize(new URL(image).pathname);
+  expect(size).toEqual({ width: 1200, height: 630 });
   expect([meta("og:image:width"), meta("og:image:height")]).toEqual([String(size.width), String(size.height)]);
-  expect(meta("og:image:alt")).toBeTruthy();
-  expect(meta("twitter:image:alt")).toBe(meta("og:image:alt"));
+  expect(meta("og:image:alt")).toBe(alt);
+  expect(meta("twitter:image:alt")).toBe(alt);
   // One description everywhere, and one title
   expect(meta("og:description")).toBe(meta("description"));
   expect(meta("twitter:description")).toBe(meta("description"));
