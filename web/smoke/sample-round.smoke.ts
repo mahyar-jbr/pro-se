@@ -70,6 +70,21 @@ async function expectReadable(page: Page, where: string) {
   expect(problems, `${where}: words below WCAG AA contrast`).toEqual([]);
 }
 
+/**
+ * Marks this run's scoring and survey calls as a check (X-Shadowbox-Check: 1), so Gate 2's count of
+ * real tester rounds leaves them out (SB-98). Only those two calls carry it; adding it to every call
+ * would fail the API's CORS, which allows no such header. Once any route is in, Playwright answers
+ * every later CORS preflight itself, so it goes in late: after the first answer, when the guest,
+ * timeline, round and turn calls have all been through the API's real preflight. Not later than
+ * that: a round that ends by itself opens Between rounds, which scores it at once.
+ */
+async function tagAsCheck(page: Page) {
+  await page.route(
+    (url) => url.hostname.endsWith(".on.aws") && /^\/(score|feedback)$/.test(url.pathname),
+    async (route) => route.continue({ headers: { ...(await route.request().allHeaders()), "x-shadowbox-check": "1" } }),
+  );
+}
+
 test.beforeAll(() => {
   if (!process.env.BASE_URL) {
     throw new Error("Set BASE_URL to the site to test, for example BASE_URL=https://shadowbox.amplify.app npm run smoke");
@@ -113,6 +128,8 @@ test("a guest runs a typed round of the sample case, from the timeline to the he
   });
 
   let answers = 0;
+  /** This run's score and survey calls are marked as a check (see tagAsCheck). */
+  let tagged = false;
   await test.step("Answer each question with a date and Exhibit 1", async () => {
     const record = page.getByRole("log", { name: "Hearing transcript" });
     while (!roundIsOver() && answers < MOST_ANSWERS) {
@@ -135,13 +152,23 @@ test("a guest runs a typed round of the sample case, from the timeline to the he
       // Once the round is over, Between rounds is the next step's to check
       if (roundIsOver()) break;
       await failOnError(page, `Answer ${answers}`);
-      if (answers === 1) await expectReadable(page, "The round, after an answer");
+      if (answers === 1) {
+        await expectReadable(page, "The round, after an answer");
+        await tagAsCheck(page);
+        tagged = true;
+      }
     }
     expect(answers, "The round ended before the first answer").toBeGreaterThan(0);
     test.info().annotations.push({ type: "answers", description: `${answers}, ${roundIsOver() ? "and the round ended by itself" : "then the test ended the round"}` });
   });
 
   await test.step("End the round", async () => {
+    // Only if the round ended at the first answer: then at least the survey is marked
+    if (!tagged) {
+      await tagAsCheck(page);
+      tagged = true;
+      test.info().annotations.push({ type: "check", description: "the round ended at its first answer, so its score went out unmarked" });
+    }
     if (!roundIsOver()) {
       await page.getByRole("button", { name: "More" }).click();
       await page.getByRole("button", { name: /^End the round/ }).click();

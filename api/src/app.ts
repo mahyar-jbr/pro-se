@@ -11,6 +11,8 @@ import { createGuestRpc } from "./guest-data-api.ts";
 import { registerHearingRoutes } from "./hearing-routes.ts";
 import { registerScoreRoutes } from "./score-routes.ts";
 import { registerSpeechRoutes } from "./speech-routes.ts";
+import type { CaseStorage } from "./case-storage.ts";
+import { registerRetention } from "./retention.ts";
 import { createRequestAccess } from "./user-auth.ts";
 
 /** What the app needs from its environment; tests pass their own. */
@@ -24,6 +26,8 @@ export type AppEnv = {
    * takes it as `p_proof`; never log it or put it in a response.
    */
   writeProof?: string;
+  /** Server-only secret shared with the nightly Lambda. */
+  purgeSecret?: string;
   /** AWS Region of the Gen 3 backend for the SigV4 service-role requests. */
   awsRegion?: string;
   version: string;
@@ -51,13 +55,14 @@ async function checkBackend(env: AppEnv): Promise<HealthRes["db"]> {
  * exists only when `speak` is given (Polly in AWS; tests pass a fake).
  */
 export function createApp(env: AppEnv, registerLocalRoutes?: (app: Hono) => void,
-  ai: Pick<AiModule, "openRound" | "turn" | "score"> = createAi(), speak?: Speak, evidence?: EvidenceDeps) {
+  ai: Pick<AiModule, "openRound" | "turn" | "score"> = createAi(), speak?: Speak, evidence?: EvidenceDeps, caseStorage?: CaseStorage) {
   const app = new Hono();
 
   if (registerLocalRoutes) registerLocalRoutes(app);
   else {
     const access = createRequestAccess(env);
     registerCaseRoutes(app, env, access, evidence?.storage);
+    registerRetention(app, env, access, caseStorage);
     registerEvidenceRoutes(app, env, access, evidence);
     registerHearingRoutes(app, env, access, ai);
     registerScoreRoutes(app, env, access, ai.score);
@@ -89,6 +94,7 @@ export function envFromProcess(): AppEnv {
     backendUrl: process.env.AMPLIFY_BACKEND_URL,
     publishableKey: process.env.AMPLIFY_BACKEND_PUBLISHABLE_KEY,
     writeProof: process.env.WRITE_PROOF,
+    purgeSecret: process.env.PURGE_SECRET,
     awsRegion: process.env.AWS_REGION || process.env.AWS_DEFAULT_REGION,
     // The bundle's own commit first; the stack's APP_VERSION is set only by `sam deploy`.
     version: process.env.BUILD_VERSION || process.env.APP_VERSION || "dev",

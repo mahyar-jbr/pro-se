@@ -1,7 +1,7 @@
 /** Tests for the natural voices' player, with a fake AudioContext and fake files. */
 import { createHash } from "node:crypto";
 import { configureApi } from "../api/client";
-import { configurePlayer, naturalVoicesOn, playLine, prepareLine, unlockAudio, voiceKey, type Line } from "./player";
+import { configurePlayer, naturalVoicesOn, playLine, playThroughSilentSwitch, prepareLine, unlockAudio, voiceKey, type Line } from "./player";
 
 const VOICES = { adjudicator: { voice: "Matthew", engine: "generative" }, other_side: { voice: "Danielle", engine: "generative" } };
 const line: Line = { roundId: "r-1", seq: 3, clientTurnId: "t-1", speaker: "adjudicator", text: "When did the problem start?" };
@@ -134,4 +134,25 @@ it("doesn't play while the sound is still locked", async () => {
   await vi.advanceTimersByTimeAsync(400);
   expect(await playing).toBeNull();
   vi.useRealTimers();
+});
+
+describe("playing through an iPhone's silent switch", () => {
+  afterEach(() => {
+    delete (navigator as { audioSession?: unknown }).audioSession;
+  });
+
+  it("asks to play like a media app, and the undo gives the browser its own choice back", () => {
+    const session = { type: "auto" };
+    Object.defineProperty(navigator, "audioSession", { value: session, configurable: true });
+    const undo = playThroughSilentSwitch();
+    expect(session.type).toBe("playback");
+    undo();
+    expect(session.type).toBe("auto");
+  });
+
+  it("does nothing where the browser has no such setting", () => {
+    expect("audioSession" in navigator).toBe(false);
+    const undo = playThroughSilentSwitch();
+    expect(() => undo()).not.toThrow();
+  });
 });
