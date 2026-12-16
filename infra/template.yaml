@@ -154,15 +154,6 @@ Resources:
                 Action: amplifygen3:Connect
                 Resource: !Ref BackendBranchArn
               - !Ref AWS::NoValue
-      Events:
-        LateCaseObjects:
-          Type: SQS
-          Properties:
-            Queue: !GetAtt LateCaseObjectQueue.Arn
-            BatchSize: 5
-            FunctionResponseTypes: [ReportBatchItemFailures]
-            ScalingConfig:
-              MaximumConcurrency: 2
 
   # Evidence files and hearing packs. Private, encrypted, HTTPS only. The browser
   # uploads with a pre-signed POST, so CORS allows POST from our app only. The
@@ -237,6 +228,22 @@ Resources:
       RedrivePolicy:
         deadLetterTargetArn: !GetAtt LateCaseObjectDeadLetterQueue.Arn
         maxReceiveCount: 5
+
+  # The queue feeds the API's live alias. This is a plain mapping, not a SAM SQS event:
+  # the event would also attach the AWS managed AWSLambdaSQSQueueExecutionRole, which
+  # allows receive and delete on every queue in the account, so dev's API could reach
+  # production's queue. SQSPollerPolicy on ApiFunction gives the same access to this
+  # queue only. It keeps the event's logical ID, so a stack that had the event keeps
+  # its mapping in place.
+  ApiFunctionLateCaseObjects:
+    Type: AWS::Lambda::EventSourceMapping
+    Properties:
+      FunctionName: !Ref ApiFunction.Alias
+      EventSourceArn: !GetAtt LateCaseObjectQueue.Arn
+      BatchSize: 5
+      FunctionResponseTypes: [ReportBatchItemFailures]
+      ScalingConfig:
+        MaximumConcurrency: 2
 
   LateCaseObjectRule:
     Type: AWS::Events::Rule
