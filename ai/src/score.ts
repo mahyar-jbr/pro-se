@@ -155,23 +155,22 @@ function datesCheck(ps: Pair[], found: Candidate[]): number {
 
 const exhibitNumbers = (text: string) => Array.from(text.matchAll(EXHIBIT_NUMBER), (match) => Number(match[1]));
 
-// Exhibits: of the times the user referred to evidence, how often they named a readable file.
+// Exhibits: of the times the user referred to evidence, how often they named its number. A number for a
+// file the person can't see (it failed, or it isn't in the binder) is skipped: no credit and no penalty.
 function exhibitsCheck(ps: Pair[], found: Candidate[], readable: ReadonlySet<number>): number {
   let numbered = 0;
   let unnumbered = 0;
   for (const p of ps) {
-    const askedAboutExhibit = p.question ? exhibitNumbers(p.question.text).some((n) => readable.has(n)) : false;
+    const asked = p.question ? exhibitNumbers(p.question.text) : [];
+    const askedAboutExhibit = asked.some((n) => readable.has(n));
     for (const s of sentences(p.answer.text)) {
       const mentioned = exhibitNumbers(s);
-      if (mentioned.length) {
-        const usable = mentioned.filter((n) => readable.has(n)).length;
-        numbered += usable;
-        unnumbered += mentioned.length - usable;
-      }
+      if (mentioned.length) numbered += mentioned.filter((n) => readable.has(n)).length;
       else if (EVIDENCE_WORD.test(s)) {
         // "Who took this photo?" about Exhibit 3: the answer's "photo" is already clear.
         if (askedAboutExhibit) numbered += 1;
-        else {
+        // A question about a file that can't be counted: skipped too.
+        else if (!asked.length) {
           unnumbered += 1;
           found.push({
             kind: "exhibit",
@@ -290,9 +289,7 @@ async function answersCheck(ps: Pair[], found: Candidate[], readable: ReadonlySe
     });
     if (ok) {
       const fromModel = new Map(value.verdicts.map((v) => [v.i, v.answered]));
-      verdicts = new Map(judged.map((p, k) => [p.index, asksWhichExhibit(p.question!.text)
-        ? rules.get(p.index)!
-        : fromModel.get(k + 1) ?? rules.get(p.index)!]));
+      verdicts = new Map(judged.map((p, k) => [p.index, fromModel.get(k + 1) ?? rules.get(p.index)!]));
     }
   }
 
