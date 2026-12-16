@@ -36,14 +36,14 @@ it("names the landing, the guides and the sample case by their screens", async (
   const sample = await api("GET /cases/:id", { params: { id } });
   const cases: [string, string, string][] = [
     ["/", "Rehearse your hearing out loud.", HOME_TITLE],
-    ["/privacy", "Privacy", "Privacy | Shadowbox"],
-    ["/free-legal-help", "Free legal help", "Free legal help | Shadowbox"],
-    ["/forgot-password", "Reset your password", "Reset your password | Shadowbox"],
-    ["/reset-password?token=one-time", "Choose a new password", "Choose a new password | Shadowbox"],
-    [`/cases/${id}/timeline`, sample.title, "Timeline | Shadowbox"],
-    [`/cases/${id}/before`, "Before you start", "Before you start | Shadowbox"],
-    [`/cases/${id}/pack`, "Hearing pack", "Hearing pack | Shadowbox"],
-    ["/no-such-page", "This page isn't here", "This page isn't here | Shadowbox"],
+    ["/privacy", "Privacy", "Privacy | Pro Se"],
+    ["/free-legal-help", "Free legal help", "Free legal help | Pro Se"],
+    ["/forgot-password", "Reset your password", "Reset your password | Pro Se"],
+    ["/reset-password?token=one-time", "Choose a new password", "Choose a new password | Pro Se"],
+    [`/cases/${id}/timeline`, sample.title, "Timeline | Pro Se"],
+    [`/cases/${id}/before`, "Before you start", "Before you start | Pro Se"],
+    [`/cases/${id}/pack`, "Hearing pack", "Hearing pack | Pro Se"],
+    ["/no-such-page", "This page isn't here", "This page isn't here | Pro Se"],
   ];
   for (const [path, heading, title] of cases) {
     const view = renderAt(path);
@@ -65,11 +65,11 @@ it("never puts a case's own words in the tab, on any of its screens", async () =
   });
   const seen: string[] = [];
   for (const [path, title] of [
-    [`/cases/${id}`, "Evidence | Shadowbox"], // no files yet: the case opens on Evidence
-    [`/cases/${id}/timeline`, "Timeline | Shadowbox"],
-    [`/cases/${id}/practice`, "Rehearse | Shadowbox"],
-    [`/cases/${id}/pack`, "Hearing pack | Shadowbox"],
-    ["/cases", "My cases | Shadowbox"],
+    [`/cases/${id}`, "Evidence | Pro Se"], // no files yet: the case opens on Evidence
+    [`/cases/${id}/timeline`, "Timeline | Pro Se"],
+    [`/cases/${id}/practice`, "Rehearse | Pro Se"],
+    [`/cases/${id}/pack`, "Hearing pack | Pro Se"],
+    ["/cases", "My cases | Pro Se"],
   ] as const) {
     const view = renderAt(path, auth);
     // Each screen shows the person's words on the page, which is where they belong

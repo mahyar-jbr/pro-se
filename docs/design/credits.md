@@ -6,15 +6,15 @@
   Files: web/public/art/people/*.svg (each keeps its credit in its metadata; the landing's closing cover shows person-1 to
   person-6) and the seats in web/public/art/room/.
 - The hearing room, spot drawings (web/public/art/spots/), empty states, the "you" silhouette (people/you.svg), the textures
-  (textures/cloth.webp) and the brand mark were made for Shadowbox.
+  (textures/cloth.webp) and the brand mark were made for Pro Se.
   The mark (you, in blue, from behind, facing a lit nameplate) is the favicon, the app icons and the link preview: web/public/favicon.svg,
   favicon-32.png, apple-touch-icon.png and web/public/art/brand/.
 - The empty desks before a round (web/public/art/room/seat-adjudicator-empty.svg and seat-rep-empty.svg) are our seat
-  drawings without their people, made for Shadowbox.
-- The parts of a hearing drawn over the room on How it works (web/public/art/room/moment-*.svg) were made for Shadowbox.
+  drawings without their people, made for Pro Se.
+- The parts of a hearing drawn over the room on How it works (web/public/art/room/moment-*.svg) were made for Pro Se.
 - The talking cast in a round (web/src/components/castArt.ts): the same two seat drawings in layers, with each expression's
   eyes and brows taken from Open Peeps faces (CC0, via DiceBear's open-peeps style, MIT). The four talking mouths and the two
-  resting ones were drawn for Shadowbox in the same style (design-wip/tools/build_cast.py).
+  resting ones were drawn for Pro Se in the same style (design-wip/tools/build_cast.py).
 - Sample exhibit thumbnails are made from our own fictional sample files.
 
 ## Generated images

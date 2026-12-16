@@ -1,8 +1,8 @@
-# Shadowbox
+# Pro Se
 
 **Rehearse your LTB or Small Claims hearing out loud, built from your own evidence, before the day it counts.**
 
-*Boxers shadowbox before a fight. People going to a hearing alone deserve the same.*
+*Boxers practise before a fight. People going to a hearing alone deserve the same.*
 
 **Live app:** coming soon · **Demo video:** coming Jan 14 · **Article:** coming Jan 14
 
@@ -10,7 +10,7 @@
 
 ## Disclaimer
 
-> Shadowbox is a practice tool. It is not legal advice and not a lawyer.
+> Pro Se is a practice tool. It is not legal advice and not a lawyer.
 
 ## The problem
 
@@ -81,9 +81,9 @@ The adjudicator's questions come from a fixed bank built on public LTB guides (T
 
 | Rehearsal | Clarity score | Hearing pack |
 |---|---|---|
-| <img src="docs/screenshots/rehearsal.png" width="240" alt="A practice round on a phone: the adjudicator asks a question, the tenant answers with a date and an exhibit number, the landlord's representative replies, and the answer box sits at the bottom with Tap to talk and Send."> | <img src="docs/screenshots/clarity.png" width="240" alt="A Clarity score of 71 out of 100, with the caption: How clearly you spoke, not how strong your case is. Below it, the four checks and two notes quoting the tenant's own answers."> | <img src="docs/screenshots/pack.png" width="240" alt="The hearing pack preview: the case title, hearing date, file details and a dated timeline with exhibit numbers."> |
+| <img src="docs/screenshots/rehearsal.png" width="240" alt="A typed practice round on a phone. The tenant gives a date and an exhibit number, and the adjudicator follows up. The answer box is below the transcript."> | <img src="docs/screenshots/clarity.png" width="240" alt="A Clarity score of 95 out of 100, with the caption How clearly you spoke, not how strong your case is."> | <img src="docs/screenshots/pack.png" width="240" alt="The Pro Se hearing pack preview shows the fictional case title, hearing date, file details and contents."> |
 
-*From the fictional sample case, on the app's built-in mock backend. We retake them on the live app by Jan 10.*
+*From the fictional sample case, captured locally with the scripted API. We retake them on the live app by Jan 10.*
 
 ## The line we hold
 
@@ -116,7 +116,7 @@ Your browser turns speech into text, so each turn of a practice hearing is one H
 
 ## Built on AWS
 
-| AWS piece | Its job in Shadowbox |
+| AWS piece | Its job in Pro Se |
 |---|---|
 | AWS Amplify Gen 3, free Basic plan | Hosts the web app; runs the Postgres database, Better Auth sign-in and the Data API with row-level security. A separate dev app takes previews, so testing never uses production's free hours |
 | AWS Lambda, deployed with AWS SAM | Runs our Hono API and the AI module, the way the Amplify guide documents server logic |

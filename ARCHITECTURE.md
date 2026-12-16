@@ -1,6 +1,6 @@
-# Shadowbox architecture
+# Pro Se architecture
 
-How Shadowbox is built and why. For what it is and how to try it, see [README.md](README.md). For dates and owners, see [ROADMAP.md](ROADMAP.md), and for every ticket, [BACKLOG.md](BACKLOG.md).
+How Pro Se is built and why. For what it is and how to try it, see [README.md](README.md). For dates and owners, see [ROADMAP.md](ROADMAP.md), and for every ticket, [BACKLOG.md](BACKLOG.md).
 
 > **Status:** design, before the first build (updated Dec 7, 2026). Everything here is planned. We checked the facts about AWS Amplify Gen 3 and Amazon Nova against the official docs on Dec 7; they are in [section 14](#14-to-verify), with a few left to measure or test in the first build. On Dec 10 every model call moved to Claude Haiku 5.5 through the Anthropic API (D90), after AWS twice turned down Nova 2 Lite access for our new account; Nova stays ready behind one setting.
 
@@ -18,7 +18,7 @@ flowchart TB
         AUTH["Better Auth<br/>sign-in"]
         DB[("Postgres<br/>and Data API")]
     end
-    subgraph Ours["Shadowbox's AWS account, us-east-1"]
+    subgraph Ours["Pro Se's AWS account, us-east-1"]
         API["Backend API<br/>Hono on Lambda"]
         AI["AI module<br/>hearing logic, guard, model calls"]
         QB["Question bank<br/>from public LTB guides"]
@@ -48,7 +48,7 @@ flowchart TB
 ```
 *Amplify Gen 3 hosts the web app and runs the database and sign-in. Our own code runs on AWS Lambda in the same account, the way the Amplify guide documents server logic.*
 
-Shadowbox is a web app on AWS Amplify Gen 3's free Basic plan, in an AWS account of its own. Gen 3 hosts the static web app and runs Postgres, Better Auth sign-in and the Data API. Gen 3's backend has no place for an API of our own, so our Hono API runs on AWS Lambda in the same account and Region, deployed with AWS SAM, as the Amplify guide documents for server logic. The browser turns speech into text, shrinks photos and uploads evidence straight to S3. The adjudicator and the landlord's representative speak in two Amazon Polly voices: the lines that are the same for everyone are files on the site, and the API has Polly speak the rest (D104). The API hands every turn to one AI module, where plain code runs the hearing, a guard checks both sides, and the model words the lines that need it: Claude Haiku 5.5 through the Anthropic API, with US-only inference (D90). The API reads the model's key from one SSM SecureString. Nova 2 Lite on Amazon Bedrock stays ready behind the same setting, `AI_PROVIDER`, for when AWS opens access. It reads Postgres as the signed-in user, so row-level security checks every row, and it is the only way to write: each write is a narrow database function that checks the owner and a proof only the API holds. A nightly Lambda checks the app's health and its free-plan usage, and deletes expired cases.
+Pro Se is a web app on AWS Amplify Gen 3's free Basic plan, in an AWS account of its own. Gen 3 hosts the static web app and runs Postgres, Better Auth sign-in and the Data API. Gen 3's backend has no place for an API of our own, so our Hono API runs on AWS Lambda in the same account and Region, deployed with AWS SAM, as the Amplify guide documents for server logic. The browser turns speech into text, shrinks photos and uploads evidence straight to S3. The adjudicator and the landlord's representative speak in two Amazon Polly voices: the lines that are the same for everyone are files on the site, and the API has Polly speak the rest (D104). The API hands every turn to one AI module, where plain code runs the hearing, a guard checks both sides, and the model words the lines that need it: Claude Haiku 5.5 through the Anthropic API, with US-only inference (D90). The API reads the model's key from one SSM SecureString. Nova 2 Lite on Amazon Bedrock stays ready behind the same setting, `AI_PROVIDER`, for when AWS opens access. It reads Postgres as the signed-in user, so row-level security checks every row, and it is the only way to write: each write is a narrow database function that checks the owner and a proof only the API holds. A nightly Lambda checks the app's health and its free-plan usage, and deletes expired cases.
 
 ## 2. Constraints that shaped the design
 
@@ -60,7 +60,7 @@ Shadowbox is a web app on AWS Amplify Gen 3's free Basic plan, in an AWS account
 | 100 backend hours a month per backend, shared by its environments and counted while it is awake. When they run out, the backend pauses, and it can only be resumed by hand on the 1st of the next month | Gen 3 (confirmed Dec 7; measured Dec 8: about 0.5 hours per awake hour at our load, so about 200 awake hours a month) | No keep-alive. We develop locally; previews go to a separate dev app with its own 100 hours; a nightly check emails us at 50% and 80% of the hours |
 | The backend sleeps after 5 minutes without traffic | Gen 3 (confirmed Dec 7) | The landing page calls `/health` as it loads, so the backend is awake by the time someone starts the sample case |
 | A Basic backend pauses after 7 days without use, and only a CLI command resumes it | Gen 3 (confirmed Dec 7; measured Dec 8: only calls to the backend count as use, not page traffic) | The nightly check's `/health` runs a database query on the backend every night, so it is never 7 days unused, and the check emails us the same day if `/health` fails |
-| Builds share 5 vCPU-hours a month across the whole AWS account; 2 environments per app; 2 backends per account | Gen 3 (confirmed Dec 7) | Shadowbox has its own AWS account; a static front end with no server rendering; deploy on push off for previews; tests run in GitHub Actions, not in the Amplify build |
+| Builds share 5 vCPU-hours a month across the whole AWS account; 2 environments per app; 2 backends per account | Gen 3 (confirmed Dec 7) | Pro Se has its own AWS account; a static front end with no server rendering; deploy on push off for previews; tests run in GitHub Actions, not in the Amplify build |
 | Auth emails (password reset) from the shared sender: 5 requests a minute per address (then `429` `over_request_rate_limit` with `X-Retry-After`), one email a minute per address (a faster request still gets `200`, with no email), 100 a day per AWS account across all backends, dev and production together (then none until the next UTC day), and none to test domains such as example.com | Gen 3 quotas and auth email docs (checked Dec 11) | In the tester week (Dec 16 to 21), at most one reset check on dev. On Dec 11 every reset that answered `200` arrived within seconds; Gmail groups them in one conversation, so open the whole thread. Reset tests use a real inbox, never example.com |
 | A branch database that reaches 1 GB pauses the backend | Gen 3 (confirmed Dec 7) | At most about 1,500 characters of text kept per file; guests copy rows, never files; guest rows deleted after 24 hours; the nightly check watches database size |
 | A rollback doesn't undo migrations, and Basic has no point-in-time restore | Gen 3 (confirmed Dec 7) | Migrations only add; a database dump before any risky one |
@@ -88,11 +88,11 @@ Shadowbox is a web app on AWS Amplify Gen 3's free Basic plan, in an AWS account
 | Postgres and Data API | Cases, exhibits, events, rounds, turns, anonymous metrics; row-level security on every table | Gen 3 Postgres; PostgREST Data API; SQL migrations in `migrations/` | Kasra |
 | S3 | Evidence files and hearing-pack PDFs, one folder per user | Our own private bucket, in the API stack | Kasra |
 | Hearing pack PDF | Builds the PDF from the timeline, exhibits and notes | PDF library in the API Lambda | Kasra |
-| Hosting and environments | Two Gen 3 apps: production (deploys only `main`) and `shadowbox-dev` for previews | Gen 3 hosting, in Shadowbox's own AWS account (us-east-1) | Mahyar |
+| Hosting and environments | Two Gen 3 apps: production (deploys only `main`) and `shadowbox-dev` for previews | Gen 3 hosting, in Pro Se's own AWS account (us-east-1) | Mahyar |
 | API stack | The API Lambda and its Function URL, the S3 bucket and the nightly Lambda, once per app; rollback by Lambda alias | AWS SAM | Mahyar |
 | GitHub Actions | Lint, unit tests and the guard test set on every pull request; a required check on `main` | Free for public repos | Mahyar |
 | EventBridge and Lambda | Every night: calls `/health` and `/purge`, reads backend hours, build compute and database size, and emails us at 50% and 80% of a limit or when `/health` fails | In the API stack | Mahyar |
-| AWS Budgets and Cost Anomaly Detection | Email alerts at $25, $50 and $100 a month after credits (and when the month's forecast passes $100); a second budget on gross cost, before credits, that emails at $60, $120 and $160, so we hear long before the $180 credit runs out (D105); and a daily alert for unusual spend from $5. Both budgets are free; never a hard stop | Shadowbox's AWS account | Mahyar |
+| AWS Budgets and Cost Anomaly Detection | Email alerts at $25, $50 and $100 a month after credits (and when the month's forecast passes $100); a second budget on gross cost, before credits, that emails at $60, $120 and $160, so we hear long before the $180 credit runs out (D105); and a daily alert for unusual spend from $5. Both budgets are free; never a hard stop | Pro Se's AWS account | Mahyar |
 
 ## 4. Key flows
 
@@ -509,7 +509,7 @@ A direct insert, update or delete from the browser fails, and so does calling a 
 | Location data in photos | The browser re-encodes photos as JPEG before upload, which drops GPS data |
 | One user reaching another's files | One S3 folder per user; the backend checks the case belongs to the caller on every route; pre-signed uploads with a size limit and a fixed type; 5-minute links; no public access. The API reads Postgres as the user and writes only through owner-checked functions, so row-level security checks every row in the database itself |
 | Cost abuse | Rate limits per user, per guest token, per IP and in total; budget alerts at $25, $50 and $100, and at $60, $120 and $160 before credits; a cost anomaly alert; token logs per call; a daily cap on the characters Polly speaks |
-| Running out of the free plan: backend hours, build compute or database size | Shadowbox's own AWS account; no keep-alive; local development; previews in a separate dev app with its own hours; the API on Lambda, outside the build pool; tests in GitHub Actions; nightly usage emails at 50% and 80% |
+| Running out of the free plan: backend hours, build compute or database size | Pro Se's own AWS account; no keep-alive; local development; previews in a separate dev app with its own hours; the API on Lambda, outside the build pool; tests in GitHub Actions; nightly usage emails at 50% and 80% |
 | The app asleep or paused during judging | The landing page wakes the backend; a nightly check emails us the same day if `/health` fails; the sample case needs no account; typed mode needs no microphone |
 | A signed-in user writing to the Data API directly with their own token, to skip the API's checks | The browser can only read. Writes go only through database functions that need the API's server-only proof, and row-level security still checks the owner (D77) |
 | A script on the page reading the session (it lives in `sessionStorage`) | A strict Content-Security-Policy in the built page (`web/scripts/csp.mjs`): scripts only from our site, plus the page's own inline script by hash; network calls only to our site, this app's backend, our API and the evidence bucket; no third-party scripts or fonts. Gen 3 sends no custom headers for a static app, so the policy is a `<meta>` tag, which can't set `frame-ancestors` |
@@ -600,7 +600,7 @@ flowchart LR
 | A fixed question bank from public LTB guides | Questions sound real and can't drift into advice | Letting the model write its own questions |
 | Guest limits per token, per IP and in total | Judges on a shared office network must not get locked out | A strict per-IP limit |
 | Typed mode scores time from word count | Same four checks in both modes, so scores compare | Dropping the time check for typed rounds |
-| Shadowbox gets its own AWS account | The free plan's build hours and backend slots are shared across an account, and a separate bill shows our real cost | Sharing an account with other apps |
+| Pro Se gets its own AWS account | The free plan's build hours and backend slots are shared across an account, and a separate bill shows our real cost | Sharing an account with other apps |
 | Tests run in GitHub Actions | Free for public repos, and they don't use the free plan's build hours | Running tests in the Amplify build |
 
 ## 14. To verify

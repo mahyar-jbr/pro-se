@@ -303,7 +303,7 @@ export function MicCheck(props: { back: { label: string; to: string }; onDone: (
           )}
           <p className="sb-lockline">
             <Lock className="sb-icon" aria-hidden="true" />
-            <span>Shadowbox only gets the words, never a recording.</span>
+            <span>Pro Se only gets the words, never a recording.</span>
           </p>
           <div className="sb-miccheck__actions">
             <Button size="lg" full icon={<Mic className="sb-icon" />} onClick={allow}>
@@ -335,7 +335,7 @@ export function MicCheck(props: { back: { label: string; to: string }; onDone: (
           {state === "denied" &&
             "That's fine. You can type your answers, and your score works the same way. To speak later, allow the microphone for this site in your browser's settings, then try again."}
           {state === "unsupported" &&
-            "Speaking doesn't work in this browser. You can type your answers, and your score works the same way. To speak, open Shadowbox in Chrome or Safari."}
+            "Speaking doesn't work in this browser. You can type your answers, and your score works the same way. To speak, open Pro Se in Chrome or Safari."}
         </p>
         {slip && (
           // What the mic heard, on a taped slip of paper in your blue

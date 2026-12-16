@@ -40,6 +40,15 @@ async function expectReadable(page: Page, where: string) {
     const axe = (window as unknown as { axe: Axe }).axe;
     const root = document.documentElement;
     const was = root.getAttribute("data-theme");
+    await document.fonts.ready;
+    // Wait for the route and timeline fades before measuring their final colours.
+    for (let frame = 0; frame < 4; frame++) {
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      const finite = document.getAnimations().filter((animation) =>
+        animation.playState === "running" && Number.isFinite(animation.effect?.getComputedTiming().endTime));
+      if (!finite.length) break;
+      await Promise.allSettled(finite.map((animation) => animation.finished));
+    }
     const show = async (theme: string | null) => {
       root.classList.add("theme-switching");
       if (theme === null) root.removeAttribute("data-theme");
@@ -163,7 +172,7 @@ test("a guest runs a typed round of the sample case, from the timeline to the he
 
   await test.step("Open the hearing pack", async () => {
     await page.getByRole("link", { name: "Get the hearing pack" }).click();
-    await expect(page.getByText("Shadowbox hearing pack"), "Hearing pack: the pack didn't open").toBeVisible();
+    await expect(page.getByText("Pro Se hearing pack"), "Hearing pack: the pack didn't open").toBeVisible();
     await failOnError(page, "Hearing pack");
     await expectReadable(page, "The hearing pack");
   });

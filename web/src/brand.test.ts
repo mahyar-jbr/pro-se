@@ -22,6 +22,9 @@ it("links the favicon, its PNG fallback, the home screen icon and the manifest, 
   for (const href of links) expect(existsSync(publicFile(href)), href).toBe(true);
   expect(pngSize("/favicon-32.png")).toEqual({ width: 32, height: 32 });
   expect(pngSize("/apple-touch-icon.png")).toEqual({ width: 180, height: 180 });
+  for (const icon of ["/favicon.svg", "/art/brand/app-icon.svg"]) {
+    expect(readFileSync(publicFile(icon), "utf8")).toContain('aria-label="Pro Se"');
+  }
 });
 
 it("gives link previews the share image at its real size, with the page's own description", () => {
@@ -37,15 +40,20 @@ it("gives link previews the share image at its real size, with the page's own de
   expect(meta("og:description")).toBe(meta("description"));
   expect(meta("twitter:description")).toBe(meta("description"));
   const title = /<title>([^<]+)<\/title>/.exec(head)?.[1];
+  expect(title).toBe("Pro Se: rehearse your hearing out loud");
+  expect(meta("og:site_name")).toBe("Pro Se");
+  expect(meta("og:url")).toBe("https://shadowbox.amplify.app/");
   expect([meta("og:title"), meta("twitter:title")]).toEqual([title, title]);
 });
 
 it("lists home screen icons that exist at the sizes it gives, with a maskable one", () => {
   const manifest = JSON.parse(readFileSync(publicFile("/manifest.webmanifest"), "utf8")) as {
     name: string;
+    short_name: string;
     icons: { src: string; sizes: string; type: string; purpose: string }[];
   };
-  expect(manifest.name).toBe("Shadowbox");
+  expect(manifest.name).toBe("Pro Se");
+  expect(manifest.short_name).toBe("Pro Se");
   for (const icon of manifest.icons) {
     expect(existsSync(publicFile(icon.src)), icon.src).toBe(true);
     if (icon.type === "image/png") {
@@ -54,4 +62,10 @@ it("lists home screen icons that exist at the sizes it gives, with a maskable on
     }
   }
   expect(manifest.icons.filter((i) => i.purpose === "maskable")).toHaveLength(1);
+});
+
+it("uses Pro Se as the managed auth email name while retaining the Amplify app name", () => {
+  const config = readFileSync(web("../amplify.jsonc"), "utf8");
+  expect([...config.matchAll(/"appName"\s*:\s*"([^"]+)"/g)].map((match) => match[1])).toEqual(["Pro Se", "Pro Se"]);
+  expect(config).toMatch(/"name"\s*:\s*"shadowbox"/);
 });

@@ -1,4 +1,4 @@
-# Shadowbox backlog
+# Pro Se backlog
 
 Every ticket for the current phase: who owns it, what it needs first, and where it stands. For phases and gates, see [ROADMAP.md](ROADMAP.md). For how the parts fit together, see [ARCHITECTURE.md](ARCHITECTURE.md).
 
@@ -217,13 +217,13 @@ The official Terms ask for two things the plan didn't cover yet.
 | State | ID | Task | Size | Needs | Due | Done when |
 |---|---|---|---|---|---|---|
 | ✅ | SB-66 | 🤖 Proof that the Amplify skill was used to build the app | S | SB-13 (capture it as it happens) | Dec 14 | The Terms ask us to install the Amplify skill "and use it to build the application". `docs/proof/` adds a screenshot or log of the skill guiding a real step of the build, such as creating the Gen 3 apps, and its README lists the steps that used the skill; the main README's Agent Toolkit lines say installed and used; no account IDs, keys or agent names show |
-| ✅ | SB-67 | 🎨 Landing page readable without JavaScript | S | none | Dec 15 | The Terms' ship gate says the app must be "accessible to both the AI scoring system and human judges". Fetching the page without running scripts (locally now, on the live URL once SB-13 lands) returns the landing page's headline, what Shadowbox does, the three rules and a link to the sample case, plus a page title and description; nothing blocks bots; the app works as before once scripts run |
+| ✅ | SB-67 | 🎨 Landing page readable without JavaScript | S | none | Dec 15 | The Terms' ship gate says the app must be "accessible to both the AI scoring system and human judges". Fetching the page without running scripts (locally now, on the live URL once SB-13 lands) returns the landing page's headline, what Pro Se does, the three rules and a link to the sample case, plus a page title and description; nothing blocks bots; the app works as before once scripts run |
 
 ---
 
 ## Design system migration
 
-The front end moves to the Shadowbox design system: its tokens, the Atkinson Hyperlegible and Source Serif 4 fonts, Lucide icons, and the screen flows and voice in its notes. One ticket at a time, each a whole slice that ships working, so no half-moved screen reaches `main`. Each slice passes the SB-62 checks (keyboard, VoiceOver, 320 to 430 px) before it merges. SB-39 goes first whenever Kasra's routes land. Fixed strings stay word for word (the Clarity caption, the guest note, the guard's referral and crisis copy, consent, the checklist, the disclaimer); any other changed wording is listed in the pull request.
+The front end moves to the Pro Se design system: its tokens, the Atkinson Hyperlegible and Source Serif 4 fonts, Lucide icons, and the screen flows and voice in its notes. One ticket at a time, each a whole slice that ships working, so no half-moved screen reaches `main`. Each slice passes the SB-62 checks (keyboard, VoiceOver, 320 to 430 px) before it merges. SB-39 goes first whenever Kasra's routes land. Fixed strings stay word for word (the Clarity caption, the guest note, the guard's referral and crisis copy, consent, the checklist, the disclaimer); any other changed wording is listed in the pull request.
 
 | State | ID | Task | Size | Needs | Due | Done when |
 |---|---|---|---|---|---|---|

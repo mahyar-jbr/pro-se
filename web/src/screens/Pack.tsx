@@ -171,7 +171,7 @@ export function Pack() {
 
   const cover = (
     <>
-      <p className="pack-page__k">Shadowbox hearing pack</p>
+      <p className="pack-page__k">Pro Se hearing pack</p>
       <h2 className="pack-page__title">{c.title}</h2>
       {c.hearingDate && <Stub date={c.hearingDate} />}
       {facts.length > 0 && (

@@ -195,7 +195,7 @@ export function createMockFetch({ delayMs = 400 }: MockOptions = {}) {
     if (req.caseId === SAMPLE_ID) return fail(403, "forbidden", "The sample case already has its evidence.");
     const c = ownCases.get(req.caseId);
     if (!c) return fail(404, "not_found", "We couldn't find that case.");
-    if (!(UPLOAD_TYPES as readonly string[]).includes(req.contentType)) return fail(400, "invalid_input", "Shadowbox takes photos, screenshots and PDFs.");
+    if (!(UPLOAD_TYPES as readonly string[]).includes(req.contentType)) return fail(400, "invalid_input", "Pro Se takes photos, screenshots and PDFs.");
     if (req.sizeBytes > LIMITS.maxFileBytes) return fail(413, "too_large", "This file is over 10 MB.");
     const retryKey = `${req.caseId}:${req.sha256}`;
     const existing = req.sha256 && c.exhibits.find((exhibit) => exhibit.id === reserved.get(retryKey));

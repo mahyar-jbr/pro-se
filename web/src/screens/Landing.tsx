@@ -282,7 +282,7 @@ export function Landing() {
               ))}
             </div>
             <p className="ring__line">
-              Boxers shadowbox before a fight.
+              Boxers practise before a fight.
               <span>People going to a hearing alone deserve the same.</span>
             </p>
             <ButtonLink size="lg" full to="/sample" viewTransition>
@@ -294,7 +294,7 @@ export function Landing() {
 
       <div className="page">
         <Notice kind="help" title="Need advice about your case?" links={HELP_LINKS}>
-          <p>Shadowbox is practice. For advice, these services are free.</p>
+          <p>Pro Se is practice. For advice, these services are free.</p>
         </Notice>
       </div>
     </div>

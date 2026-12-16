@@ -46,7 +46,7 @@ test("a phone in dark mode gets the pictures the build allows", async ({ page })
 
   for (const [path, heading] of [
     ["/", "Rehearse your hearing out loud."],
-    ["/how-it-works", "How Shadowbox works"],
+    ["/how-it-works", "How Pro Se works"],
     ["/sign-in", "Sign in"],
   ] as const) {
     await test.step(`${heading}, once the app runs`, async () => {

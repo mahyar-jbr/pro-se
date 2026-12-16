@@ -1,5 +1,5 @@
 /**
- * Each new page says where you are. The tab's title names the screen ("Hearing pack | Shadowbox"),
+ * Each new page says where you are. The tab's title names the screen ("Hearing pack | Pro Se"),
  * and after a move from another page, focus goes to the page's heading unless the page has already
  * put it somewhere (the answer box, a saved note). A screen reader then reads the new page's name,
  * and Tab carries on from the top of it. The first page you open leaves focus to the browser.
@@ -8,7 +8,7 @@ import { useEffect, useRef } from "react";
 import { useLocation } from "react-router";
 
 /** The landing's title, as in index.html, and the title of any page that doesn't name itself. */
-export const HOME_TITLE = "Shadowbox: rehearse your hearing out loud";
+export const HOME_TITLE = "Pro Se: rehearse your hearing out loud";
 
 /**
  * Names the screen in the tab. Pass the screen's own fixed name, never anything the person typed
@@ -18,7 +18,7 @@ export const HOME_TITLE = "Shadowbox: rehearse your hearing out loud";
  */
 export function usePageTitle(name: string | null) {
   useEffect(() => {
-    document.title = name ? `${name} | Shadowbox` : HOME_TITLE;
+    document.title = name ? `${name} | Pro Se` : HOME_TITLE;
     return () => {
       document.title = HOME_TITLE;
     };

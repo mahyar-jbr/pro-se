@@ -1,6 +1,6 @@
-# Shadowbox design system
+# Pro Se design system
 
-Shadowbox lets someone rehearse their Landlord and Tenant Board (and later Small Claims) hearing out loud, built from their own evidence, before the day it counts. Most people who use it will face that hearing alone, on a phone, often late at night, with a lot riding on it. Every screen should feel like a well-made hearing binder: a dark cloth cover with the case's name on it, white pages inside, documents with exhibit stickers, a highlighter, a ballpoint pen, and a record of what was said.
+Pro Se lets someone rehearse their Landlord and Tenant Board (and later Small Claims) hearing out loud, built from their own evidence, before the day it counts. Most people who use it will face that hearing alone, on a phone, often late at night, with a lot riding on it. Every screen should feel like a well-made hearing binder: a dark cloth cover with the case's name on it, white pages inside, documents with exhibit stickers, a highlighter, a ballpoint pen, and a record of what was said.
 
 ## Principles
 
@@ -13,7 +13,7 @@ Shadowbox lets someone rehearse their Landlord and Tenant Board (and later Small
 
 ## Signature visuals
 
-These are what make a screen look like Shadowbox and nothing else. Each one comes from the hearing binder or the hearing room, and each one carries meaning, so none of them is decoration.
+These are what make a screen look like Pro Se and nothing else. Each one comes from the hearing binder or the hearing room, and each one carries meaning, so none of them is decoration.
 
 - **The cover** (`Masthead`). Key screens open on a dark cover of woven binder cloth, with a stitched edge (a 1.5px dashed line at 20% white, 10px in): the case, a round, the results. Binder tabs hang over the stitching. The landing page's cover is the exception: the hearing room in morning light beside the words, which sit on solid night, with no stitching. Its title is set in Source Serif, like the label on a binder. The first card on the page can lift onto the cover's lower edge, like a page pulled half out.
 - **Binder tabs** (`Tabs`). Evidence, Timeline and Rehearse hang from the bottom of the cover as dividers; the chosen tab is the white page itself.
@@ -40,7 +40,7 @@ Real copy, as it ships:
 - Buttons: "Try the sample case", "Start my own", "Looks right", "Delete my case", "Type instead", "Get the hearing pack"
 - Score caption: "How clearly you spoke, not how strong your case is."
 - Guest note: "Your practice answers are saved for 24 hours, then deleted."
-- Footer: "Shadowbox is a practice tool. It is not legal advice and not a lawyer."
+- Footer: "Pro Se is a practice tool. It is not legal advice and not a lawyer."
 
 ## Color
 
@@ -222,12 +222,12 @@ Icons are **Lucide** (ISC license), from the `lucide-react` package: a 24px grid
 | `image`, `file-text`, `camera`, `upload` | A photo or screenshot; a PDF; take a photo; add a file |
 | `check`, `circle-check`, `pencil`, `trash-2`, `rotate-ccw`, `plus` | Looks right; a step finished; edit; delete; try again; add an event |
 | `circle-alert`, `info` | An error; a note |
-| `hand-helping`, `life-buoy`, `phone`, `external-link` | Free legal help; the crisis card; call; leaves Shadowbox |
+| `hand-helping`, `life-buoy`, `phone`, `external-link` | Free legal help; the crisis card; call; leaves Pro Se |
 | `lock`, `eye-off`, `download` | Private; a number we hid; the hearing pack |
 | `calendar`, `clock`, `sun`, `moon` | Hearing date; time; Day and Night themes |
 | `arrow-left`, `chevron-right`, `chevron-down`, `x`, `ellipsis`, `settings` | Back; open; expand; close; more; case settings |
 
-No emoji or Unicode symbols as icons. No gavels, scales of justice, courthouse columns, or any Tribunals Ontario or Government of Ontario mark or color scheme: Shadowbox is not the Board and must never look like it.
+No emoji or Unicode symbols as icons. No gavels, scales of justice, courthouse columns, or any Tribunals Ontario or Government of Ontario mark or color scheme: Pro Se is not the Board and must never look like it.
 
 ## Logo
 

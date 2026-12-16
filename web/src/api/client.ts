@@ -42,8 +42,8 @@ export class ApiRequestError extends Error {
 }
 
 export const MESSAGES = {
-  network: "Can't reach Shadowbox. Check your connection, then try again.",
-  timeout: "Shadowbox is taking too long to answer. Try again.",
+  network: "Can't reach Pro Se. Check your connection, then try again.",
+  timeout: "Pro Se is taking too long to answer. Try again.",
   server: "Something went wrong on our side. Try again in a minute.",
 } as const;
 

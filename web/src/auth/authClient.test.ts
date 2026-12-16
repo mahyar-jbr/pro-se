@@ -11,7 +11,7 @@ vi.mock("@aws-amplifygen3/backend-client-js", () => ({
 }));
 
 type Problem = { code?: string; status?: number; message: string };
-const sam = { id: "u1", email: "sam@example.test", name: "Shadowbox user" };
+const sam = { id: "u1", email: "sam@example.test", name: "Pro Se user" };
 
 /** A stand-in for Gen 3's auth client: one session, and a record of every call. */
 function gen3(options: { session?: { access_token: string } | null; problem?: Problem } = {}) {
@@ -85,7 +85,7 @@ describe("authClient", () => {
   it("sends no name of the user's own when creating an account", async () => {
     const { auth, calls } = gen3({ session: { access_token: "jwt" } });
     expect(await authClientOver(auth).signUp("sam@example.test", "long-enough")).toEqual({ id: "u1", email: "sam@example.test" });
-    expect(calls).toEqual([`signUp ${JSON.stringify({ email: "sam@example.test", password: "long-enough", name: "Shadowbox user" })}`]);
+    expect(calls).toEqual([`signUp ${JSON.stringify({ email: "sam@example.test", password: "long-enough", name: "Pro Se user" })}`]);
   });
 
   it("asks for nothing on a guest's calls", async () => {

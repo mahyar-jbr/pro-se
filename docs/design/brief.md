@@ -1,11 +1,11 @@
 # Design brief: every screen, every size
 
-Shadowbox must feel designed on a laptop as much as on a phone. Until now the design system kept one 40rem column on every screen size; Mahyar overrode that (D80, D81). This brief sets what the desktop and tablet layer, and the visual pass on every screen, are for.
+Pro Se must feel designed on a laptop as much as on a phone. Until now the design system kept one 40rem column on every screen size; Mahyar overrode that (D80, D81). This brief sets what the desktop and tablet layer, and the visual pass on every screen, are for.
 
 ## Who it's for
 
 - **Tenants facing the Landlord and Tenant Board alone.** Scared, often tired, often on an older phone late at night, reading at about grade 8. They need calm, one clear next step, and to feel more capable each round. They are not having fun, and nothing should pretend they are.
-- **Judges, on laptops, for a few minutes.** They need to see in one glance what Shadowbox does, how the practice works, the line it holds, and the craft in it. A phone column floating in a white page reads as unfinished.
+- **Judges, on laptops, for a few minutes.** They need to see in one glance what Pro Se does, how the practice works, the line it holds, and the craft in it. A phone column floating in a white page reads as unfinished.
 
 ## Principles
 
