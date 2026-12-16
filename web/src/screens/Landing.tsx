@@ -109,8 +109,9 @@ function HeroRoom() {
 
   const loop = (shape: "wide" | "square", ref: typeof wide) => (
     <video
-      // At night the lamplit loop: a new video when the theme changes, so it loads the right one
-      key={night ? "night" : "day"}
+      // At night the lamplit loop: a new video when the theme changes, so it loads the right one.
+      // The shape is in the key too, so the wide and square loops never share one.
+      key={`${shape}-${night ? "night" : "day"}`}
       ref={ref}
       className={`landing-hero__loop landing-hero__loop--${shape}${playing === shape ? " is-playing" : ""}`}
       muted
