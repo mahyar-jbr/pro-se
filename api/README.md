@@ -88,17 +88,23 @@ The API emits a single JSON message for a newly saved score or a successful surv
 {"type":"survey_saved","check":true}
 ```
 
-In CloudWatch Logs Insights, select the production API Lambda's log group and the tester window. These queries show daily totals for requests without the check marker. Remove `by bin(1d)` for one total across the selected window. [Logs Insights aggregation](https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/CWL_QuerySyntax-Stats.html).
+In CloudWatch Logs Insights, select the production API Lambda's log group and the tester window. Logs Insights matches the JSON boolean as `message.check = 0` for ordinary traffic or `message.check = 1` for automated checks. The application payload still uses JSON booleans. [Hosted dev verification](https://github.com/mahyar-jbr/shadowbox/pull/172#issuecomment-7787076045).
+
+`bin(1d)` groups by UTC day. For a Toronto calendar day, select the time range from midnight to the next midnight in Toronto and remove `by bin(1d)`. [Logs Insights aggregation](https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/CWL_QuerySyntax-Stats.html).
+
+Gate 2's primary metric is real rounds that reached a score (`round_scored` with `message.check = 0`). The secondary metric is successful survey saves (`survey_saved` with `message.check = 0`). Occasional repeated survey saves are acceptable for Gate 2. The PM confirmed that no database-level deduplication is required.
 
 ```text
-filter message.type = "round_scored" and message.check = false
+filter message.type = "round_scored" and message.check = 0
 | stats count(*) as scored_rounds by bin(1d)
 ```
 
 ```text
-filter message.type = "survey_saved" and message.check = false
+filter message.type = "survey_saved" and message.check = 0
 | stats count(*) as survey_saves by bin(1d)
 ```
+
+To count tagged checks separately, use `message.check = 1` in either query.
 
 - Only `X-Shadowbox-Check: 1` marks a request as a check. This caller-supplied marker does not identify testers. Send it on both scoring and feedback in automated and release checks. The live smoke may miss the score marker if its first answer closes the round before its header hook is installed. An untagged check is included in the ordinary totals.
 - A saved-score replay emits no event. Concurrent score requests use the existing 60-second database lease. The API Lambda's 30-second execution limit is shorter than the lease. If a request could have outlived its lease, the API returns the successful receipt but suppresses the event because the database can return another caller's saved score.
