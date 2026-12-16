@@ -181,6 +181,16 @@ describe("signed-in case management", () => {
     ]);
   });
 
+  it("forwards a validated retention extension through the existing D77 edit RPC", async () => {
+    const { app, send } = appFixture({ writeProof: "server-proof-fixture" });
+    const headers = { Authorization: `Bearer ${await sign()}` };
+    const result = await app.request(path, { method: "PATCH", headers, body: JSON.stringify({ extendDelete: true }) });
+    expect(result.status).toBe(200);
+    expect(JSON.parse(String(send.mock.calls.at(-1)?.[1]?.body))).toEqual({
+      p_case_id: caseId, p_changes: { extendDelete: true }, p_proof: "server-proof-fixture",
+    });
+  });
+
   it("rejects consent, ownership, date, size and field violations before calling a case RPC", async () => {
     const { app, send } = appFixture({ writeProof: "server-proof-fixture" });
     const headers = { Authorization: `Bearer ${await sign()}` };
@@ -194,7 +204,7 @@ describe("signed-in case management", () => {
       expect(response.status).toBe(400);
     }
     for (const body of [
-      { extendDelete: true }, { deleteAfter: "2099-01-01" }, { type: "SMALL_CLAIMS" }, { notes: "x".repeat(2001) },
+      { extendDelete: false }, { deleteAfter: "2099-01-01" }, { type: "SMALL_CLAIMS" }, { notes: "x".repeat(2001) },
       { notes: "embedded\0null" }, { details: [] }, { notes: null },
     ]) {
       const response = await app.request(path, { method: "PATCH", headers, body: JSON.stringify(body) });
