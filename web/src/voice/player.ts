@@ -75,6 +75,31 @@ export function restAudio(): void {
   void context?.suspend().catch(() => {});
 }
 
+type AudioSessionLike = { type: string };
+
+/**
+ * An iPhone set to silent mutes a page's sound unless the page asks to play like a media app
+ * (navigator.audioSession, Safari only). Asks for that, and gives back the undo, which returns the
+ * browser's own choice ("auto"). Not while the mic listens: recording needs the browser's choice.
+ * Does nothing where there's no such setting.
+ */
+export function playThroughSilentSwitch(): () => void {
+  const session = (navigator as Navigator & { audioSession?: AudioSessionLike }).audioSession;
+  if (!session || typeof session.type !== "string") return () => {};
+  try {
+    session.type = "playback";
+  } catch {
+    return () => {};
+  }
+  return () => {
+    try {
+      session.type = "auto";
+    } catch {
+      // the browser keeps what it has
+    }
+  };
+}
+
 function parseManifest(data: unknown): Manifest | null {
   const d = data as { voices?: Partial<Record<AiSpeaker, Partial<Voice>>>; keys?: unknown } | null;
   const voiceOf = (speaker: AiSpeaker): Voice | null => {
