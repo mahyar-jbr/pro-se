@@ -124,7 +124,7 @@ async function purgeCases(deps: NightlyDeps, secret: string): Promise<NonNullabl
     }
   }
   if (failedBatch || more) {
-    await deps.alert("Nolo: /purge failed", failedBatch
+    await deps.alert("Shadowbox: /purge failed", failedBatch
       ? "One or more nightly case cleanup batches failed. Check the API and retry the purge."
       : "Nightly case cleanup reached its work limit with more cases possible. Run another cleanup and check the backlog.");
     return { error: true };
