@@ -244,6 +244,11 @@ export function sampleThumb(fileUrl: string | undefined): string | undefined {
   return name ? `/sample/thumbs/${name}.webp` : undefined;
 }
 
+/** The exhibits a hearing uses, in number order. A file that couldn't be read stays out until it's replaced. */
+export function usableExhibits(exhibits: readonly Exhibit[]): Exhibit[] {
+  return exhibits.filter((x) => x.status !== "failed").sort((a, b) => a.number - b.number);
+}
+
 /** How an exhibit is drawn: its kind, and its own picture when it has one. */
 export function exhibitLook(x: Pick<Exhibit, "fileUrl" | "title" | "contentType">) {
   const kind = x.contentType === "application/pdf" ? "pdf" : x.contentType === "image/png" ? "screenshot"

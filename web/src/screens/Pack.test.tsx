@@ -164,6 +164,22 @@ it("saves notes for your own case and shows them in the pack", async () => {
   expect(patches).toEqual([{ notes: "Bring the hydro bill." }]);
 });
 
+it("leaves a file that couldn't be read out of the exhibits until it's replaced", async () => {
+  const { id } = await api("POST /cases", { body: { type: "LTB_T6", title: "No heat", consent: true } });
+  for (const name of ["fail-pages.pdf", "lease.pdf"]) {
+    const file = new Blob(["%PDF-1.4"], { type: "application/pdf" });
+    const link = await api("POST /evidence/upload-url", { body: { caseId: id, fileName: name, contentType: "application/pdf", sizeBytes: file.size, sha256: name } });
+    await mock.upload(link.upload, file, name, () => {});
+    await api("POST /evidence/:exhibitId/read", { params: { exhibitId: link.exhibitId } });
+  }
+  renderPack(id);
+  const binder = await screen.findByRole("article", { name: "Pack preview" });
+  const exhibits = await openSection(binder, "2 Your exhibits", "Your exhibits");
+  expect(within(exhibits).getAllByRole("row")).toHaveLength(2); // the header and the one that was read
+  expect(exhibits.textContent).toContain("Lease");
+  expect(exhibits.textContent).not.toContain("fail-pages");
+});
+
 it("leaves out the LTB checklist for a Small Claims case", async () => {
   const { id } = await api("POST /cases", { body: { type: "SMALL_CLAIMS", title: "Unpaid invoice", consent: true } });
   renderPack(id);

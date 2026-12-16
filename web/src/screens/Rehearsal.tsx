@@ -13,7 +13,7 @@ import { BackGuard } from "../components/BackGuard";
 import { DayNight } from "../components/DayNight";
 import { type AnswerMode, type RoundLabel, savedMode } from "../components/BeforeRound";
 import { Button, ButtonAnchor, ButtonLink, IconButton } from "../components/Button";
-import { ExhibitItem, ExhibitList, exhibitLook } from "../components/casebits";
+import { ExhibitItem, ExhibitList, exhibitLook, usableExhibits } from "../components/casebits";
 import { AppBar, Masthead } from "../components/frame";
 import { AnswerDock, CasePage, HearingRoom, PhaseTrack, Transcript, Turn as TurnEntry, type RoomMood } from "../components/round";
 import type { MouthSource } from "../components/cast";
@@ -609,7 +609,8 @@ export function Rehearsal() {
   }
 
   const inRound = status === "active" || status === "sending" || status === "paused";
-  const exhibits = caseState.status === "ready" ? [...caseState.data.exhibits].sort((a, b) => a.number - b.number) : [];
+  // The case page and the exhibits sheet leave out a file that couldn't be read until it's replaced
+  const exhibits = caseState.status === "ready" ? usableExhibits(caseState.data.exhibits) : [];
   const words = wordCount(draft);
 
   const firstAdjudicatorKey = items.find((it) => "turn" in it && it.turn.speaker === "adjudicator")?.key;
