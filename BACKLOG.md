@@ -2,7 +2,7 @@
 
 Every ticket for the current phase: who owns it, what it needs first, and where it stands. For phases and gates, see [ROADMAP.md](ROADMAP.md). For how the parts fit together, see [ARCHITECTURE.md](ARCHITECTURE.md).
 
-> **Now:** Phase 1, setup and skeleton (Dec 7 to 13). **Gate 1 passed on Dec 9**, five days early: a typed round of the sample case runs on the live URL from the timeline to the replies. The AI runs on Claude Haiku 5.5 through the Anthropic API, live since Dec 10, so the Nova risk is closed. **The before-testers check passed on Dec 11**, four days early, with the natural voices live. **Next:** wave 1 testers from Dec 16. **On track, with two risks:** booking enough testers (SB-35) for Gate 2, which requires 10 rounds by Dec 21 (the call went out on LinkedIn and Instagram on Dec 16, and testers use the sample case as guests), and Delete my case and the purge (SB-56), which must be on before testers use their own files: its code and AWS pieces went live Dec 16 with deletion switched off, and it turns on after Kasra's checks on dev and Mahyar's OK. Uploads went live Dec 16 and My cases Dec 11; the name changes to Pro Se now (SB-100) and the address after tester week (SB-101).
+> **Now:** Phase 2, score, guard, voice and pack (Dec 14 to 20). **Gate 1 passed on Dec 9**, five days early: a typed round of the sample case runs on the live URL from the timeline to the replies. The AI runs on Claude Haiku 5.5 through the Anthropic API, live since Dec 10, so the Nova risk is closed. **The before-testers check passed on Dec 11**, four days early, with the natural voices live. **Dec 16:** uploads, Delete my case and the nightly purge (SB-56) are live in production, so testers can use their own files, and the name is now Pro Se (SB-100; the address moves after tester week, SB-101). **Next:** Mahyar and Kasra run every feature end to end, then send the link to the testers who answered the call on LinkedIn and Instagram (Dec 16). **On track, with one risk:** booking enough testers (SB-35) for Gate 2, which requires 10 real rounds by Dec 21.
 
 **State:** ⬜ To do · 🔨 Doing · 👀 In review · ✅ Done · ⏳ Waiting · 🚫 Blocked
 **🎯 Gate 1 path:** do these first. Everything else can slip into next week without missing the gate.
@@ -126,14 +126,13 @@ Every Phase 1 wait is cleared. What people wait on now is in the [Phase 2](#phas
 | 📋 Accounts and admin | Mahyar | 1 | 0 | 1 of 1 |
 | ☁️ Hosting | Mahyar | 1 | 1 | 1 of 1 |
 | 🤖 AI | Mahyar | 3 | 2 | 3 of 3 |
-| 🎨 Front end | Mahyar | 8 | 1 | 7 of 8 |
-| 🗄️ Backend and data | Kasra | 6 | 2 | 2 of 6 |
+| 🎨 Front end | Mahyar | 8 | 1 | 8 of 8 |
+| 🗄️ Backend and data | Kasra | 6 | 2 | 3 of 6 |
 | 📣 Sample files and testers | Kasra | 1 | 1 | 0 of 1 |
-| **Total** | | **23** | **9** | **15 of 23** |
+| **Total** | | **23** | **9** | **17 of 23** |
 
 | Who waits | What they need | Ticket | From | Due |
 |---|---|---|---|---|
-| Testers using their own cases | Evidence upload and read; Delete my case and the purge (the consent screen promises them) | SB-33; SB-56 | Kasra | Dec 13; Dec 15 |
 | Gate 2 (10 tester rounds) | Wave 1 testers booked | SB-35 | Kasra | Dec 13 |
 | Testers, for Download PDF (hidden until then, D106; Print works) | The pack PDF route | SB-57 | Kasra | Dec 20 |
 
@@ -184,7 +183,7 @@ Every Phase 1 wait is cleared. What people wait on now is in the [Phase 2](#phas
 |---|---|---|---|---|---|---|
 | ✅ | SB-54 | 🎯 Rate limits | S | SB-31 | Dec 15 | 15 rounds a day per signed-in user; guests: 5 per token, 50 a day per IP, 200 a day in total; over a limit, `429 rate_limited` with "You've practised a lot today. Come back tomorrow." |
 | ✅ | SB-55 | 🎯 Score and feedback routes | M | SB-31, SB-51 | Dec 15 | `POST /score` ends an open round, calls `ai.score`, saves Clarity and its four checks on the round and an anonymous metrics row, and returns `metricsId`; `GET /cases/:id` returns `rounds[].checks` (new contract field, added in this PR); a repeat call returns the saved score; `POST /feedback` saves the structured survey answers on that row, through an owned, unexpired round (D77); the live smoke test's temporary stop at the Clarity card (marked "delete once SB-55 is live") is removed, so the test runs through the pack again |
-| 🔨 | SB-56 | Delete, extend and purge | M | SB-40, SB-46 | Dec 15 | `DELETE /cases/:id` removes the S3 folder, then the rows, at once; `PATCH /cases/:id` handles the one-time extension; `POST /purge` (shared secret) deletes cases past their date and guest rows over 24 hours, and the nightly Lambda calls it; `POST /guest` also deletes up to 20 expired cases |
+| ✅ | SB-56 | Delete, extend and purge | M | SB-40, SB-46 | Dec 15 | `DELETE /cases/:id` removes the S3 folder, then the rows, at once; `PATCH /cases/:id` handles the one-time extension; `POST /purge` (shared secret) deletes cases past their date and guest rows over 24 hours, and the nightly Lambda calls it; `POST /guest` also deletes up to 20 expired cases |
 | 🔨 | SB-97 | Replace a failed file in place | S | SB-33, SB-56 | Dec 15 | A file that failed (too_many_pages or unreadable) is replaced through its row's "Choose another file": the new upload takes the same exhibit number and slot, and the failed object is deleted from S3; until it's replaced, failed files are left out of the pack, the round's case page and the timeline's exhibit picker (events already linked to one keep the link, which comes good on replacement), and `caseFacts` in api/src/hearing.ts passes only readable exhibits to the AI, so the adjudicator never cites and the score never counts a file the person can't see. The backend is Kasra's; the front end's side (the replace flow, skipping failed files, the button wrap at 1440) is FE's after the SB-33 merge |
 | ⬜ | SB-98 | Count real tester rounds without reading data | S | SB-55 | Dec 18 | The score and feedback routes log one counts-only JSON line when a round is scored and when a survey is saved, with check: true when the request carries X-Shadowbox-Check: 1 (the CI live smoke and every release check send it), so Gate 2's daily count is a log filter on production: rounds scored and surveys saved by real testers, with no database reads and no tester words or IDs |
 | ⬜ | SB-57 | Hearing pack PDF | M | SB-61 | Dec 20 | `GET /pack/:caseId` builds the PDF (timeline, exhibit list, notes, the approved checklist from `api/checklist.ts` for LTB T6 cases, free legal help links) into S3 and returns a 5-minute link |
