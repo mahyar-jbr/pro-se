@@ -279,6 +279,24 @@ it("lets the user choose a different replacement after a reservation conflict", 
   expect(mock.uploads).toHaveLength(2);
 });
 
+it.each(newFileFailures)("shows the $reason reason again when the server refuses a replacement", async ({ name, message }) => {
+  await saveFailedPdf(name);
+  const { replacement } = renderEvidence();
+  await userEvent.click(await screen.findByRole("button", { name: "Choose another file for exhibit 1" }));
+  rejectReplacement = true;
+  await userEvent.upload(replacement(), pdf(name));
+  const again = await evidence().findByRole("button", { name: `Choose another file for ${name}` });
+  expect(evidence().getByText(message, { exact: true })).toBeTruthy();
+  expect(evidence().queryByText("This exhibit changed. Refresh the case and try again.")).toBeNull();
+
+  // Refused again after another pick, the row keeps the same reason
+  await userEvent.click(again);
+  rejectReplacement = true;
+  await userEvent.upload(replacement(), pdf("second-try.pdf"));
+  await evidence().findByRole("button", { name: "Choose another file for second-try.pdf" });
+  expect(evidence().getByText(message, { exact: true })).toBeTruthy();
+});
+
 it("counts the same files on the Evidence tab and in the panel, files on their way included", async () => {
   const { input } = renderEvidence();
   await screen.findByRole("heading", { name: "No files yet" });

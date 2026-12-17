@@ -33,8 +33,12 @@ type Item = {
   exhibitNumber?: number;
   title?: string;
   replace?: UploadUrlReq["replace"];
+  /** Why the exhibit this file replaces failed, shown again if the server refuses the replacement. */
+  replacing?: ExhibitFailReason;
   chooseAnotherFile?: boolean;
 };
+
+type ReplacementTarget = { id: string; number: number; reason?: ExhibitFailReason };
 
 const messageOf = (e: unknown) => (e instanceof FileProblem || e instanceof ApiRequestError ? e.message : MESSAGES.server);
 
@@ -79,7 +83,7 @@ export function EvidencePanel(props: {
   const photoRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const replacementRef = useRef<HTMLInputElement>(null);
-  const replacementTarget = useRef<{ id: string; number: number } | null>(null);
+  const replacementTarget = useRef<ReplacementTarget | null>(null);
   const running = useRef(0);
   const queue = useRef<string[]>([]);
   const itemsRef = useRef<Item[]>([]);
@@ -126,7 +130,11 @@ export function EvidencePanel(props: {
     } catch (e) {
       const chooseAnotherFile = Boolean(item.replace && !uploaded && (e instanceof FileProblem ||
         (e instanceof ApiRequestError && (e.status === 400 || e.status === 409 || e.status === 413))));
-      patch(key, { step: "failed", message: messageOf(e), chooseAnotherFile });
+      // A refused replacement, most often the same file picked again, shows the exhibit's own reason again.
+      const refused = chooseAnotherFile && e instanceof ApiRequestError && e.status === 409;
+      patch(key, refused
+        ? { step: "failed", message: readFailure(item.replacing), failReason: item.replacing, chooseAnotherFile }
+        : { step: "failed", message: messageOf(e), chooseAnotherFile });
       setAnnouncement(uploaded ? `${item.name} couldn't be read.` : `${item.name} didn't upload.`);
     }
   }
@@ -192,7 +200,8 @@ export function EvidencePanel(props: {
     e.target.value = "";
     if (!target || !file) return;
     const item: Item = { key: crypto.randomUUID(), file, name: file.name, step: "waiting", progress: 0,
-      exhibitId: target.id, exhibitNumber: target.number, replace: { exhibitId: target.id, requestId: crypto.randomUUID() } };
+      exhibitId: target.id, exhibitNumber: target.number, replacing: target.reason,
+      replace: { exhibitId: target.id, requestId: crypto.randomUUID() } };
     itemsRef.current = [...itemsRef.current.filter((item) => item.exhibitId !== target.id), item];
     setItems(itemsRef.current);
     setLimitError(null);
@@ -218,7 +227,7 @@ export function EvidencePanel(props: {
   const readyForTimeline = items.some((it) => it.step === "done") &&
     items.every((it) => it.step === "done" || (it.step === "failed" && needsAnotherFile(it.failReason)));
 
-  function failureAction(file: string, retry: () => void, choose: boolean, target?: { id: string; number: number }, reading = false) {
+  function failureAction(file: string, retry: () => void, choose: boolean, target?: ReplacementTarget, reading = false) {
     const label = choose ? "Choose another file" : "Try again";
     const Icon = choose ? FileText : RotateCcw;
     return (
@@ -264,7 +273,8 @@ export function EvidencePanel(props: {
             ? undefined
             : {
                 text: reading ? undefined : attempt?.message ?? (reason ? readFailure(reason) : failed ? undefined : "Not read yet"),
-                action: failureAction(`exhibit ${x.number}`, () => void retryStuck(x), needsAnotherFile(reason), x, reading),
+                action: failureAction(`exhibit ${x.number}`, () => void retryStuck(x), needsAnotherFile(reason),
+                  { id: x.id, number: x.number, reason }, reading),
               }
         }
       />
@@ -284,7 +294,7 @@ export function EvidencePanel(props: {
         failed={it.step === "failed" ? {
           text: it.message ?? MESSAGES.server,
           action: failureAction(it.name, () => enqueue([it.key]), needsAnotherFile(it.failReason) || Boolean(it.chooseAnotherFile),
-            it.exhibitId && number ? { id: it.exhibitId, number } : undefined),
+            it.exhibitId && number ? { id: it.exhibitId, number, reason: it.failReason ?? it.replacing } : undefined),
         } : undefined}
       >
         {it.step === "uploading" && <progress className="sb-file__bar" max={1} value={it.progress} aria-label={`Uploading ${it.name}`} />}
