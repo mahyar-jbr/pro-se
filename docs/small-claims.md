@@ -1,6 +1,6 @@
 # Small Claims Court: what a practice round covers
 
-This note sets the scope for Small Claims rounds (SB-103, from decision D128). The question bank, hearing logic and guard (SB-104), the screens (SB-105) and the routes and pack (SB-106) build on it. It describes a practice round. It is not legal information for users, and nothing in it is advice.
+This note sets the scope for Small Claims rounds (SB-103). The question bank, hearing logic and guard (SB-104), the screens (SB-105) and the routes and pack (SB-106) build on it. It describes a practice round. It is not legal information for users, and nothing in it is advice.
 
 ## What a round practises
 
@@ -27,7 +27,7 @@ The order follows Steps to Justice's Small Claims trial steps (`trial-steps`). `
 | 3 | `applicant_case` | "The trial starts with you giving an opening statement." You give evidence "under oath", which "means you promise to tell the truth." For a document, "say what the document is, who made it, and the date it was made." | The user's opening, then the deputy judge's questions in the claim form's order: what happened, where, when, then how much money or which goods, and why. A followup asks which exhibit shows it. | `trial-steps`, `claim-form` |
 | 4 | `questions` | "The defendant can also ask your witnesses questions. This is called 'cross-examination'." | The defendant asks the user one or two questions. The deputy judge may ask who made an exhibit, and when. | `trial-steps` |
 | 5 | `respondent_case` | "The defendant can also testify and present evidence." The defendant can give an opening "right after you or they can wait until it's their turn to present their case." | The defendant's opening and one or two positions from a neutral pool, built on the Defence form's "why I/we disagree with all or part of the claim". Then the user may ask the defendant a question. | `trial-steps`, `defence-form` |
-| 6 | `closing` | "After you and the defendant have presented your evidence, you each give a closing statement." "You go first, then the defendant. You might have a last chance to speak if the defendant brings up anything new in their closing statement." | The user's closing, then the defendant's, then a short last word if the user wants one. The deputy judge ends the round: a real judge "can make a decision and tell you right away," or reserve it, and then "you will get a written decision in the mail." | `trial-steps`, `get-decision` |
+| 6 | `closing` | "After you and the defendant have presented your evidence, you each give a closing statement." "You go first, then the defendant. You might have a last chance to speak if the defendant brings up anything new in their closing statement." | The user's closing, then the defendant's, then a short last word if the user wants one. The deputy judge ends the round by saying that a real judge "can make a decision and tell you right away," or reserve it, and then "you will get a written decision in the mail." That last line never gives, hints at or predicts a decision. | `trial-steps`, `get-decision` |
 
 ## Case fields a round needs
 
