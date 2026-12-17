@@ -5,8 +5,8 @@
  * which also names the two voices. The API speaks the rest of a round's lines by their number
  * (POST /speech), never from text the browser sends.
  *
- * Off unless the build sets VITE_NATURAL_VOICES=1, per environment: on for dev once dev has the
- * voice service, off on production until the go-live window (the privacy copy ships with it).
+ * Off unless the build sets VITE_NATURAL_VOICES=1, per environment: on in dev and production, where
+ * the privacy copy says so.
  * Every failure gives null, and the device's own voice reads the line instead. The words are
  * always in the record, whatever happens here.
  */

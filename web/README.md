@@ -53,8 +53,8 @@ Copy `.env.example` to `.env.local` to point the app at a real backend.
 | `AMPLIFY_BACKEND_URL`, `AMPLIFY_BACKEND_PUBLISHABLE_KEY` | Gen 3's backend address and publishable key, both public, for sign-in through Gen 3's own client. Amplify sets them for every build. For a local run against a backend, set them in the shell (`aws amplifygen3 backend info` prints them), not in `.env.local` |
 | `VITE_MOCK_API` | `1` uses the mock even when an API address is set |
 | `VITE_FIXTURE_USER_TOKEN` | Dev only. Signs in on this device and sends this token, for the local API's signed-in routes. Use the API's `SHADOWBOX_FIXTURE_USER_TOKEN` |
-| `VITE_NATURAL_VOICES` | `1` reads replies in the natural voices (Amazon Polly, SB-88) and moves the cast's mouths with them. Set it per environment: `aws amplifygen3 var set VITE_NATURAL_VOICES 1 -e preview --app shadowbox-dev` once dev's API can use Polly. Production stays unset until the go-live window, when the privacy copy ships. Unset, replies use the device's own voices, which never leave the device |
-| `VITE_NIGHT_THEME` | `1` allows Night (SB-73): the app follows the device's dark mode until the person picks Day or Night. Dev first; production stays unset until after Gate 2 (Dec 21) |
+| `VITE_NATURAL_VOICES` | `1` reads replies in the natural voices (Amazon Polly, SB-88) and moves the cast's mouths with them. Set it per environment: `aws amplifygen3 var set VITE_NATURAL_VOICES 1 -e preview --app shadowbox-dev` for dev. Set in dev and production. Unset, replies use the device's own voices, which never leave the device |
+| `VITE_NIGHT_THEME` | `1` allows Night (SB-73): the app follows the device's dark mode until the person picks Day or Night. Set in dev and production. Without it the app is always Day |
 | `VITE_PACK_PDF` | `1` shows Download PDF on the hearing pack. Set it per environment once the pack's PDF route (SB-57) is live there. Without it the pack offers Print, which browsers can save as a PDF |
 
 ## Test, check and build
