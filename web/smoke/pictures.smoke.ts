@@ -1,8 +1,8 @@
 /**
  * Live check (SB-73): a phone in dark mode gets the pictures the site's build allows. With Night off
- * (VITE_NIGHT_THEME unset, as on production until the theme ships) it gets the Day pictures only, in
- * the landing's HTML and once the app runs. With Night on (<html data-night="1">) it gets the night
- * copies. It never makes an account.
+ * (VITE_NIGHT_THEME unset) it gets the Day pictures only, in the landing's HTML and once the app
+ * runs. With Night on (<html data-night="1">, as on dev and production) it gets the night copies.
+ * It never makes an account.
  *
  *   BASE_URL=https://shadowbox.amplify.app npm run smoke
  */
