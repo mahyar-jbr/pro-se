@@ -2,7 +2,7 @@
 
 Every open ticket: who owns it, what it needs first, and where it stands. For phases and gates, see [ROADMAP.md](ROADMAP.md). For how the parts fit together, see [ARCHITECTURE.md](ARCHITECTURE.md).
 
-> **Now:** Phase 3, Small Claims and polish (Dec 17 to Jan 3). **Phases 1 and 2 are done but for two tickets:** 91 tickets from Dec 7 to 17, from the first commit to the voices, the Clarity score, uploads and Delete my case, all live. Their rows are in [the backlog as of Dec 17](https://github.com/mahyar-jbr/shadowbox/blob/4236c9070984838d80f2e236daeeb8dcc30d47e6/BACKLOG.md). Still open: replacing a failed file in place (SB-97, being released) and the hearing pack PDF (SB-57, Dec 20). **Testers are optional now:** two people offered to try Pro Se next week, and no gate depends on tester numbers. **On track.**
+> **Now:** Phase 3, Small Claims and polish (Dec 17 to Jan 3). **Phases 1 and 2 are done but for two tickets:** 91 tickets from Dec 7 to 17, from the first commit to the voices, the Clarity score, uploads and Delete my case, all live. Their rows are in [the backlog as of Dec 17](https://github.com/mahyar-jbr/shadowbox/blob/4236c9070984838d80f2e236daeeb8dcc30d47e6/BACKLOG.md). Still open: replacing a failed file in place (SB-97, being released) and the hearing pack PDF (SB-57, Dec 20). **Testers are optional now:** two people offered to try Pro Se next week, and no gate depends on tester numbers. **Dec 17:** the night theme is live, and the Small Claims scope is set: you practise as the person who sued. **On track.**
 
 **State:** ⬜ To do · 🔨 Doing · 👀 In review · ✅ Done · ⏳ Waiting · 🚫 Blocked
 **Size:** S = a few hours · M = about a day · L = two days or more
@@ -42,11 +42,11 @@ Every open ticket: who owns it, what it needs first, and where it stands. For ph
 |---|---|---|---|
 | 🧭 Coordination | Mahyar | 1 | 0 of 1 |
 | ☁️ Hosting | Mahyar | 2 | 0 of 2 |
-| 🤖 AI | Mahyar | 3 | 0 of 3 |
-| 🎨 Front end | Mahyar | 2 | 0 of 2 |
+| 🤖 AI | Mahyar | 3 | 1 of 3 |
+| 🎨 Front end | Mahyar | 2 | 1 of 2 |
 | 🗄️ Backend and data | Kasra | 1 | 0 of 1 |
 | 📣 Testers and writing | Kasra | 1 | 0 of 1 |
-| **Total** | | **10** | **0 of 10** |
+| **Total** | | **10** | **2 of 10** |
 
 | State | ID | Task | Owner | Size | Needs | Due | Done when |
 |---|---|---|---|---|---|---|---|
