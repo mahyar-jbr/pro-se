@@ -6,11 +6,11 @@
 import { useRef, useState, type SubmitEvent } from "react";
 import { useNavigate } from "react-router";
 import { ChevronDown, CircleCheck, Clock, Cloud, Cpu, EyeOff, Lock, Shield, Volume2 } from "lucide-react";
-import type { CaseDetails } from "../../../api/contract";
+import type { CaseDetails, CaseType } from "../../../api/contract";
 import { ApiRequestError, MESSAGES, api } from "../api/client";
 import { Button } from "../components/Button";
 import { FreshBinder } from "../components/casebits";
-import { Checkbox, TextField } from "../components/fields";
+import { Checkbox, Choice, TextField } from "../components/fields";
 import { AppBar, Masthead } from "../components/frame";
 import { Notice } from "../components/notices";
 import { CONSENT_CHECKBOX, CONSENT_INTRO, CONSENT_POINTS } from "../copy";
@@ -19,13 +19,43 @@ import { markMove } from "../lib/nav";
 import { usePageTitle } from "../components/newPage";
 import { useWide } from "../components/useWide";
 
-/** In the order a roll call goes: who you are, where, who the landlord is, then the file. */
-const DETAIL_FIELDS: { key: keyof CaseDetails; label: string }[] = [
-  { key: "tenantName", label: "Tenant name" },
-  { key: "unitAddress", label: "Rental unit address" },
-  { key: "landlordName", label: "Landlord or company name" },
-  { key: "fileNumber", label: "LTB file number" },
+/** The two kinds of hearing New case offers. */
+const KINDS: readonly { value: CaseType; label: string }[] = [
+  { value: "LTB_T6", label: "Landlord and Tenant Board: repairs and maintenance (Form T6)" },
+  { value: "SMALL_CLAIMS", label: "Small Claims Court: you sued someone (you're the plaintiff)" },
 ];
+
+/** Each kind's own words, and the details its first lines read out, in the order they come. */
+const FORMS: Record<
+  CaseType,
+  { titleHint: string; dateLabel: string; detailsToggle: string; detailsHint: string; fields: { key: keyof CaseDetails; label: string }[] }
+> = {
+  LTB_T6: {
+    titleHint: 'Just for you, like "No heat in winter".',
+    dateLabel: "Hearing date, if you know it",
+    detailsToggle: "Details for the roll call (optional)",
+    detailsHint: "The practice adjudicator reads these out at the start, like a real hearing.",
+    // The roll call: who you are, where, who the landlord is, then the file
+    fields: [
+      { key: "tenantName", label: "Tenant name" },
+      { key: "unitAddress", label: "Rental unit address" },
+      { key: "landlordName", label: "Landlord or company name" },
+      { key: "fileNumber", label: "LTB file number" },
+    ],
+  },
+  SMALL_CLAIMS: {
+    titleHint: 'Just for you, like "Unpaid invoice".',
+    dateLabel: "Trial date, if you know it",
+    detailsToggle: "Details for when your case is called (optional)",
+    detailsHint: "The practice deputy judge reads these out at the start, like a real trial.",
+    // As on the claim (docs/small-claims.md): who sued, who was sued, then the claim's number
+    fields: [
+      { key: "plaintiffName", label: "Your name, as on your claim" },
+      { key: "defendantName", label: "Who you sued, as on your claim" },
+      { key: "fileNumber", label: "Claim number" },
+    ],
+  },
+};
 
 /**
  * Each promise's own small icon, by what it promises, so points can be added or reordered in
@@ -47,6 +77,8 @@ export function NewCase() {
   const navigate = useNavigate();
   const titleRef = useRef<HTMLInputElement>(null);
   const consentRef = useRef<HTMLInputElement>(null);
+  const [kind, setKind] = useState<CaseType>("LTB_T6");
+  const form = FORMS[kind];
   const [title, setTitle] = useState("");
   const [hearingDate, setHearingDate] = useState("");
   const [details, setDetails] = useState<CaseDetails>({});
@@ -57,7 +89,9 @@ export function NewCase() {
   const [problem, setProblem] = useState<string | null>(null);
   const wide = useWide();
   // The fresh binder labels itself as you type: the title, and the date once it's a real day
-  const binder = <FreshBinder title={title} hearingDate={isDay(hearingDate) ? hearingDate : undefined} today={todayInToronto()} stand={wide} />;
+  const binder = (
+    <FreshBinder title={title} hearingDate={isDay(hearingDate) ? hearingDate : undefined} today={todayInToronto()} stand={wide} caseType={kind} />
+  );
 
   async function create(e: SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -70,17 +104,16 @@ export function NewCase() {
     else if (found.consent && !found.hearingDate) consentRef.current?.focus();
     if (Object.keys(found).length > 0) return;
 
+    // Only this kind's details go, so a name typed before switching kinds stays behind
     const filled = Object.fromEntries(
-      Object.entries(details)
-        .map(([k, v]) => [k, v?.trim()])
-        .filter(([, v]) => v),
+      form.fields.map((f) => [f.key, details[f.key]?.trim()]).filter(([, v]) => v),
     ) as CaseDetails;
     setSaving(true);
     setProblem(null);
     try {
       const created = await api("POST /cases", {
         body: {
-          type: "LTB_T6",
+          type: kind,
           title: title.trim(),
           ...(hearingDate ? { hearingDate } : {}),
           ...(Object.keys(filled).length > 0 ? { details: filled } : {}),
@@ -105,25 +138,12 @@ export function NewCase() {
 
       <form className="page binder-spread" onSubmit={create} noValidate>
         <div className="binder-spread__page binder-spread__page--left">
-          {/* One kind of hearing for now: a fact, drawn as the choice it is, not a control */}
-          <section className="new-case__box new-case__kind" aria-labelledby="new-case-hearing">
-            <p className="sb-field__label" id="new-case-hearing">
-              What kind of hearing?
-            </p>
-            <p className="new-case__choice">
-              <span className="new-case__dot new-case__dot--on" aria-hidden="true" />
-              <span>Landlord and Tenant Board: repairs and maintenance (Form T6)</span>
-            </p>
-            <p className="new-case__choice new-case__choice--soon">
-              <span className="new-case__dot" aria-hidden="true" />
-              <span>Small Claims Court (coming later)</span>
-            </p>
-          </section>
+          <Choice className="new-case__box new-case__kind" legend="What kind of hearing?" options={KINDS} value={kind} onChange={setKind} />
 
           <TextField
             ref={titleRef}
             label="Short title"
-            hint='Just for you, like "No heat in winter".'
+            hint={form.titleHint}
             maxLength={80}
             autoComplete="off"
             enterKeyHint="next"
@@ -133,7 +153,7 @@ export function NewCase() {
           />
 
           <TextField
-            label="Hearing date, if you know it"
+            label={form.dateLabel}
             type="date"
             value={hearingDate}
             onChange={(e) => setHearingDate(e.target.value)}
@@ -149,11 +169,11 @@ export function NewCase() {
               aria-controls="new-case-details"
               onClick={() => setShowDetails((v) => !v)}
             >
-              Details for the roll call (optional)
+              {form.detailsToggle}
             </Button>
             <div id="new-case-details" hidden={!showDetails} className="new-case__details-body">
-              <p className="sb-field__hint">The practice adjudicator reads these out at the start, like a real hearing.</p>
-              {DETAIL_FIELDS.map((f) => (
+              <p className="sb-field__hint">{form.detailsHint}</p>
+              {form.fields.map((f) => (
                 <TextField
                   key={f.key}
                   label={f.label}

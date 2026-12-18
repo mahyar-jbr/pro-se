@@ -4,7 +4,7 @@
  */
 import { useId, useState, type ReactNode } from "react";
 import { Link } from "react-router";
-import type { Exhibit } from "../../../api/contract";
+import type { CaseType, Exhibit } from "../../../api/contract";
 import { Plus } from "lucide-react";
 import { hearingLine, leafParts } from "../lib/dates";
 import { markMove } from "../lib/nav";
@@ -23,8 +23,8 @@ export function Stub(props: { date: string; small?: boolean }) {
 }
 
 /** The body of a case's cover: what kind of case, its name (the page's h1), the hearing line, and the leaf. */
-export function CaseHeader(props: { kind: ReactNode; title: string; hearingDate?: string; today: string }) {
-  const line = props.hearingDate ? hearingLine(props.hearingDate, props.today) : null;
+export function CaseHeader(props: { kind: ReactNode; title: string; hearingDate?: string; today: string; caseType?: CaseType }) {
+  const line = props.hearingDate ? hearingLine(props.hearingDate, props.today, false, props.caseType) : null;
   return (
     <div className="sb-casehead">
       <div className="sb-casehead__text">
@@ -57,8 +57,9 @@ export function CaseBinder(props: {
   rounds: number;
   lastClarity?: number;
   sample?: boolean;
+  caseType?: CaseType;
 }) {
-  const line = props.hearingDate ? hearingLine(props.hearingDate, props.today, true) : null;
+  const line = props.hearingDate ? hearingLine(props.hearingDate, props.today, true, props.caseType) : null;
   const practice = props.rounds
     ? `${props.rounds} ${props.rounds === 1 ? "round" : "rounds"}${props.lastClarity !== undefined ? `, latest Clarity ${props.lastClarity}` : ""}`
     : "No rounds yet";
@@ -112,9 +113,9 @@ function WallBeams() {
  * leaf on, with the same hearing line as the shelf. Decoration only: the fields say it all. On a
  * phone it lies on a plank; `stand`, on a laptop's right page, it stands up like the shelf's.
  */
-export function FreshBinder(props: { title: string; hearingDate?: string; today: string; stand?: boolean }) {
+export function FreshBinder(props: { title: string; hearingDate?: string; today: string; stand?: boolean; caseType?: CaseType }) {
   const title = props.title.trim();
-  const line = props.hearingDate ? hearingLine(props.hearingDate, props.today, true) : null;
+  const line = props.hearingDate ? hearingLine(props.hearingDate, props.today, true, props.caseType) : null;
   return (
     <div className={props.stand ? "sb-fresh sb-fresh--stand" : "sb-fresh"} aria-hidden="true">
       <WallBeams />

@@ -17,6 +17,7 @@ import { AppBar, Masthead } from "../components/frame";
 import { HearingRoom, PhaseTrack } from "../components/round";
 import { useWide } from "../components/useWide";
 import { usePageTitle } from "../components/newPage";
+import { briefLead } from "../lib/hearing";
 
 export function BeforeStart() {
   usePageTitle("Before you start");
@@ -27,6 +28,7 @@ export function BeforeStart() {
   const mode = savedMode();
   const isGuest = loadGuest()?.sampleCaseId === id;
   const round = state.status === "ready" ? state.data.rounds.length + 1 : null;
+  const caseType = state.status === "ready" ? state.data.type : undefined;
 
   function start(next: AnswerMode) {
     saveMode(next);
@@ -70,12 +72,12 @@ export function BeforeStart() {
     <div className="before binder-screen">
       <Masthead bar={<AppBar back={{ label: "Back to your case", to: `/cases/${id}/practice` }} />}>
         {!wide && room}
-        {!wide && <PhaseTrack phase="roll_call" before />}
+        {!wide && <PhaseTrack phase="roll_call" before caseType={caseType} />}
       </Masthead>
       <div className="page binder-spread">
           <section className="binder-spread__page binder-spread__page--left before__left" aria-labelledby="before-title">
             <h1 id="before-title">Before you start</h1>
-            <p className="before__lead">The adjudicator runs your practice in the same order as a real LTB hearing. You can pause at any time.</p>
+            <p className="before__lead">{briefLead(caseType)}</p>
             {wide && room}
             {wide && ways}
           </section>

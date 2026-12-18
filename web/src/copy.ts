@@ -2,6 +2,7 @@
  * Copy that must appear word for word. Change it only with Mahyar's approval.
  * Copy shared with the backend (score caption, guest note) lives in api/contract.ts.
  */
+import type { CaseType } from "../../api/contract";
 
 /** Keep the product name together in displayed copy. */
 export const PRODUCT_NAME = "Pro\u00A0Se";
@@ -49,6 +50,46 @@ export const LEGAL_HELP = [
 ] as const;
 
 /**
+ * Free legal help for Small Claims Court, after the list above on Free legal help. Every link
+ * checked live on Dec 17, 2026. The hotline's link is the one the AI's referral uses too.
+ */
+export const SMALL_CLAIMS_HELP = [
+  {
+    name: "Free Legal Advice Hotline",
+    by: "Pro Bono Ontario",
+    url: "https://www.probonoontario.org/",
+    what: "Free legal advice by phone on weekdays, for civil problems like a Small Claims case.",
+  },
+  {
+    name: "Go to your trial",
+    by: "CLEO (Steps to Justice)",
+    url: "https://stepstojustice.ca/steps/tribunals-and-courts/4-go-your-trial/",
+    what: "Plain-language steps for a Small Claims trial.",
+  },
+  {
+    name: "Small Claims Court guided pathways",
+    by: "CLEO (Steps to Justice)",
+    url: "https://stepstojustice.ca/guided-pathways/small-claims-court/",
+    what: "Step-by-step help with Small Claims Court forms.",
+  },
+  {
+    name: "Small Claims Court",
+    by: "Superior Court of Justice",
+    url: "https://www.ontariocourts.ca/scj/small-claims-court/",
+    what: "Information about the court and your trial.",
+  },
+] as const;
+
+/** One service of free legal help. */
+export type LegalHelp = (typeof LEGAL_HELP)[number] | (typeof SMALL_CLAIMS_HELP)[number];
+
+/** A case's own free legal help: Small Claims Court's services and the Law Society's, or the list above. */
+export function legalHelpFor(caseType: CaseType): readonly LegalHelp[] {
+  if (caseType !== "SMALL_CLAIMS") return LEGAL_HELP;
+  return [...SMALL_CLAIMS_HELP, ...LEGAL_HELP.filter((h) => h.name === "Law Society Referral Service")];
+}
+
+/**
  * The one-time delete extension, when the hearing is after the 30-day delete
  * date (D40). Approved by Mahyar (D66). Said the same way on the consent
  * screen and in Your case data.
@@ -65,7 +106,7 @@ export const CONSENT_POINTS = [
   "Your files are private to your account. We use them only to build your timeline and run your practice hearing.",
   "Files are stored with AWS in the United States.",
   "Your files and practice answers go to Claude, an AI made by Anthropic, in the United States, to read them and run your practice. Anthropic doesn't use them to train its AI.",
-  "Lines from the adjudicator and the landlord's representative go to Amazon Polly, AWS's voice service, in the United States, to be read aloud.",
+  "Lines from the practice adjudicator or deputy judge and the other side go to Amazon Polly, AWS's voice service, in the United States, to be read aloud.",
   "Text that looks like an account or card number is hidden in what we save.",
   `${DELETE_RULE} ${DELETE_EXTENSION}`,
   "The AI never gives legal advice and never predicts how your hearing will go.",

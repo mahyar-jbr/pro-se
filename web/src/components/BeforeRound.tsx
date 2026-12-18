@@ -7,6 +7,7 @@
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { Keyboard, Lock, Mic, RotateCcw } from "lucide-react";
+import type { CaseType } from "../../../api/contract";
 import { PRODUCT_NAME, VOICE_NOTICE } from "../copy";
 import { markMove } from "../lib/nav";
 import { Listener, canListen, canSpeak, installOnDevice, listenProblem, onDeviceStatus, unlockSpeech, type OnDevice } from "../voice/voice";
@@ -54,12 +55,15 @@ export function useStartRound(caseId: string, label?: RoundLabel) {
   };
 }
 
-/** What the round's bar says before the case has loaded there: the case's name and the round's number. */
-export type RoundLabel = { title: string; round: number };
+/**
+ * What the round knows before the case has loaded there: the case's name and the round's number
+ * for its bar, and the kind of hearing for its names and parts.
+ */
+export type RoundLabel = { title: string; round: number; caseType: CaseType };
 
-/** The bar's words for the next round of a loaded case. */
-export function nextRoundLabel(c: { title: string; rounds: readonly unknown[] }): RoundLabel {
-  return { title: c.title, round: c.rounds.length + 1 };
+/** The round's label for the next round of a loaded case. */
+export function nextRoundLabel(c: { title: string; rounds: readonly unknown[]; type: CaseType }): RoundLabel {
+  return { title: c.title, round: c.rounds.length + 1, caseType: c.type };
 }
 
 const CHECKS: { term: string; say: string; example?: ReactNode }[] = [

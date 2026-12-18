@@ -137,10 +137,17 @@ export function CaseScreen(props: { tab?: CaseTab }) {
         }
       >
         <CaseHeader
-          kind={isSample ? "Sample case. The people and places are made up." : "LTB Form T6, repairs"}
+          kind={
+            isSample
+              ? "Sample case. The people and places are made up."
+              : c.type === "SMALL_CLAIMS"
+                ? "Small Claims Court, as the plaintiff"
+                : "LTB Form T6, repairs"
+          }
           title={c.title}
           hearingDate={c.hearingDate}
           today={todayInToronto()}
+          caseType={c.type}
         />
       </Masthead>
 

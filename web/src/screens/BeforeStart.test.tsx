@@ -70,6 +70,30 @@ it("says how the practice runs and what the score listens for, the line included
   expect(parts.textContent).not.toContain("Part 1 of 6");
 });
 
+it("says the deputy judge runs a Small Claims practice, in the trial's order", async () => {
+  configureApi({ baseUrl: "/api", getAuthToken: async () => "user-token", fetch: mock });
+  const { id } = await api("POST /cases", { body: { type: "SMALL_CLAIMS", title: "Unpaid invoice", consent: true } });
+  render(
+    <MemoryRouter initialEntries={[`/cases/${id}/before`]}>
+      <Routes>
+        <Route path="cases/:id/before" element={<BeforeStart />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+  expect(
+    await screen.findByText("The deputy judge runs your practice in the same order as a real Small Claims trial. You can pause at any time."),
+  ).toBeTruthy();
+  const parts = screen.getByRole("navigation", { name: "Parts of the hearing" });
+  expect(within(parts).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+    "Calling the case",
+    "How the trial will run",
+    "Your side",
+    "The defendant's questions",
+    "The defendant's side",
+    "Closing",
+  ]);
+});
+
 it("on a first round, offers the microphone check or typing", async () => {
   const loaded = caseLoaded();
   renderBefore();

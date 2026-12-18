@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { api, configureApi, ensureGuest } from "../api/client";
 import { createMockFetch } from "../api/mock";
-import { FOOTER_NOTE, LEGAL_HELP } from "../copy";
+import { FOOTER_NOTE, LEGAL_HELP, SMALL_CLAIMS_HELP } from "../copy";
 import { Pack } from "./Pack";
 
 let mock: ReturnType<typeof createMockFetch>;
@@ -180,8 +180,16 @@ it("leaves a file that couldn't be read out of the exhibits until it's replaced"
   expect(exhibits.textContent).not.toContain("fail-pages");
 });
 
-it("leaves out the LTB checklist for a Small Claims case", async () => {
-  const { id } = await api("POST /cases", { body: { type: "SMALL_CLAIMS", title: "Unpaid invoice", consent: true } });
+it("leaves out the LTB checklist for a Small Claims case, and gives its facts and help in its own words", async () => {
+  const { id } = await api("POST /cases", {
+    body: {
+      type: "SMALL_CLAIMS",
+      title: "Unpaid invoice",
+      hearingDate: "2027-03-02",
+      details: { plaintiffName: "Sam Rivera Design", defendantName: "Example Renovations Inc.", fileNumber: "SC-26-00001234-0000" },
+      consent: true,
+    },
+  });
   renderPack(id);
   const binder = await screen.findByRole("article", { name: "Pack preview" });
   expect(within(binder).getAllByRole("tab").map((t) => t.getAttribute("aria-label"))).toEqual([
@@ -191,7 +199,19 @@ it("leaves out the LTB checklist for a Small Claims case", async () => {
     "3 Your notes",
     "4 Free legal help",
   ]);
-  expect(await openSection(binder, "4 Free legal help", "Free legal help")).toBeTruthy();
+  const facts = Array.from(binder.querySelectorAll(".pack-page__facts > div")).map((d) => [d.querySelector("dt")?.textContent, d.querySelector("dd")?.textContent]);
+  expect(facts).toEqual([
+    ["Trial", "March 2, 2027"],
+    ["Court", "Small Claims Court"],
+    ["Plaintiff", "Sam Rivera Design"],
+    ["Defendant", "Example Renovations Inc."],
+    ["Claim number", "SC-26-00001234-0000"],
+  ]);
+  const help = await openSection(binder, "4 Free legal help", "Free legal help");
+  expect(within(help).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+    ...SMALL_CLAIMS_HELP.map((h) => `${h.name} (${h.by}): ${h.url}`),
+    "Law Society Referral Service (Law Society of Ontario): https://lso.ca/public-resources/finding-a-lawyer-or-paralegal/law-society-referral-service",
+  ]);
 });
 
 it("prints the cover with the index's numbers as tabs on the edge, and the note at its foot", async () => {

@@ -65,6 +65,15 @@ it("opens the case on its cover, with the binder tabs, at the part that needs at
   expect(screen.queryByRole("button", { name: "Add a file" })).toBeNull(); // nothing to add to the sample
 });
 
+it("names a Small Claims case on its cover, with its trial day", async () => {
+  configureApi({ baseUrl: "/api", getAuthToken: async () => "user-token", fetch: mock });
+  const { id } = await api("POST /cases", { body: { type: "SMALL_CLAIMS", title: "Unpaid invoice", hearingDate: "2030-03-02", consent: true } });
+  renderCase(`/cases/${id}`);
+  expect(await screen.findByRole("heading", { level: 1, name: "Unpaid invoice" })).toBeTruthy();
+  expect(screen.getByText("Small Claims Court, as the plaintiff")).toBeTruthy();
+  expect(document.querySelector(".sb-casehead__date span")?.textContent).toBe("Trial on March 2, 2030");
+});
+
 it("shows the sample timeline oldest first, with Toronto dates and exhibit numbers", async () => {
   renderCase();
   await screen.findByRole("heading", { name: "Check your timeline" });

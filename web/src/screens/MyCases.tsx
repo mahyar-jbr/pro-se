@@ -95,6 +95,7 @@ export function MyCases() {
                   today={today}
                   rounds={c.roundCount}
                   lastClarity={c.lastClarity}
+                  caseType={c.type}
                 />
               ))}
             </CaseShelf>
