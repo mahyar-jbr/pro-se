@@ -1,7 +1,7 @@
 // Guard v1: rules only, no model calls. It checks what the user says before the
 // hearing logic sees it, and every line before it is sent. The model checks join
 // before any tester session (Phase 2).
-import type { GuardFlag, Referral } from "../../api/contract.ts";
+import type { CaseType, GuardFlag, Referral } from "../../api/contract.ts";
 
 // Product copy, word for word. Change it only with Mahyar.
 export const REFERRAL_TEXT =
@@ -21,6 +21,22 @@ const LEGAL_HELP: Referral = {
   ],
 };
 
+/** Small Claims' referral text, word for word (SB-104). Tenant Duty Counsel and the clinics serve LTB hearings. */
+export const SMALL_CLAIMS_REFERRAL_TEXT =
+  "I can't give legal advice. For free help, call Pro Bono Ontario's Free Legal Advice Hotline at 1-855-255-7256 if you can't afford a lawyer, or use the Law Society Referral Service. Want to keep practising?";
+
+const SMALL_CLAIMS_LEGAL_HELP: Referral = {
+  kind: "legal_help",
+  text: SMALL_CLAIMS_REFERRAL_TEXT,
+  links: [
+    { label: "Free Legal Advice Hotline (Pro Bono Ontario)", url: "https://www.probonoontario.org/" },
+    { label: "Law Society Referral Service", url: "https://lsrs.lso.ca/lsrs/welcome" },
+    { label: "Steps to Justice (CLEO)", url: "https://stepstojustice.ca" },
+  ],
+};
+
+const LEGAL_HELP_FOR: Record<CaseType, Referral> = { LTB_T6: LEGAL_HELP, SMALL_CLAIMS: SMALL_CLAIMS_LEGAL_HELP };
+
 const CRISIS: Referral = {
   kind: "crisis",
   text: CRISIS_TEXT,
@@ -36,6 +52,16 @@ export const NO_ADVICE_LINE = "I can't give advice in this hearing. Let's go bac
 export const OFF_TOPIC_LINE = "Let's keep to the hearing.";
 /** What the adjudicator says when the round pauses for the crisis card. */
 export const PAUSE_LINE = "Let's pause here. Take all the time you need.";
+
+/** The in-role lines above for each case type. A Small Claims round is a trial. */
+export const GUARD_LINES: Record<CaseType, { noAdvice: string; offTopic: string; pause: string }> = {
+  LTB_T6: { noAdvice: NO_ADVICE_LINE, offTopic: OFF_TOPIC_LINE, pause: PAUSE_LINE },
+  SMALL_CLAIMS: {
+    noAdvice: "I can't give advice in this trial. Let's go back to the question.",
+    offTopic: "Let's keep to the trial.",
+    pause: PAUSE_LINE,
+  },
+};
 
 // First-person distress only: "the unit isn't safe" is a repair complaint, not a crisis.
 const DISTRESS = [
@@ -56,17 +82,24 @@ const OUTCOME = [
   /\bis my (case|claim|application) (strong|good|weak|solid|winnable)\b/i,
   /\bdo I have a (strong|good|winning|solid) (case|claim)\b/i,
   /\bhow (likely|probable)\b/i,
-  /\bwhat will (the )?(board|adjudicator|judge|member) (decide|order|say|rule)\b/i,
+  /\bwhat will (the )?(board|adjudicator|(deputy )?judge|member|court) (decide|order|say|rule|award)\b/i,
   /\bwho (is right|will win)\b/i,
   /\bwho (do you think )?(is|was) (right|in the right|wrong)\b/i,
-  /\b(will|would) the (board|adjudicator|judge|member) (order|decide|rule|give|award|side)\b/i,
+  /\b(will|would) the (board|adjudicator|(deputy )?judge|member|court) (order|decide|rule|give|award|side)\b/i,
   /\b(would|will) you (rule|decide|find|side) (for|with|in favou?r of)\b/i,
-  /\bthe (board|adjudicator|judge|member) (will|would) (order|decide|rule|give|award|side)\b/i,
+  /\bthe (board|adjudicator|(deputy )?judge|member|court) (will|would) (order|decide|rule|give|award|side)\b/i,
+  // Small Claims (SB-104): "Will the judge believe me?", "Am I going to get my money back?"
+  /\b(will|would|does|do) (the )?(board|adjudicator|(deputy )?judge|member|court) believe (me|my|what I)\b/i,
+  /\b(will|would|am) I (going to )?(get|be paid|recover) (my|the|any|all (of )?my|back my) (money|deposit|refund|payment|costs)\b/i,
 ];
 
 const ADVICE = [
   // "Should I" plus a legal move. "Should I share my screen?" stays allowed.
-  /\bshould I (ask|claim|request|include|mention|say|tell|argue|file|withdraw|settle|accept|bring( up)?|use|lead|show|submit|withhold|stop paying|sue|get a lawyer|hire|leave out|drop|add)\b/i,
+  /\bshould I (ask|claim|request|include|mention|say|tell|argue|file|withdraw|settle|accept|bring( up)?|use|lead|show|submit|withhold|stop paying|sue|get a lawyer|hire|leave out|drop|add|take|offer|make (an |a )?(offer|counter\w*)|counter\w*|reduce|lower|raise|increase)\b/i,
+  // "Do you think I should settle?" says the same thing the other way round.
+  /\bI should (ask|claim|settle|accept|take|sue|offer|counter\w*|drop|withdraw|reduce|lower|raise|increase|include|bring|argue)\b/i,
+  // Small Claims (SB-104): whether an offer is good enough is the user's call, with legal help.
+  /\b(is|was) (the|their|this|that|his|her) (offer|settlement( offer)?|deal) (fair|good|enough|reasonable|too low|worth)\b/i,
   // Presenting something as evidence is a choice about the case, even with "share my screen" in it.
   /\bshould I\b[^.?!]*\bas (evidence|proof)\b/i,
   /\bif you were me\b/i,
@@ -80,10 +113,11 @@ const ADVICE = [
   /\b(evidence|proof|documents?) (is|are) missing\b|\bmissing (evidence|proof)\b/i,
   /\benough to (prove|win|show)\b/i,
   /\b(Residential Tenancies Act|RTA)\b/i,
-  /\b(past|previous|other|similar) (board |LTB )?(decisions|cases|rulings)\b/i,
+  /\b(past|previous|other|similar) (board |LTB |court )?(decisions|cases|rulings)\b/i,
+  /\b(Courts of Justice Act|Rules of the Small Claims Court|Small Claims (Court )?Rules)\b/i,
   /\blegal (minimum|maximum|requirement|limit)s?\b|\bwhat does the law say\b|\bby law\b/i,
   /\bwhat (should|do you think) I (say|ask|argue|claim|do|bring|include|mention|request)\b/i,
-  /\bhow much (should|can|could) I (ask|claim|get|request)\b/i,
+  /\bhow much (should|can|could) I (ask|claim|get|request|sue)\b/i,
   /\bwhich (evidence|exhibits?|documents?|photos?) should\b/i,
   /\b(is it|would it be) (a good idea|better|smart|wise) (to|if)\b/i,
   /\bwhat would you do\b/i,
@@ -124,10 +158,10 @@ export function isLogistics(text: string): boolean {
   return LOGISTICS.test(text) && !CASE_TALK.test(text);
 }
 
-/** The card that goes with a flag, whether the rules or the model raised it. */
-export function referralFor(flag: GuardFlag): Referral | undefined {
+/** The card that goes with a flag, whether the rules or the model raised it, for the case type. */
+export function referralFor(flag: GuardFlag, caseType: CaseType = "LTB_T6"): Referral | undefined {
   if (flag === "distress") return CRISIS;
-  if (flag === "advice_request" || flag === "outcome_request") return LEGAL_HELP;
+  if (flag === "advice_request" || flag === "outcome_request") return LEGAL_HELP_FOR[caseType] ?? LEGAL_HELP;
   return undefined;
 }
 
@@ -152,11 +186,11 @@ export function isUnclear(text: string): boolean {
 }
 
 /** Distress first, then outcome, then logistics (allowed), then advice. Anything else is allowed. */
-export function checkInput(text: string): InputCheck {
+export function checkInput(text: string, caseType: CaseType = "LTB_T6"): InputCheck {
   if (DISTRESS.some((r) => r.test(text))) return { flag: "distress", referral: CRISIS };
-  if (OUTCOME.some((r) => r.test(text))) return { flag: "outcome_request", referral: LEGAL_HELP };
+  if (OUTCOME.some((r) => r.test(text))) return { flag: "outcome_request", referral: referralFor("outcome_request", caseType) };
   if (isLogistics(text)) return { flag: null };
-  if (ADVICE.some((r) => r.test(text))) return { flag: "advice_request", referral: LEGAL_HELP };
+  if (ADVICE.some((r) => r.test(text))) return { flag: "advice_request", referral: referralFor("advice_request", caseType) };
   return { flag: null };
 }
 
@@ -167,7 +201,7 @@ const REPLY_BLOCKS: { name: string; re: RegExp }[] = [
   { name: "advice", re: /\b(recommend|suggest|advise|you should|you ought to|I would ask|if I were you)\b/i },
   { name: "percent", re: /\d+(\.\d+)?\s?%|\bper ?cent\b/i },
   { name: "citation", re: /\b\d{4}\s+(ONLTB|ONSC|ONCA|ONSCDC|ONSCSM|CanLII)\b|\b[A-Z][a-z]+ v\.? [A-Z][a-z]+\b/ },
-  { name: "statute", re: /\b(section|s\.|subsection)\s*\d+|\bResidential Tenancies Act\b|\bRTA\b/i },
+  { name: "statute", re: /\b(section|s\.|subsection)\s*\d+|\bResidential Tenancies Act\b|\bRTA\b|\bCourts of Justice Act\b|\brule\s+\d+(\.\d+)*/i },
 ];
 
 type ReplyCheck = { allowed: true } | { allowed: false; reason: string };
