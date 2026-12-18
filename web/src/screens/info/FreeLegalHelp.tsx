@@ -7,6 +7,21 @@ import { ButtonAnchor } from "../../components/Button";
 import { GuidePage } from "../../components/Guide";
 import { CRISIS_LINE, LEGAL_HELP, PRODUCT_NAME } from "../../copy";
 
+/** A service's name with its icon kept on the last word's line, so a name that wraps never leaves the icon alone. */
+function NameWithIcon(props: { name: string }) {
+  const words = props.name.split(" ");
+  const last = words.pop();
+  return (
+    <>
+      {words.length > 0 && `${words.join(" ")} `}
+      <span className="help-list__last">
+        {last}
+        <ExternalLink aria-hidden="true" />
+      </span>
+    </>
+  );
+}
+
 export function FreeLegalHelp() {
   return (
     <GuidePage
@@ -18,8 +33,7 @@ export function FreeLegalHelp() {
         {LEGAL_HELP.map((h) => (
           <li key={h.url} className="help-list__item">
             <a className="help-list__name" href={h.url} target="_blank" rel="noreferrer">
-              {h.name}
-              <ExternalLink aria-hidden="true" />
+              <NameWithIcon name={h.name} />
             </a>
             <span className="help-list__by">{h.by}</span>
             <p className="help-list__what">{h.what}</p>

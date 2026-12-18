@@ -43,10 +43,10 @@ Every open ticket: who owns it, what it needs first, and where it stands. For ph
 | 🧭 Coordination | Mahyar | 1 | 0 of 1 |
 | ☁️ Hosting | Mahyar | 2 | 1 of 2 |
 | 🤖 AI | Mahyar | 3 | 1 of 3 |
-| 🎨 Front end | Mahyar | 2 | 1 of 2 |
+| 🎨 Front end | Mahyar | 3 | 2 of 3 |
 | 🗄️ Backend and data | Kasra | 1 | 0 of 1 |
 | 📣 Testers and writing | Kasra | 1 | 0 of 1 |
-| **Total** | | **10** | **3 of 10** |
+| **Total** | | **11** | **4 of 11** |
 
 | State | ID | Task | Owner | Size | Needs | Due | Done when |
 |---|---|---|---|---|---|---|---|
@@ -60,6 +60,7 @@ Every open ticket: who owns it, what it needs first, and where it stands. For ph
 | ⬜ | SB-106 | 🗄️ Small Claims in the API and the pack | Kasra | S | SB-57, SB-104 | Dec 29 | A Small Claims case runs on the real routes from create to score, with the case fields SB-103 names; the pack PDF leaves out the LTB checklist and links free legal help for Small Claims; tests pass; checked on dev with a fictional account |
 | ⬜ | SB-107 | 🧭 Small Claims check, or the cut | Mahyar | S | SB-105, SB-106 | Dec 30 | On production, a Small Claims round runs from the timeline to the Clarity card on Mahyar's own account, with made-up files that are deleted afterwards. If it doesn't by Dec 30, Small Claims is cut: "coming later" comes off the screens and the README, and the cut is in the ROADMAP |
 | ⬜ | SB-110 | 📣 Article first draft | Kasra | M | SB-109 | Jan 3 | About 900 words in `docs/article.md`, under the six headings the Terms ask for (an overview of the build, why it matters, our "aha" moment, a tip or resource that helped, what we learned and would do differently, what it costs to run), with SB-109's real numbers and no made-up results; plain words and Canadian spelling; Mahyar edits it before it's published (SB-114) |
+| ✅ | SB-116 | 🎨 Two fixes from SB-105's walk | Mahyar | S | none | Dec 18 | In T6's Questions part, the answer box names whoever asked ("Your answer to the landlord's representative"); a long help card name no longer runs into the next line at 320 px; checked in Chromium and WebKit at 320, 390 and 1440 px |
 
 ## Next: freeze and submission (Jan 4 to 14)
 

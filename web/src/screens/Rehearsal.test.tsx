@@ -282,6 +282,27 @@ it("sends only one turn when the answer form is submitted twice in the same tick
   expect(turnCalls).toBe(1);
 });
 
+it("labels an answer for the landlord's representative when they asked", async () => {
+  await approveTimeline();
+  // The rep asks in Questions, as the T6 bank can: the step that wants an answer comes from them
+  configureApi({
+    fetch: async (input, init) => {
+      const res = await mock(input, init);
+      if (!String(input).endsWith("/turn")) return res;
+      const step = await res.json();
+      if (step.next?.turn === "answer") {
+        step.replies = [{ ...step.replies[0], speaker: "other_side", text: "Did you ever let our technician in?" }];
+        step.phase = "questions";
+      }
+      return new Response(JSON.stringify(step), { status: res.status, headers: { "Content-Type": "application/json" } });
+    },
+  });
+  await startRound();
+  for (const answer of ["I'm the tenant.", "No heat since November 3.", "When did you send someone?"]) await say(answer);
+  expect(await screen.findByText("Did you ever let our technician in?")).toBeTruthy();
+  expect(screen.getByLabelText("Your answer to the landlord's representative")).toBeTruthy();
+});
+
 it("ends when the round is done", async () => {
   await approveTimeline();
   await startRound();
