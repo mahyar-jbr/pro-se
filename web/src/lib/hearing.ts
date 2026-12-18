@@ -135,7 +135,8 @@ export function deciderRole(caseType: CaseType = "LTB_T6"): string {
 
 /**
  * The label on the answer box, so the user always knows who they're talking to. An answer goes to
- * whoever asked: the other side, when they asked last (as in Small Claims' cross-examination).
+ * whoever asked: the other side, when they asked last (as the landlord's rep can in Questions, and
+ * the defendant in Small Claims' cross-examination).
  */
 export function answerLabel(turn: NextTurn, caseType: CaseType = "LTB_T6", askedBy?: Speaker): string {
   const other = speakerName("other_side", caseType).toLowerCase();

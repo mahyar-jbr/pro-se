@@ -1,4 +1,4 @@
-/** Tests for the hearing helpers: each kind of hearing's parts and names, marks on the person's own words, and timecodes. */
+/** Tests for the hearing helpers: each kind of hearing's parts and names, the answer box's label, marks on the person's own words, and timecodes. */
 import { answerLabel, briefLead, deciderRole, markParts, partsFor, speakerName, timecode } from "./hearing";
 
 describe("each kind of hearing", () => {
@@ -52,6 +52,17 @@ describe("each kind of hearing", () => {
     );
     expect(deciderRole()).toBe("the Board member who decides");
     expect(deciderRole("SMALL_CLAIMS")).toBe("the judge who decides");
+  });
+});
+
+describe("answerLabel", () => {
+  it("names who the answer goes to: whoever asked last", () => {
+    expect(answerLabel("opening")).toBe("Your opening, to the adjudicator");
+    expect(answerLabel("answer")).toBe("Your answer to the adjudicator");
+    expect(answerLabel("answer", "LTB_T6", "adjudicator")).toBe("Your answer to the adjudicator");
+    expect(answerLabel("answer", "LTB_T6", "other_side")).toBe("Your answer to the landlord's representative");
+    expect(answerLabel("question", "LTB_T6", "other_side")).toBe("Your question for the landlord's representative");
+    expect(answerLabel("opening", "LTB_T6", "other_side")).toBe("Your opening, to the adjudicator");
   });
 });
 
