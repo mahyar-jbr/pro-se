@@ -57,7 +57,9 @@ function renderBefore() {
 it("says how the practice runs and what the score listens for, the line included", async () => {
   renderBefore();
   expect(screen.getByRole("heading", { level: 1, name: "Before you start" })).toBeTruthy();
-  expect(screen.getByText("The adjudicator runs your practice in the same order as a real LTB hearing. You can pause at any time.")).toBeTruthy();
+  // Who runs it waits for the case, so a Small Claims case never shows the LTB's words first
+  expect(screen.queryByText(/runs your practice/)).toBeNull();
+  expect(await screen.findByText("The adjudicator runs your practice in the same order as a real LTB hearing. You can pause at any time.")).toBeTruthy();
   const checks = screen.getByRole("region", { name: "What your score listens for" });
   expect(within(checks).getAllByRole("term").map((t) => t.textContent)).toEqual(["Dates", "Exhibits", "Answers", "Time"]);
   expect(checks.textContent).toContain(SCORE_CAPTION);

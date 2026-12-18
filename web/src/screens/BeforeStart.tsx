@@ -72,12 +72,13 @@ export function BeforeStart() {
     <div className="before binder-screen">
       <Masthead bar={<AppBar back={{ label: "Back to your case", to: `/cases/${id}/practice` }} />}>
         {!wide && room}
-        {!wide && <PhaseTrack phase="roll_call" before caseType={caseType} />}
+        {/* The order and who runs it follow the kind of hearing, so they wait for the case rather than show the wrong one */}
+        {!wide && caseType && <PhaseTrack phase="roll_call" before caseType={caseType} />}
       </Masthead>
       <div className="page binder-spread">
           <section className="binder-spread__page binder-spread__page--left before__left" aria-labelledby="before-title">
             <h1 id="before-title">Before you start</h1>
-            <p className="before__lead">{briefLead(caseType)}</p>
+            <p className="before__lead">{caseType && briefLead(caseType)}</p>
             {wide && room}
             {wide && ways}
           </section>

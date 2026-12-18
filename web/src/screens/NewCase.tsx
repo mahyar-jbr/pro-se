@@ -138,7 +138,10 @@ export function NewCase() {
 
       <form className="page binder-spread" onSubmit={create} noValidate>
         <div className="binder-spread__page binder-spread__page--left">
-          <Choice className="new-case__box new-case__kind" legend="What kind of hearing?" options={KINDS} value={kind} onChange={setKind} />
+          {/* In its shaded box, so the question sits inside it rather than on its edge */}
+          <div className="new-case__box new-case__kind">
+            <Choice legend="What kind of hearing?" options={KINDS} value={kind} onChange={setKind} />
+          </div>
 
           <TextField
             ref={titleRef}

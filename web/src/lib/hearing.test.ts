@@ -38,6 +38,11 @@ describe("each kind of hearing", () => {
     expect(answerLabel("opening", "SMALL_CLAIMS")).toBe("Your opening, to the deputy judge");
     expect(answerLabel("answer", "SMALL_CLAIMS")).toBe("Your answer to the deputy judge");
     expect(answerLabel("question", "SMALL_CLAIMS")).toBe("Your question for the defendant");
+    // An answer goes to whoever asked last
+    expect(answerLabel("answer", "SMALL_CLAIMS", "other_side")).toBe("Your answer to the defendant");
+    expect(answerLabel("answer", "SMALL_CLAIMS", "adjudicator")).toBe("Your answer to the deputy judge");
+    expect(answerLabel("answer", "LTB_T6", "other_side")).toBe("Your answer to the landlord's representative");
+    expect(answerLabel("opening", "SMALL_CLAIMS", "other_side")).toBe("Your opening, to the deputy judge");
   });
 
   it("says who runs the practice, and who decides", () => {

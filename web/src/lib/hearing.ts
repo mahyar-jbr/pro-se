@@ -133,9 +133,14 @@ export function deciderRole(caseType: CaseType = "LTB_T6"): string {
   return caseType === "SMALL_CLAIMS" ? "the judge who decides" : "the Board member who decides";
 }
 
-/** The label on the answer box, so the user always knows who they're talking to. */
-export function answerLabel(turn: NextTurn, caseType: CaseType = "LTB_T6"): string {
-  if (turn === "question") return `Your question for the ${speakerName("other_side", caseType).toLowerCase()}`;
+/**
+ * The label on the answer box, so the user always knows who they're talking to. An answer goes to
+ * whoever asked: the other side, when they asked last (as in Small Claims' cross-examination).
+ */
+export function answerLabel(turn: NextTurn, caseType: CaseType = "LTB_T6", askedBy?: Speaker): string {
+  const other = speakerName("other_side", caseType).toLowerCase();
+  if (turn === "question") return `Your question for the ${other}`;
+  if (turn === "answer" && askedBy === "other_side") return `Your answer to the ${other}`;
   const to = speakerName("adjudicator", caseType).toLowerCase();
   return turn === "opening" ? `Your opening, to the ${to}` : `Your answer to the ${to}`;
 }
