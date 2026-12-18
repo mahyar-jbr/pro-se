@@ -92,6 +92,7 @@ Pro Se is a web app on AWS Amplify Gen 3's free Basic plan, in an AWS account of
 | API stack | The API Lambda and its Function URL, the S3 bucket and the nightly Lambda, once per app; rollback by Lambda alias | AWS SAM | Mahyar |
 | GitHub Actions | Lint, unit tests and the guard test set on every pull request; a required check on `main` | Free for public repos | Mahyar |
 | EventBridge and Lambda | Every night: calls `/health` and `/purge`, reads backend hours, build compute and database size, and emails us at 50% and 80% of a limit or when `/health` fails | In the API stack | Mahyar |
+| Nightly live check | Every night until Feb 28, at 3:10 AM Toronto, one guest walks the sample case on the live site with the live smoke test, marked as a check so it never counts as real use. A failure turns the run red and GitHub emails us. About 0.1 cents of model calls a night | GitHub Actions, `.github/workflows/nightly.yml` | Mahyar |
 | AWS Budgets and Cost Anomaly Detection | Email alerts at $25, $50 and $100 a month after credits (and when the month's forecast passes $100); a second budget on gross cost, before credits, that emails at $60, $120 and $160, so we hear long before the $180 credit runs out (D105); and a daily alert for unusual spend from $5. Both budgets are free; never a hard stop | Pro Se's AWS account | Mahyar |
 
 ## 4. Key flows
