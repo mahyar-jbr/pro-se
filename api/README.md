@@ -110,3 +110,7 @@ To count tagged checks separately, use `message.check = 1` in either query.
 - A saved-score replay emits no event. Concurrent score requests use the existing 60-second database lease. The API Lambda's 30-second execution limit is shorter than the lease. If a request could have outlived its lease, the API returns the successful receipt but suppresses the event because the database can return another caller's saved score.
 - The survey RPC returns `saved: true` for both first and repeated saves. Identical retries and concurrent submissions can each produce an event for the same metrics row. The query counts successful save requests. The log contains no identifier for deduplicating them or tying a survey save to a scored round.
 - Counts are best effort. A commit followed by a lost database response, a terminated invocation or a logging failure can leave a saved result without an event. Replaying an already saved score does not backfill its event. Use these aggregates for activity reporting.
+
+## SB-57 hearing pack PDF
+
+See [hearing pack storage, rollout and hosted checks](../db/hearing-pack.md). Download PDF uses the existing `VITE_PACK_PDF` flag. The print view works independently.

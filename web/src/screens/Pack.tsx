@@ -395,7 +395,7 @@ export function Pack() {
               <a href={pdf.data.url} target="_blank" rel="noreferrer" download="hearing-pack.pdf">
                 Open the PDF
               </a>
-              . The link works for 5 minutes.
+              . The link works for up to 5 minutes.
             </span>
           </p>
         )}

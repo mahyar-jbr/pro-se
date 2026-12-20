@@ -2,6 +2,7 @@
 // (the AI module and the contract included), for `sam deploy` and CI's API deploy.
 // The commit goes into the bundle, so /health names the code that is running even
 // after a code-only deploy (infra/deploy-api-code.sh).
+import { cp } from "node:fs/promises";
 import { execSync } from "node:child_process";
 import { build } from "esbuild";
 
@@ -30,3 +31,5 @@ await build({
   define: { "process.env.BUILD_VERSION": version ? JSON.stringify(version) : "undefined" },
   logLevel: "info",
 });
+
+await cp(new URL("../src/pack-fonts/", import.meta.url), new URL("../dist/pack-fonts/", import.meta.url), { recursive: true });

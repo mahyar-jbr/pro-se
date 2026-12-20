@@ -134,7 +134,7 @@ describe("where the PDF route is live (VITE_PACK_PDF=1)", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Download PDF" }));
     const link = await screen.findByRole("link", { name: "Open the PDF" });
     expect(link.getAttribute("href")).toMatch(/^data:application\/pdf;base64,/);
-    expect(screen.getByText(/The link works for 5 minutes\./)).toBeTruthy();
+    expect(screen.getByText(/The link works for up to 5 minutes\./)).toBeTruthy();
   });
 
   it("says plainly when the PDF can't be made", async () => {
