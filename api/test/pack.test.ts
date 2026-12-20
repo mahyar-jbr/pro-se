@@ -204,7 +204,7 @@ describe("hearing pack route and storage", () => {
   });
 });
 
-async function pdfText(fixture: CaseRes, minX = 0) {
+async function pdfText(fixture: CaseRes, minX = 0, maxX = Infinity) {
   const loading = getDocument({ data: await renderHearingPack(fixture, new Date("2026-12-20T15:00:00Z")) });
   const doc = await loading.promise;
   try {
@@ -220,7 +220,8 @@ async function pdfText(fixture: CaseRes, minX = 0) {
         expect(y).toBeGreaterThan(20);
         expect(y).toBeLessThan(771);
       }
-      pages.push(entries.filter((entry) => entry.transform[4] >= minX).map((entry) => entry.str).join(" "));
+      pages.push(entries.filter((entry) => entry.transform[4] >= minX && entry.transform[4] <= maxX)
+        .map((entry) => entry.str).join(" "));
     }
     return pages;
   } finally {
@@ -294,4 +295,16 @@ describe("hearing pack PDF", () => {
     expect(text).toMatch(/[\u0590-\u05ff]/u);
     expect(text).toMatch(/[\u0900-\u097f]/u);
   });
+
+  it("wraps long CJK text without spaces and retains the entire timeline", async () => {
+    const count = 16;
+    const sentence = "房屋管理員在工作日查看了維修記錄。".repeat(89);
+    const pages = await pdfText({ ...snapshot, timeline: Array.from({ length: count }, (_, index) => ({
+      ...snapshot.timeline[0], id: `cjk-${index}`, what: `起始${index}${sentence}最後${index}`,
+    })) }, 121, 272);
+    const text = flat(pages.join(" ")).replaceAll("What happened", "").replace(/\s+/gu, "");
+    expect(text.match(/房屋管理員在工作日查看了維修記錄。/gu)).toHaveLength(count * 89);
+    expect(text).toContain("起始0");
+    expect(text).toContain(`最後${count - 1}`);
+  }, 20_000);
 });

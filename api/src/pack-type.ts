@@ -48,6 +48,9 @@ export async function packType(doc: PDFDocument, content: string) {
   const fallbacks = await Promise.all(fallback.filter(([, script]) => script.test(content)).map(([name]) => embed(doc, name)));
 
   const shapers = new Map(fallbacks.flatMap(({ font, shaper }) => shaper ? [[font, shaper] as const] : []));
+  // Wrapping shapes the same short prefixes repeatedly, especially in text
+  // without spaces. Keep a bounded cache within this document only.
+  const measured = new Map<string, number>();
 
   function runs(text: string, face: Face): Run[] {
     if (/^[\x20-\x7e]*$/.test(text)) return text ? [{ text, font: faces[face].font }] : [];
@@ -74,7 +77,12 @@ export async function packType(doc: PDFDocument, content: string) {
   }
 
   function width(text: string, size: number, face: Face = "body"): number {
-    return runs(text, face).reduce((total, run) => total + runWidth(run, size), 0);
+    const key = text.length <= 96 ? `${face}/${size}/${text}` : undefined;
+    const previous = key === undefined ? undefined : measured.get(key);
+    if (previous !== undefined) return previous;
+    const result = runs(text, face).reduce((total, run) => total + runWidth(run, size), 0);
+    if (key !== undefined && measured.size < 4096) measured.set(key, result);
+    return result;
   }
 
   function lines(text: string, max: number, size: number, face: Face = "body"): string[] {
@@ -88,12 +96,14 @@ export async function packType(doc: PDFDocument, content: string) {
           line = combined;
           continue;
         }
-        if (line) result.push(line);
-        line = "";
-        if (width(word, size, face) <= max) {
-          line = word;
-          continue;
+        if (line) {
+          result.push(line);
+          if (width(word, size, face) <= max) {
+            line = word;
+            continue;
+          }
         }
+        line = "";
         for (const { segment } of graphemes.segment(word)) {
           if (line && width(line + segment, size, face) > max) {
             result.push(line);
