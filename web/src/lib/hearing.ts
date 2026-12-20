@@ -101,7 +101,11 @@ export function partsFor(caseType: CaseType = "LTB_T6"): Part[] {
   return caseType === "SMALL_CLAIMS" ? SMALL_CLAIMS_PARTS : T6_PARTS;
 }
 
-/** What each speaker is called on screen, for each kind of hearing: in full, and short for the room's nameplates. */
+/**
+ * What each speaker is called on screen, for each kind of hearing: in full (the record), and short
+ * for the room's nameplates. Small Claims' words are Mahyar's (D134): "The defendant" in the record,
+ * "Defendant" on its nameplate.
+ */
 const NAMES: Record<CaseType, Record<Speaker, { full: string; short: string }>> = {
   LTB_T6: {
     adjudicator: { full: "Adjudicator", short: "Adjudicator" },
@@ -110,7 +114,7 @@ const NAMES: Record<CaseType, Record<Speaker, { full: string; short: string }>> 
   },
   SMALL_CLAIMS: {
     adjudicator: { full: "Deputy judge", short: "Deputy judge" },
-    other_side: { full: "Defendant", short: "Defendant" },
+    other_side: { full: "The defendant", short: "Defendant" },
     user: { full: "You", short: "You" },
   },
 };
@@ -139,7 +143,8 @@ export function deciderRole(caseType: CaseType = "LTB_T6"): string {
  * the defendant in Small Claims' cross-examination).
  */
 export function answerLabel(turn: NextTurn, caseType: CaseType = "LTB_T6", askedBy?: Speaker): string {
-  const other = speakerName("other_side", caseType).toLowerCase();
+  // "The defendant" already has its article: "for the defendant", never "for the the defendant"
+  const other = speakerName("other_side", caseType).toLowerCase().replace(/^the /, "");
   if (turn === "question") return `Your question for the ${other}`;
   if (turn === "answer" && askedBy === "other_side") return `Your answer to the ${other}`;
   const to = speakerName("adjudicator", caseType).toLowerCase();

@@ -568,7 +568,7 @@ describe("a Small Claims round", () => {
     expect(await screen.findByLabelText("Your opening, to the deputy judge")).toBeTruthy();
     await say("I finished the kitchen and wasn't paid the last part of the invoice.");
     expect(await screen.findByText(/When did you first send me the invoice\?/)).toBeTruthy();
-    expect(cards()).toContain("Defendant");
+    expect(cards()).toContain("The defendant");
     // Cross-examination: the answer goes to the defendant, who asked
     expect(screen.getByLabelText("Your answer to the defendant")).toBeTruthy();
     // The defendant's questions come before their side

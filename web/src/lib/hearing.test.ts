@@ -28,6 +28,7 @@ describe("each kind of hearing", () => {
     expect(speakerName("other_side")).toBe("Landlord's representative");
     expect(speakerName("other_side", "LTB_T6", true)).toBe("Landlord's rep");
     expect(speakerName("adjudicator", "SMALL_CLAIMS")).toBe("Deputy judge");
+    expect(speakerName("other_side", "SMALL_CLAIMS")).toBe("The defendant");
     expect(speakerName("other_side", "SMALL_CLAIMS", true)).toBe("Defendant");
     expect(speakerName("user", "SMALL_CLAIMS")).toBe("You");
   });
