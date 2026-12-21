@@ -42,10 +42,10 @@ Every open ticket: who owns it, what it needs first, and where it stands. For ph
 | 🧭 Coordination | Mahyar | 1 | 0 of 1 |
 | ☁️ Hosting | Mahyar | 2 | 1 of 2 |
 | 🤖 AI | Mahyar | 3 | 2 of 3 |
-| 🎨 Front end | Mahyar | 4 | 3 of 4 |
+| 🎨 Front end | Mahyar | 5 | 4 of 5 |
 | 🗄️ Backend and data | Kasra | 1 | 0 of 1 |
 | 📣 Testers and writing | Kasra | 1 | 0 of 1 |
-| **Total** | | **12** | **6 of 12** |
+| **Total** | | **13** | **7 of 13** |
 
 | State | ID | Task | Owner | Size | Needs | Due | Done when |
 |---|---|---|---|---|---|---|---|
@@ -61,6 +61,7 @@ Every open ticket: who owns it, what it needs first, and where it stands. For ph
 | ⬜ | SB-110 | 📣 Article first draft | Kasra | M | SB-109 | Jan 3 | About 900 words in `docs/article.md`, under the six headings the Terms ask for (an overview of the build, why it matters, our "aha" moment, a tip or resource that helped, what we learned and would do differently, what it costs to run), with SB-109's real numbers and no made-up results; plain words and Canadian spelling; Mahyar edits it before it's published (SB-114) |
 | ✅ | SB-116 | 🎨 Two fixes from SB-105's walk | Mahyar | S | none | Dec 18 | In T6's Questions part, the answer box names whoever asked ("Your answer to the landlord's representative"); a long help card name no longer runs into the next line at 320 px; checked in Chromium and WebKit at 320, 390 and 1440 px |
 | ✅ | SB-117 | 🎨 Show each new part on phones | Mahyar | S | none | Dec 22 | On a phone, when the cover is scrolled off screen, the card that announces a new part shows at the top of the window for its three seconds; it never covers the answer box or the newest line, screen readers still hear each part once, reduced motion is respected, and there are no new words; checked over a whole round at 320 and 390 px in Chromium and WebKit, in Day and Night |
+| ✅ | SB-118 | 🎨 See your own words while you speak | Mahyar | S | none | Dec 22 | In voice mode, the person's line scrolls into view when the mic opens, and its newest words stay visible above the answer box as it grows; if they scroll up to reread, the page leaves them there; reduced motion is respected; no new words; checked on long answers in several turns at 320, 390, 1024, 1280x640 and 1440 px in Chromium and WebKit |
 
 ## Next: freeze and submission (Jan 4 to 14)
 

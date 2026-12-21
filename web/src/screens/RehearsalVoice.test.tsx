@@ -1,5 +1,5 @@
 /** Tests for the voice loop, with fake speech engines. */
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import type { TurnReq } from "../../../api/contract";
@@ -135,6 +135,96 @@ it("listens on a tap, shows live captions, and sends the answer with how long th
   await screen.findByText("I'm Sam Rivera, the tenant.", { selector: ".sb-turn__text" });
   expect(turns).toHaveLength(1);
   expect(turns[0]).toMatchObject({ text: "I'm Sam Rivera, the tenant.", spokenMs: 6_500 });
+});
+
+/**
+ * jsdom has no layout, so this stands in for it. The lines sit one under another, each 400px tall; your live line is 80px,
+ * and 28px more for every five words, with 16px under the words. The answer box starts at 500px. On a phone the window
+ * scrolls and the cover is above the record; on a laptop the record scrolls in its own page.
+ */
+function layOut(wide: boolean) {
+  const ANSWER_BOX = 500;
+  let scrolled = 0; // the window's; a laptop's page keeps its own
+  const lines = () => Array.from(document.querySelectorAll(".sb-transcript > *"));
+  const page = () => document.querySelector(".round__page")!;
+  const words = (line: Element) => line.querySelector(".sb-turn__text")!.textContent.split(/\s+/).filter(Boolean).length;
+  const height = (line: Element) => (line.matches(".sb-turn--listening") ? 80 + 28 * Math.ceil(words(line) / 5) : 400);
+  const at = () => (wide ? page().scrollTop : scrolled);
+  const start = wide ? 100 : 300;
+
+  const style = document.head.appendChild(document.createElement("style"));
+  if (wide) style.textContent = ".round__page { overflow-y: auto }";
+  if (wide) vi.stubGlobal("matchMedia", (query: string) => ({ matches: true, media: query, addEventListener() {}, removeEventListener() {} }));
+  vi.stubGlobal("scrollY", 0);
+  vi.stubGlobal("scrollBy", (_x: number, y: number) => vi.stubGlobal("scrollY", (scrolled += y)));
+  vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(() => ANSWER_BOX - start);
+  vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(() => lines().reduce((sum, line) => sum + height(line), 0));
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    const all = lines();
+    const i = all.indexOf(this);
+    if (this.matches(".round__dock")) return { top: ANSWER_BOX, bottom: 700, height: 200 } as DOMRect;
+    if (i < 0) return { top: 0, bottom: 0, height: 0 } as DOMRect;
+    const top = start - at() + all.slice(0, i).reduce((sum, line) => sum + height(line), 0);
+    return { top, bottom: top + height(this), height: height(this) } as DOMRect;
+  });
+
+  return {
+    at,
+    /** The page scrolls by this much, and the browser says so. By 0 is the event for a scroll the app made itself. */
+    scroll(by: number) {
+      if (wide) page().scrollTop += by;
+      else vi.stubGlobal("scrollY", (scrolled += by));
+      (wide ? page() : document).dispatchEvent(new Event("scroll", { bubbles: !wide })); // as browsers do: an element's doesn't bubble
+    },
+    /** How far your newest words are behind the answer box. */
+    hidden: () => Math.max(0, document.querySelector(".sb-turn--listening")!.getBoundingClientRect().bottom - 16 - ANSWER_BOX),
+    undo() {
+      style.remove();
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+    },
+  };
+}
+
+it.each([
+  ["phone", false],
+  ["laptop", true],
+])("on a %s, keeps your newest words above the answer box while you speak, and leaves you alone if you scroll up", async (_, wide) => {
+  const layout = layOut(wide);
+  const hear = (text: string) => {
+    act(() => FakeRecognition.latest.hear(text));
+    layout.scroll(0);
+  };
+  try {
+    await setup();
+    await startRound();
+    await userEvent.click(await screen.findByRole("button", { name: "Start answering" }));
+    expect(layout.hidden()).toBe(0); // your line comes into view as the mic opens
+    for (let i = 0; i < 12; i++) {
+      if (i === 6) layout.scroll(-10); // a nudge from the browser isn't the person scrolling away
+      hear("There was no heat then."); // a new line of words each time
+      expect(layout.hidden()).toBe(0);
+    }
+
+    layout.scroll(-300); // up, to reread the question
+    const reading = layout.at();
+    hear("I told the property manager.");
+    hear("I told the city too.");
+    expect(layout.at()).toBe(reading);
+
+    layout.scroll(300 + 2 * 28); // and back down to your words
+    for (let i = 0; i < 3; i++) {
+      hear("The repair came in December.");
+      expect(layout.hidden()).toBe(0);
+    }
+
+    layout.scroll(-300);
+    await userEvent.click(screen.getByRole("button", { name: "Stop and send your answer" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Start answering" }));
+    expect(layout.hidden()).toBe(0); // the next answer starts in view, wherever the last one left you
+  } finally {
+    layout.undo();
+  }
 });
 
 it("sends typed answers with no spokenMs", async () => {
