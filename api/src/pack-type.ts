@@ -103,11 +103,14 @@ export async function packType(doc: PDFDocument, content: string) {
             continue;
           }
         }
+        // A web address breaks after a slash or a hyphen, so people can type it from paper.
+        const address = /^https?:\/\//i.test(word);
         line = "";
         for (const { segment } of graphemes.segment(word)) {
-          if (line && width(line + segment, size, face) > max) {
-            result.push(line);
-            line = "";
+          while (line && width(line + segment, size, face) > max) {
+            const cut = (address && Math.max(line.lastIndexOf("/"), line.lastIndexOf("-")) + 1) || line.length;
+            result.push(line.slice(0, cut));
+            line = line.slice(cut);
           }
           line += segment;
         }

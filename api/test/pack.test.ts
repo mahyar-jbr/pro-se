@@ -241,6 +241,9 @@ describe("hearing pack PDF", () => {
     for (const { url, name, by } of LEGAL_HELP) {
       expect(text).toContain(`${name} (${by})`);
       expect(text.replaceAll(" ", "")).toContain(url);
+      // A long address breaks after a slash or a hyphen, never inside a word, so people can type it from paper.
+      const printed = new RegExp([...url].map((char) => char.replace(/[^\w]/, "\\$&")).join(" ?")).exec(text)?.[0];
+      expect(printed).not.toMatch(/[^/-] /);
     }
     pages.forEach((page, i) => {
       expect(flat(page)).toContain(flat(FOOTER_NOTE));
