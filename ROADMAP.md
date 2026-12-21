@@ -2,7 +2,7 @@
 
 What happens when, who owns it, and whether we're on track. For what Pro Se is, see [README.md](README.md). For how it's built, see [ARCHITECTURE.md](ARCHITECTURE.md).
 
-> **Status (Dec 17, 2026):** Phase 3, Small Claims and polish, started five days early. **Gate 1 passed on Dec 9**, five days early: a typed practice round of the sample case runs on the live URL from the timeline to the replies. Since Dec 10 the AI runs on Claude Haiku 5.5 through the Anthropic API, after AWS turned down our Nova requests twice. **The before-testers check passed on Dec 11**, four days early, on production with the natural voices on: the live guard set 58 of 58; a sample round ends with a Clarity card and the survey saves; rate limits answer with the plain message; the nightly check is on. **Phase 2 is done but for two tickets:** the voices, the Clarity score, uploads, Delete my case and the nightly purge are live, and the name is Pro Se. Replacing a failed file in place is being released, and the hearing pack PDF is due Dec 20. **Testers are optional now:** two people offered to try Pro Se next week, so no gate depends on tester numbers. Next: Small Claims practice as the person who sued (checked Dec 30), the night theme and the Pro Se web address. **On track.**
+> **Status (Dec 21, 2026):** Phase 3, Small Claims and polish, started five days early. **Gate 1 passed on Dec 9**, five days early: a typed practice round of the sample case runs on the live URL from the timeline to the replies. Since Dec 10 the AI runs on Claude Haiku 5.5 through the Anthropic API, after AWS turned down our Nova requests twice. **The before-testers check passed on Dec 11**, four days early, on production with the natural voices on: the live guard set 58 of 58; a sample round ends with a Clarity card and the survey saves; rate limits answer with the plain message; the nightly check is on. **Phase 2 is done but for one ticket:** the voices, the Clarity score, uploads, replacing a failed file in place, Delete my case and the nightly purge are live, and the name is Pro Se. The hearing pack PDF is built and reviewed, and is being tested on dev. **Gate 2 (Dec 21) slips to Dec 23** for it; if it isn't live by then, Download PDF stays hidden and Print still works. **Testers are optional now:** two people offered to try Pro Se this week, so no gate depends on tester numbers. The night theme and the nightly live check are live. Next: Small Claims practice as the person who sued (checked Dec 30) and the Pro Se web address. **On track, apart from that slip.**
 
 Everything we build holds to three rules: practice, never advice; clarity, not case strength; private by default. A milestone that breaks one of them isn't done.
 
@@ -121,18 +121,18 @@ These are the big deliverables. Day-to-day tickets are in [BACKLOG.md](BACKLOG.m
 - [x] No tester session until the guard test set passes on production
 - [x] Voice loop with captions, two voices and typed fallback
 - [x] Round history and the hearing pack view
-- [ ] The hearing pack PDF (Dec 20)
+- [ ] The hearing pack PDF (due Dec 20, now Dec 23)
 - [x] Consent screen, masking, Delete my case with the one-time extension, nightly purge
-- [ ] Replace a failed file in place (being released)
-- [ ] **Gate 2:** every Phase 2 feature live on production (Dec 21)
+- [x] Replace a failed file in place (Dec 21)
+- [ ] **Gate 2:** every Phase 2 feature live on production (due Dec 21, now Dec 23)
 
 **Phase 3: Small Claims and polish (Dec 17 to Jan 3)**
 - [ ] Small Claims practice as the person who sued, or a recorded decision to cut it (Dec 30)
 - [x] Accessibility check: keyboard, labels, contrast, captions (Dec 12, repeated on every new screen)
-- [ ] Night theme on production
+- [x] Night theme on production (Dec 17)
 - [ ] The Pro Se web address, with the old one kept for rollback
-- [ ] A nightly live check of the sample case that runs until Feb 28
-- [ ] Real token counts replace the cost estimates
+- [x] A nightly live check of the sample case that runs until Feb 28 (Dec 17)
+- [x] Real token counts replace the cost estimates (Dec 21)
 - [ ] The article's first draft
 
 **Phase 4: freeze and final assets (Jan 4 to 10)**
