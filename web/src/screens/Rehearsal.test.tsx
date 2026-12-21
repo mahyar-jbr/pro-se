@@ -451,6 +451,16 @@ describe("extras", () => {
     expect((pauseButton as HTMLButtonElement).disabled).toBe(false);
     expect(turnCalls).toBe(0);
   });
+
+  it("starts the next round running when the last one was ended from the pause", async () => {
+    await approveTimeline();
+    await startRound();
+    await userEvent.click(screen.getByRole("button", { name: "Pause the round" }));
+    await userEvent.click(within(await screen.findByRole("dialog", { name: "Your practice is paused" })).getByRole("button", { name: "End the round" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Start a new round" }));
+    expect(await screen.findByRole("textbox")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Pause the round" }).getAttribute("aria-pressed")).toBe("false");
+  });
 });
 
 describe("the browser's back during a round", () => {

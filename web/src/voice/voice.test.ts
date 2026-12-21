@@ -56,6 +56,56 @@ describe("Listener", () => {
     expect(result).toEqual({ text: "The heat stopped on November 3. I texted the manager that day.", spokenMs: 42_000 });
   });
 
+  it("sends the words still being guessed when the browser never settles them, then lets the mic go for good", async () => {
+    vi.useFakeTimers();
+    try {
+      const heard: string[] = [];
+      const listener = new Listener({ onDevice: false, onText: (s, g) => heard.push(`${s}|${g}`), onProblem: () => {} });
+      listener.start();
+      const rec = FakeRecognition.latest;
+      rec.stop = () => {}; // some browsers never say they've ended
+      const abort = vi.spyOn(rec, "abort");
+      rec.hear("The heat stopped on November 3.", "I texted");
+      const stopped = listener.stop();
+      rec.hear(null, "I texted the manager"); // words said before Stop can still come
+      await vi.advanceTimersByTimeAsync(1499);
+      expect(abort).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect((await stopped).text).toBe("The heat stopped on November 3. I texted the manager");
+      expect(abort).toHaveBeenCalledTimes(1);
+      rec.hear("Is it still on?");
+      expect(heard.at(-1)).toBe("The heat stopped on November 3.|I texted the manager");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("lets the mic go only once, so an old time limit can't touch the next answer", async () => {
+    vi.useFakeTimers();
+    try {
+      const listener = new Listener({ onDevice: false, onText: () => {}, onProblem: () => {} });
+      listener.start();
+      const abort = vi.spyOn(FakeRecognition.latest, "abort");
+      await listener.stop(); // the browser says it has ended
+      await vi.advanceTimersByTimeAsync(1500);
+      expect(abort).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps quiet about a problem that comes after Stop: the answer still goes", async () => {
+    const problems: string[] = [];
+    const listener = new Listener({ onDevice: false, onText: () => {}, onProblem: (c) => problems.push(c) });
+    listener.start();
+    const rec = FakeRecognition.latest;
+    rec.hear("The heat stopped on November 3.");
+    const stopped = listener.stop();
+    rec.fail("network");
+    expect((await stopped).text).toBe("The heat stopped on November 3.");
+    expect(problems).toEqual([]);
+  });
+
   it("leaves processLocally alone when the device can't do it", () => {
     new Listener({ onDevice: false, onText: () => {}, onProblem: () => {} }).start();
     expect(FakeRecognition.latest.processLocally).toBeUndefined();

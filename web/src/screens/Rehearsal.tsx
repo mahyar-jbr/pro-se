@@ -81,7 +81,10 @@ export function Rehearsal() {
   const chosen = arrived?.mode;
   const navigate = useNavigate();
 
-  const [status, setStatus] = useState<Status>("starting");
+  const [progress, setProgress] = useState<Exclude<Status, "paused">>("starting");
+  // Kept apart from the rest, so an answer on its way is still on its way after a pause
+  const [paused, setPaused] = useState(false);
+  const status: Status = paused && (progress === "active" || progress === "sending") ? "paused" : progress;
   // The room as the round begins: low and empty, then lit, then everyone settles (null once it's up)
   const [arrival, setArrival] = useState<"dim" | "lit" | "settle" | null>("dim");
   const openedAt = useRef(nowMs());
@@ -118,6 +121,8 @@ export function Rehearsal() {
   const [micBlocked, setMicBlocked] = useState(false);
   const [typing, setTyping] = useState(() => (chosen ?? savedMode()) === "typed");
   const [listening, setListening] = useState(false);
+  // Your line in the record, from the tap to talk until the reply saves it (or it's dropped)
+  const [lineId, setLineId] = useState<string | null>(null);
   const [caption, setCaption] = useState({ settled: "", guessing: "" });
   const [listenSince, setListenSince] = useState(0);
   const [clockNow, setClockNow] = useState(0);
@@ -136,12 +141,16 @@ export function Rehearsal() {
   const [mouth, setMouth] = useState<MouthSource | null>(null);
   const [impatient, setImpatient] = useState(false);
   const listenerRef = useRef<Listener | null>(null);
+  const micRef = useRef<HTMLButtonElement>(null);
   // The device's own voices: not looked for yet, none (null), or the two picked
   const voicesRef = useRef<Record<AiSpeaker, Voicing> | null | undefined>(undefined);
   const [deviceVoices, setDeviceVoices] = useState<Record<AiSpeaker, Voicing> | null | undefined>(undefined);
   const speechRun = useRef(0);
   const speechAbort = useRef<AbortController | null>(null);
   const stopPlaying = useRef<(() => void) | null>(null);
+  // Paused as of now, for a reply that comes meanwhile; it waits here to be read once the round goes on
+  const pausedRef = useRef(false);
+  const unread = useRef<(() => void) | null>(null);
   const impatientDone = useRef(false);
   const readAloudRef = useRef(readAloud);
   useEffect(() => {
@@ -287,9 +296,7 @@ export function Rehearsal() {
       onProblem: (code) => {
         const found = listenProblem(code);
         if (!found) return;
-        listenerRef.current?.abort();
-        listenerRef.current = null;
-        setListening(false);
+        stopVoice();
         setVoiceProblem(found.message);
         if (found.blocksMic) setMicBlocked(true);
         setFocusTarget("answer");
@@ -303,31 +310,43 @@ export function Rehearsal() {
     }
     listenerRef.current = listener;
     const now = nowMs();
-    answerStart.current = now;
     setListenSince(now);
     setClockNow(now);
+    setLineId(crypto.randomUUID());
     setListening(true);
   }
 
+  /**
+   * Stop sends the answer. From this tap until the reply has played, the mic can't open again: not
+   * while the browser settles the last words, nor while the answer is on its way.
+   */
   async function stopListening() {
     const listener = listenerRef.current;
     if (!listener) return;
     listenerRef.current = null;
     setListening(false);
+    setProgress("sending");
     const { text, spokenMs } = await listener.stop();
     if (submissionRef.current?.roundId !== roundId) return;
     if (!text) {
+      setLineId(null);
+      setProgress("active");
       setVoiceProblem("We didn't catch that. Try again, or type your answer.");
+      // Turned off for a moment, the mic lost its place on the keyboard
+      if (document.activeElement === document.body) setFocusTarget("mic");
       return;
     }
+    setCaption({ settled: text, guessing: "" });
     setDraft(text); // stays in the box if sending fails
     await send({ text, spokenMs });
   }
 
+  /** Closes the mic, takes words that weren't sent out of the record, and quiets any reply. */
   function stopVoice() {
     listenerRef.current?.abort();
     listenerRef.current = null;
     setListening(false);
+    setLineId(null);
     skipSpeech();
   }
 
@@ -335,7 +354,6 @@ export function Rehearsal() {
 
   const roundStart = useRef(0);
   const [startedAt, setStartedAt] = useState(0);
-  const answerStart = useRef(0);
   const [slow, setSlow] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const readAloudId = useId();
@@ -393,7 +411,7 @@ export function Rehearsal() {
   const endRef = useRef<HTMLDivElement>(null);
   const logRef = useRef<HTMLDivElement>(null);
   const dockRef = useRef<HTMLFormElement>(null);
-  const [focusTarget, setFocusTarget] = useState<"answer" | "crisis" | "end" | null>(null);
+  const [focusTarget, setFocusTarget] = useState<"answer" | "mic" | "crisis" | "end" | null>(null);
 
   // On a laptop the round fills the window, so it opens at the top whatever the last screen's scroll was.
   useLayoutEffect(() => {
@@ -408,6 +426,7 @@ export function Rehearsal() {
   // acts on, so it may lift the reply's start under the fade.
   const seenItems = useRef(new WeakSet<Element>());
   useEffect(() => {
+    if (status === "paused" && !crisisOpen) return; // a reply that comes meanwhile shows from its start once the round goes on
     const log = logRef.current;
     const page = recordPage(log);
     const fresh = log ? [...log.querySelectorAll(".sb-turn, .sb-notice--help")].filter((item) => !seenItems.current.has(item)) : [];
@@ -431,7 +450,7 @@ export function Rehearsal() {
     // the rest of the way so it never covers the newest line.
     const covered = behindDock(log, dockRef.current);
     if (covered > 0) window.scrollBy(0, covered);
-  }, [items.length, status]);
+  }, [items.length, status, crisisOpen]);
 
   // Your own line goes in at the end of the record as the mic opens, and grows as your words are
   // heard: keep its newest words in view above the answer box. Someone who scrolls them out of view
@@ -445,7 +464,7 @@ export function Rehearsal() {
     else window.scrollBy(0, behind);
   }, []);
   useLayoutEffect(() => {
-    if (!listening) return;
+    if (!lineId) return;
     following.current = true;
     const onScroll = () => {
       following.current = behindDock(logRef.current, dockRef.current) < WORDS_SHOW;
@@ -456,10 +475,10 @@ export function Rehearsal() {
       window.removeEventListener("scroll", onScroll, { capture: true });
       window.removeEventListener("resize", followWords);
     };
-  }, [listening, wide, followWords]);
+  }, [lineId, wide, followWords]);
   useLayoutEffect(() => {
-    if (listening) followWords();
-  }, [listening, caption, wide, followWords]);
+    if (lineId) followWords();
+  }, [lineId, caption, wide, followWords]);
 
   /**
    * For a new part's card on a phone: where the lines since your last answer start in the window,
@@ -477,12 +496,12 @@ export function Rehearsal() {
 
   useEffect(() => {
     if (!focusTarget) return;
-    const el = { answer: answerRef, crisis: crisisRef, end: endRef }[focusTarget].current;
-    el?.focus({ preventScroll: focusTarget === "answer" });
+    const el = { answer: answerRef, mic: micRef, crisis: crisisRef, end: endRef }[focusTarget].current;
+    el?.focus({ preventScroll: focusTarget === "answer" || focusTarget === "mic" });
     setFocusTarget(null);
   }, [focusTarget, status]);
 
-  function addStep(step: RoundStepRes, userTurn?: Item) {
+  function addStep(step: RoundStepRes, userTurn?: Item, clientTurnId?: string) {
     const added: Item[] = [];
     const at = (nowMs() - roundStart.current) / 1000;
     if (userTurn) added.push(userTurn);
@@ -494,22 +513,24 @@ export function Rehearsal() {
     if (step.referral) added.push({ key: crypto.randomUUID(), referral: step.referral });
     setSlow(false);
     setItems((prev) => [...prev, ...added]);
-    void speakReplies(
-      added.filter((it): it is Spoken => "turn" in it && it.turn.speaker !== "user"),
-      { roundId: step.roundId, ...(userTurn ? { clientTurnId: userTurn.key } : {}) },
-    );
+    const replies = added.filter((it): it is Spoken => "turn" in it && it.turn.speaker !== "user");
+    const read = () => void speakReplies(replies, { roundId: step.roundId, ...(clientTurnId ? { clientTurnId } : {}) });
+    // Paused meanwhile, the round stays paused, and quiet. The crisis card's line never waits.
+    if (pausedRef.current && step.referral?.kind !== "crisis") unread.current = read;
+    else read();
     setPhase(step.phase);
     setNext(step.next);
     if (step.referral?.kind === "crisis") {
       setCrisisOpen(true);
-      setStatus("paused");
+      setProgress("active");
+      holdRound(true);
       setFocusTarget("crisis");
     } else if (step.roundDone || !step.next) {
-      setStatus("done");
+      setProgress("done");
       setFocusTarget("end");
       finish(step.roundId, true);
     } else {
-      setStatus("active");
+      setProgress("active");
       setFocusTarget("answer");
     }
   }
@@ -549,7 +570,7 @@ export function Rehearsal() {
     } catch (e) {
       const message = errorMessage(e);
       setStartProblem({ message, timelineFirst: e instanceof ApiRequestError && e.code === "invalid_input" });
-      setStatus("failed");
+      setProgress("failed");
     }
   }
 
@@ -571,7 +592,8 @@ export function Rehearsal() {
       setItems([]);
       setRoundId(null);
     }
-    setStatus("starting");
+    setProgress("starting");
+    holdRound(false);
     setStartProblem(null);
     setArrival("dim");
     openedAt.current = nowMs();
@@ -614,16 +636,19 @@ export function Rehearsal() {
     const clientTurnId = same?.clientTurnId ?? crypto.randomUUID();
     const spokenMs = spoken?.spokenMs ?? same?.spokenMs;
     setPending({ clientTurnId, text, ...(spokenMs != null ? { spokenMs } : {}) });
-    const answeredAt = (answerStart.current || nowMs()) - roundStart.current;
-    answerStart.current = 0;
+    // Your line keeps its time, from the tap to talk; a typed answer takes the time it goes
+    const at = ((lineId ? listenSince : nowMs()) - roundStart.current) / 1000;
     setSlow(false);
-    setStatus("sending");
+    setProgress("sending");
     try {
       const step = await api("POST /turn", { body: { roundId, clientTurnId, text, ...(spokenMs != null ? { spokenMs } : {}) } });
       if (submissionRef.current !== submission) return;
       setDraft("");
       setPending(null);
-      addStep(step, { key: clientTurnId, turn: { seq: -1, speaker: "user", text, ...(spokenMs != null ? { spokenMs } : {}) }, at: answeredAt / 1000 });
+      setLineId(null);
+      // Your line in the record becomes the saved one, in its place
+      const userTurn: Item = { key: lineId ?? clientTurnId, turn: { seq: -1, speaker: "user", text, ...(spokenMs != null ? { spokenMs } : {}) }, at };
+      addStep(step, userTurn, clientTurnId);
     } catch (e) {
       if (submissionRef.current !== submission) return;
       setSlow(false);
@@ -633,12 +658,12 @@ export function Rehearsal() {
         setPending(null);
         setDraft("");
         setConflict(e.message);
-        setStatus("conflict");
+        setProgress("conflict");
         return;
       }
       const canRetry = !(e instanceof ApiRequestError && (e.code === "rate_limited" || e.code === "invalid_input"));
       setProblem({ message: errorMessage(e), canRetry });
-      setStatus("active");
+      setProgress("active");
     } finally {
       submission.sending = false;
     }
@@ -649,25 +674,40 @@ export function Rehearsal() {
     setLeaveOpen(false);
     submissionRef.current = null;
     stopVoice();
-    setStatus("ended");
+    setProgress("ended");
     setProblem(null);
     setFocusTarget("end");
     const answered = items.some((it) => "turn" in it && it.turn.speaker === "user");
     finish(roundId, answered, phase);
   }
 
+  /** Pauses the round, or lets it go on. */
+  function holdRound(on: boolean) {
+    pausedRef.current = on;
+    setPaused(on);
+  }
+
   function pause() {
-    // Words already heard stay as a draft for when the round goes on.
-    if (listenerRef.current) setDraft((d) => d || captionRef.current);
-    stopVoice();
-    setStatus("paused");
+    if (listenerRef.current) {
+      // Words already heard stay as a draft for when the round goes on.
+      setDraft((d) => d || captionRef.current);
+      stopVoice();
+    } else {
+      skipSpeech(); // an answer on its way stays in the record
+    }
+    holdRound(true);
     setFocusTarget("end");
   }
 
   function resume() {
     setCrisisOpen(false);
-    setStatus("active");
+    holdRound(false);
     setFocusTarget("answer");
+    const read = unread.current;
+    unread.current = null;
+    if (!read) return;
+    openSound(); // in the tap, as the reply is read now
+    read();
   }
 
   const inRound = status === "active" || status === "sending" || status === "paused";
@@ -681,6 +721,10 @@ export function Rehearsal() {
   // Who spoke last, so an answer is labelled for whoever asked
   const lastLine = [...items].reverse().find((it) => "turn" in it && it.turn.speaker !== "user");
   const askedBy = lastLine && "turn" in lastLine ? lastLine.turn.speaker : undefined;
+
+  const yourLine: Item | null = lineId
+    ? { key: lineId, turn: { seq: -1, speaker: "user", text: caption.settled }, at: (listenSince - startedAt) / 1000 }
+    : null;
 
   const crisis = status === "paused" && crisisOpen;
   // The cast's faces come from the part of the hearing and who is saying what, never from what was said (lib/cast.ts)
@@ -842,7 +886,7 @@ export function Rehearsal() {
               // While the care card is up the record rests under paper, kept in place for Keep practising
               <div className={crisis ? "round__record round__record--held" : "round__record"} inert={crisis} aria-hidden={crisis || undefined}>
               <Transcript ref={logRef}>
-                {items.map((item) => {
+                {(yourLine ? [...items, yourLine] : items).map((item) => {
                   if ("referral" in item) {
                     if (crisis && item === lastCrisisItem) return null;
                     return <ReferralCard key={item.key} referral={item.referral} />;
@@ -854,23 +898,14 @@ export function Rehearsal() {
                         speaker={turn.speaker}
                         seconds={item.at}
                         text={turn.text}
+                        interim={item === yourLine ? caption.guessing : undefined}
                         role={item.key === firstAdjudicatorKey ? "the Board member who decides" : undefined}
-                        status={speakingKey === item.key ? "speaking" : undefined}
-                        fresh={turn.speaker === "user" && item === lastUserItem}
+                        status={speakingKey === item.key ? "speaking" : item === yourLine && listening ? "listening" : undefined}
+                        fresh={item === yourLine || item === lastUserItem}
                       />
                     </div>
                   );
                 })}
-                {listening && (
-                  <TurnEntry
-                    speaker="user"
-                    seconds={(listenSince - startedAt) / 1000}
-                    text={caption.settled}
-                    interim={caption.guessing}
-                    status="listening"
-                    fresh
-                  />
-                )}
                 {problem && (
                   <Notice
                     kind="error"
@@ -884,7 +919,7 @@ export function Rehearsal() {
                     }
                   >
                     <p>{problem.message}</p>
-                    {problem.canRetry && <p className="rehearsal__retry-hint">Your answer is still in the box.</p>}
+                    {problem.canRetry && mode === "typed" && <p className="rehearsal__retry-hint">Your answer is still in the box.</p>}
                   </Notice>
                 )}
               </Transcript>
@@ -928,7 +963,7 @@ export function Rehearsal() {
                 mode={mode}
                 answering={answerLabel(next.turn, undefined, askedBy)}
                 timeLimitSec={next.timeLimitSec}
-                timeLeftSec={listening ? next.timeLimitSec - elapsed : next.timeLimitSec}
+                timeLeftSec={next.timeLimitSec - (listening || (status === "sending" && lineId) ? elapsed : 0)}
                 budget={<span className={words > wordBudget(next) ? "rehearsal__over" : undefined}>{budgetLine(words, next)}</span>}
                 hint={voiceProblem ?? (status === "sending" && slow ? "Getting the reply… Still working on it." : null)}
                 canUseMic={micOn}
@@ -939,9 +974,11 @@ export function Rehearsal() {
                 }}
                 onSend={() => void send()}
                 onMic={() => void (listening ? stopListening() : startListening())}
+                micRef={micRef}
                 onSkip={skipSpeech}
                 onToggleMode={() => {
                   if (listening) stopVoice();
+                  setLineId(null); // an answer that didn't send is in the box now
                   setTyping((t) => !t);
                   setFocusTarget("answer");
                 }}
