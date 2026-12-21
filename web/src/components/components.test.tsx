@@ -366,6 +366,79 @@ it("hangs each part by its icon, and brings a new part's card for three seconds 
   }
 });
 
+describe("a new part's card on a phone", () => {
+  // jsdom has no layout, so these stand in for it: the card 90px under the track's top, or at the window's top edge once
+  // it's pinned there; 110px tall whole and 60px with only its name
+  let trackAt = { top: 0, bottom: 0 };
+  let lines = { first: 0, newest: 0 };
+  let style: HTMLStyleElement;
+  beforeEach(() => {
+    vi.useFakeTimers();
+    style = document.head.appendChild(document.createElement("style"));
+    style.textContent = ".sb-partcard { top: 90px } .sb-partcard[data-pinned] { top: 0px }";
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(() => trackAt as DOMRect);
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+      return this.dataset.size === "name" ? 60 : 110;
+    });
+  });
+  afterEach(() => {
+    style.remove();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  async function newPart(at: typeof trackAt, over: typeof lines) {
+    [trackAt, lines] = [at, over];
+    const { PhaseTrack } = await import("./round");
+    const newLines = () => lines;
+    const { rerender } = render(<PhaseTrack phase="roll_call" newLines={newLines} />);
+    rerender(<PhaseTrack phase="applicant_case" newLines={newLines} />);
+    act(() => vi.advanceTimersByTime(20)); // the next frame, once the record has moved
+    return document.querySelector<HTMLElement>(".sb-partcard")!;
+  }
+  const place = (card: HTMLElement) => `${card.hasAttribute("data-pinned") ? "window" : "track"}, ${card.dataset.size}`;
+  const inView = { top: 20, bottom: 60 };
+  const away = { top: -340, bottom: -300 };
+
+  it.each([
+    ["hangs from the track while that's in view", inView, { first: 400, newest: 500 }, "track, whole"],
+    ["hangs from the window once the cover has scrolled away", away, { first: 200, newest: 300 }, "window, whole"],
+    ["shows only the part's name where the rest would cover the new lines", away, { first: 100, newest: 300 }, "window, name"],
+    ["still names the part where it can only clear the newest line", away, { first: -40, newest: 90 }, "window, name"],
+    ["stays away where even the name would cover the newest line", away, { first: -40, newest: 50 }, "window, none"],
+  ])("%s", async (_what, at, over, expected) => {
+    expect(place(await newPart(at, over))).toBe(expected);
+  });
+
+  it("follows the page while it's up, only ever getting smaller, and is still said once", async () => {
+    const card = await newPart(away, { first: 200, newest: 300 });
+    const live = screen.getByRole("status");
+    const said = live.textContent;
+    const scroll = (at: typeof trackAt, over: typeof lines) => {
+      [trackAt, lines] = [at, over];
+      window.dispatchEvent(new Event("scroll"));
+      return place(card);
+    };
+    expect(scroll(away, { first: 100, newest: 300 })).toBe("window, name"); // a new line came in under it
+    expect(scroll(away, { first: 400, newest: 500 })).toBe("window, name"); // room again, but no flicker
+    expect(scroll(inView, { first: 400, newest: 500 })).toBe("track, name"); // scrolled back up to the cover
+    expect(live.textContent).toBe(said);
+    expect(said).toBe("Tenant's side. You explain the problem. The adjudicator asks one question at a time.");
+  });
+
+  it("stays at the top of the view when an iPhone's keyboard slides it down the window", async () => {
+    const view = Object.assign(new EventTarget(), { offsetTop: 180 });
+    vi.stubGlobal("visualViewport", view);
+    const card = await newPart({ top: 60, bottom: 100 }, { first: 400, newest: 500 });
+    expect(place(card)).toBe("window, whole"); // the track is in the window, but above what can be seen
+    expect(card.style.getPropertyValue("--view-top")).toBe("180px");
+    view.offsetTop = 0;
+    view.dispatchEvent(new Event("scroll"));
+    expect(place(card)).toBe("track, whole");
+  });
+});
+
 it("on Before you start, lists the parts with none under way and no card", async () => {
   const { PhaseTrack } = await import("./round");
   render(<PhaseTrack phase="roll_call" before />);

@@ -29,7 +29,7 @@ Every open ticket: who owns it, what it needs first, and where it stands. For ph
 | State | ID | Task | Owner | Size | Needs | Due | Done when |
 |---|---|---|---|---|---|---|---|
 | ✅ | SB-97 | 🗄️ Replace a failed file in place | Kasra | S | SB-33, SB-56 | Dec 18 | A file that failed (too_many_pages or unreadable) is replaced through its row's "Choose another file": the new upload takes the same exhibit number and slot, and the failed object is deleted from S3; until it's replaced, failed files are left out of the pack, the round's case page and the timeline's exhibit picker (events already linked to one keep the link, which comes good on replacement), and `caseFacts` in api/src/hearing.ts passes only readable exhibits to the AI, so the adjudicator never cites and the score never counts a file the person can't see. The front end's side (the replace flow, skipping failed files, the button wrap at 1440) is in the same pull request |
-| ⏳ | SB-102 | 🎨 Keep focus on a file's row after a replace or retry | Mahyar | S | SB-97 | Dec 18 | After "Choose another file", "Try again" or "Try again for exhibit N", focus stays on that file's row, and a replaced row keeps its place while other files upload; no new words; checked by keyboard in Chromium and WebKit |
+| ✅ | SB-102 | 🎨 Keep focus on a file's row after a replace or retry | Mahyar | S | SB-97 | Dec 18 | After "Choose another file", "Try again" or "Try again for exhibit N", focus stays on that file's row, and a replaced row keeps its place while other files upload; no new words; checked by keyboard in Chromium and WebKit |
 | ⬜ | SB-57 | 🗄️ Hearing pack PDF | Kasra | M | SB-61 | Dec 20 | `GET /pack/:caseId` builds the PDF (timeline, exhibit list, notes, the approved checklist from `api/checklist.ts` for LTB T6 cases, free legal help links) into S3 and returns a 5-minute link |
 | ⬜ | SB-60 | 🧭 Gate 2 check | Mahyar | S | SB-57, SB-97 | Dec 21 | On production: a failed file is replaced in place, Download PDF shows on the pack screen and its link works, and the guard set passes on the live model; the result is in the ROADMAP status line; a miss is flagged the same day with its cut |
 
@@ -42,10 +42,10 @@ Every open ticket: who owns it, what it needs first, and where it stands. For ph
 | 🧭 Coordination | Mahyar | 1 | 0 of 1 |
 | ☁️ Hosting | Mahyar | 2 | 1 of 2 |
 | 🤖 AI | Mahyar | 3 | 2 of 3 |
-| 🎨 Front end | Mahyar | 3 | 2 of 3 |
+| 🎨 Front end | Mahyar | 4 | 3 of 4 |
 | 🗄️ Backend and data | Kasra | 1 | 0 of 1 |
 | 📣 Testers and writing | Kasra | 1 | 0 of 1 |
-| **Total** | | **11** | **5 of 11** |
+| **Total** | | **12** | **6 of 12** |
 
 | State | ID | Task | Owner | Size | Needs | Due | Done when |
 |---|---|---|---|---|---|---|---|
@@ -60,6 +60,7 @@ Every open ticket: who owns it, what it needs first, and where it stands. For ph
 | ⬜ | SB-107 | 🧭 Small Claims check, or the cut | Mahyar | S | SB-105, SB-106 | Dec 30 | On production, a Small Claims round runs from the timeline to the Clarity card on Mahyar's own account, with made-up files that are deleted afterwards. If it doesn't by Dec 30, Small Claims is cut: "coming later" comes off the screens and the README, and the cut is in the ROADMAP |
 | ⬜ | SB-110 | 📣 Article first draft | Kasra | M | SB-109 | Jan 3 | About 900 words in `docs/article.md`, under the six headings the Terms ask for (an overview of the build, why it matters, our "aha" moment, a tip or resource that helped, what we learned and would do differently, what it costs to run), with SB-109's real numbers and no made-up results; plain words and Canadian spelling; Mahyar edits it before it's published (SB-114) |
 | ✅ | SB-116 | 🎨 Two fixes from SB-105's walk | Mahyar | S | none | Dec 18 | In T6's Questions part, the answer box names whoever asked ("Your answer to the landlord's representative"); a long help card name no longer runs into the next line at 320 px; checked in Chromium and WebKit at 320, 390 and 1440 px |
+| ✅ | SB-117 | 🎨 Show each new part on phones | Mahyar | S | none | Dec 22 | On a phone, when the cover is scrolled off screen, the card that announces a new part shows at the top of the window for its three seconds; it never covers the answer box or the newest line, screen readers still hear each part once, reduced motion is respected, and there are no new words; checked over a whole round at 320 and 390 px in Chromium and WebKit, in Day and Night |
 
 ## Next: freeze and submission (Jan 4 to 14)
 
