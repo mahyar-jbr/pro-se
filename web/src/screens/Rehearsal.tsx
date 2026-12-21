@@ -350,8 +350,6 @@ export function Rehearsal() {
     if (!answer) {
       setProgress("active");
       setVoiceProblem("We didn't catch that. Try again, or type your answer.");
-      // Turned off for a moment, the mic lost its place on the keyboard
-      if (document.activeElement === document.body) setFocusTarget("mic");
       return;
     }
     setDraft({ ...answer, whole: true }); // stays if sending fails
@@ -431,7 +429,7 @@ export function Rehearsal() {
   const endRef = useRef<HTMLDivElement>(null);
   const logRef = useRef<HTMLDivElement>(null);
   const dockRef = useRef<HTMLFormElement>(null);
-  const [focusTarget, setFocusTarget] = useState<"answer" | "mic" | "crisis" | "end" | null>(null);
+  const [focusTarget, setFocusTarget] = useState<"answer" | "crisis" | "end" | null>(null);
 
   // On a laptop the round fills the window, so it opens at the top whatever the last screen's scroll was.
   useLayoutEffect(() => {
@@ -523,9 +521,12 @@ export function Rehearsal() {
 
   useEffect(() => {
     if (!focusTarget) return;
-    const el = { answer: answerRef, mic: micRef, crisis: crisisRef, end: endRef }[focusTarget].current;
-    el?.focus({ preventScroll: focusTarget === "answer" || focusTarget === "mic" });
     const box = answerRef.current;
+    // You answer in the box or with the mic. The mic takes focus only when it's nowhere, because the
+    // button you pressed has gone (Use the mic, Keep practising), never from something you moved on to
+    const mic = document.activeElement === document.body ? micRef.current : null;
+    const el = { answer: box ?? mic, crisis: crisisRef.current, end: endRef.current }[focusTarget];
+    el?.focus({ preventScroll: focusTarget === "answer" });
     if (box && el === box) {
       // A box that opens with words in it has its cursor in front of them: put it after, where typing goes on
       box.setSelectionRange(box.value.length, box.value.length);

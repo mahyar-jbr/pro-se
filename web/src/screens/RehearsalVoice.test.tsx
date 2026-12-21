@@ -91,7 +91,8 @@ it("reads replies in the adjudicator's voice, with a Speaking label and Skip; th
   expect(line.voice?.name).toBe("Clara");
   expect(screen.getByText("Speaking")).toBeTruthy();
   expect(screen.getByRole("img", { name: "The hearing room in morning light. The adjudicator is speaking." })).toBeTruthy();
-  expect((screen.getByRole("button", { name: "The mic is off while the reply plays" }) as HTMLButtonElement).disabled).toBe(true);
+  expect(mic().getAttribute("aria-label")).toBe("The mic is off while the reply plays");
+  expect(micIsOff()).toBe(true);
   expect((screen.getByRole("button", { name: "Type instead" }) as HTMLButtonElement).disabled).toBe(false); // typing still works
 
   expect(document.querySelector(".round")?.hasAttribute("data-mood")).toBe(false); // the light is on the speaker
@@ -104,7 +105,8 @@ it("reads replies in the adjudicator's voice, with a Speaking label and Skip; th
   // The same button, in the same place, is Your exhibits again: focus on Skip doesn't get lost
   expect(screen.getByRole("button", { name: "Your exhibits" })).toBe(skip);
   expect(document.activeElement).toBe(skip);
-  expect((screen.getByRole("button", { name: "Start answering" }) as HTMLButtonElement).disabled).toBe(false);
+  expect(mic().getAttribute("aria-label")).toBe("Start answering");
+  expect(micIsOff()).toBe(false);
   expect(document.querySelector(".round")?.getAttribute("data-mood")).toBe("yourturn"); // the warm pool on your seat
 });
 
@@ -321,7 +323,8 @@ it("reads replies only in voices on the device: with only network voices, nothin
   await new Promise((r) => setTimeout(r, 20));
   expect(speech.spoken.filter((u) => u.text)).toHaveLength(0);
   expect(screen.queryByText("Speaking")).toBeNull();
-  expect((screen.getByRole("button", { name: "Start answering" }) as HTMLButtonElement).disabled).toBe(false);
+  expect(mic().getAttribute("aria-label")).toBe("Start answering");
+  expect(micIsOff()).toBe(false);
   // As in a browser that can't speak: no switch for something that can't happen
   await userEvent.click(screen.getByRole("button", { name: "More" }));
   await screen.findByRole("dialog", { name: "More" });
@@ -358,7 +361,8 @@ it("with replies muted, the mouths still say the line, and the person can answer
   await vi.waitFor(() => expect(cast("adjudicator")?.hasAttribute("data-talking")).toBe(true));
   expect(speech.spoken.filter((u) => u.text)).toHaveLength(0);
   expect(screen.queryByText("Speaking")).toBeNull();
-  expect((screen.getByRole("button", { name: "Start answering" }) as HTMLButtonElement).disabled).toBe(false);
+  expect(mic().getAttribute("aria-label")).toBe("Start answering");
+  expect(micIsOff()).toBe(false);
 });
 
 it("asks for the natural voice by the line's number, and reads with the device's voice when it can't be had", async () => {
@@ -426,6 +430,7 @@ it("opens the sound in the Send tap when the round opened without one (a reload,
 });
 
 const mic = () => document.querySelector<HTMLButtonElement>(".sb-mic")!;
+const micIsOff = () => mic().getAttribute("aria-disabled") === "true";
 const box = () => screen.getByRole("textbox") as HTMLTextAreaElement;
 const clock = () => screen.getByRole("timer").textContent;
 /** Your newest line in the record. */
@@ -476,7 +481,7 @@ describe("from Stop to the reply", () => {
   function expectWaiting() {
     expect(screen.getByText("Getting the reply…")).toBeTruthy();
     expect(mic().getAttribute("aria-label")).toBe("Waiting for the reply");
-    expect(mic().disabled).toBe(true);
+    expect(micIsOff()).toBe(true);
   }
 
   afterEach(() => {
@@ -601,7 +606,7 @@ describe("from Stop to the reply", () => {
     expect(opened()).toBe(before + 1); // the tap opens the sound again, as an iPhone needs
     await vi.waitFor(() => expect(speech.isSpeaking()).toBe(true));
     expect(speech.spoken.at(-1)!.text).toMatch(/When did you first tell the landlord/);
-    expect(mic().disabled).toBe(true);
+    expect(micIsOff()).toBe(true);
   });
 
   it("keeps your words in the record when they don't send, and Try again sends them once", async () => {
@@ -665,28 +670,17 @@ describe("from Stop to the reply", () => {
     expect(yourLine()).toBeUndefined();
   });
 
-  it("gives the mic back, and your place on the keyboard, when nothing was heard", async () => {
+  it("gives the mic back when nothing was heard", async () => {
     await setup();
     await startRound();
-    const sayNothing = async () => {
-      await userEvent.click(await screen.findByRole("button", { name: "Start answering" }));
-      FakeRecognition.latest.stop = () => {};
-      await tapStop();
-      expectWaiting();
-      mic().blur(); // what a real browser does to a button that's turned off
-    };
-    await sayNothing();
-    await settle(FakeRecognition.latest);
-    expect(await screen.findByText("We didn't catch that. Try again, or type your answer.")).toBeTruthy();
+    const rec = await speakUp();
+    await tapStop();
+    expectWaiting();
+    await settle(rec);
+    expect(screen.getByText("We didn't catch that. Try again, or type your answer.")).toBeTruthy();
+    expect(micIsOff()).toBe(false);
     expect(yourLine()).toBeUndefined();
-    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Start answering" }));
     expect(turns).toHaveLength(0);
-    await sayNothing();
-    const more = screen.getByRole("button", { name: "More" });
-    more.focus(); // already somewhere else
-    await settle(FakeRecognition.latest);
-    expect(screen.getByRole("button", { name: "Start answering" })).toBeTruthy();
-    expect(document.activeElement).toBe(more);
   });
 
   /** What the server sends when someone sounds in distress. */
@@ -718,7 +712,8 @@ describe("from Stop to the reply", () => {
     expect(document.querySelector(".round__record")?.hasAttribute("inert")).toBe(true);
     act(() => speech.finish());
     await userEvent.click(screen.getByRole("button", { name: "Keep practising" }));
-    expect((screen.getByRole("button", { name: "Start answering" }) as HTMLButtonElement).disabled).toBe(false);
+    expect(mic().getAttribute("aria-label")).toBe("Start answering");
+  expect(micIsOff()).toBe(false);
     expect(speech.isSpeaking()).toBe(false); // nothing is read twice
     expect(yourWords()).toBe("I don't feel safe.");
   });
@@ -741,6 +736,115 @@ describe("from Stop to the reply", () => {
     act(() => speech.finish());
     await userEvent.click(screen.getByRole("button", { name: "Keep practising" }));
     expect(speech.isSpeaking()).toBe(false);
+  });
+
+  describe("by keyboard", () => {
+    let browser: MutationObserver;
+    beforeEach(() => {
+      // As browsers do and jsdom doesn't: a button that gets disabled loses focus
+      browser = new MutationObserver(() => {
+        const at = document.activeElement as HTMLElement | null;
+        if (at?.matches(":disabled")) at.blur();
+      });
+      browser.observe(document.body, { subtree: true, attributeFilter: ["disabled"] });
+    });
+    afterEach(() => browser.disconnect());
+
+    /** Goes to a button and presses it. */
+    async function press(name: string, key = "{Enter}") {
+      screen.getByRole("button", { name }).focus();
+      await userEvent.keyboard(key);
+    }
+
+    it.each([
+      ["Space", " "],
+      ["Enter", "{Enter}"],
+    ])("you stay on the mic from one answer to the next: %s does nothing while it's off, then opens it again", async (_, key) => {
+      const reply = gate();
+      const speech = await setup({ manualSpeech: true, turn: () => reply.opened });
+      await startRound();
+      await userEvent.click(await screen.findByRole("button", { name: "Skip" }));
+      const pressAgain = async () => {
+        await userEvent.keyboard(key);
+        expect(document.activeElement).toBe(mic());
+      };
+      await press("Start answering", key);
+      const rec = FakeRecognition.latest;
+      rec.stop = () => {};
+      act(() => rec.hear("I'm Sam Rivera, the tenant."));
+      await pressAgain(); // Stop
+      expectWaiting();
+      await pressAgain(); // the browser is still working out the last words
+      await settle(rec);
+      expectWaiting();
+      await pressAgain(); // the answer is on its way
+      reply.open();
+      await vi.waitFor(() => expect(speech.isSpeaking()).toBe(true));
+      await pressAgain(); // the reply is playing
+      expect(speech.isSpeaking()).toBe(true);
+      expect(FakeRecognition.instances).toHaveLength(1);
+      act(() => speech.finish());
+      await screen.findByRole("button", { name: "Start answering" });
+      await pressAgain();
+      expect(FakeRecognition.instances).toHaveLength(2);
+      expect(turns).toHaveLength(1);
+    });
+
+    it.each<[string, string[]]>([
+      ["the reply comes", ["I'm Sam Rivera, the tenant."]],
+      ["nothing was heard", []],
+    ])("you stay where you went while you waited, when %s", async (_, heard) => {
+      await setup();
+      await startRound();
+      const rec = await speakUp(...heard);
+      await tapStop();
+      const more = screen.getByRole("button", { name: "More" });
+      more.focus();
+      await settle(rec);
+      await screen.findByRole("button", { name: "Start answering" });
+      expect(document.activeElement).toBe(more);
+    });
+
+    it("you're back on Pause after a pause", async () => {
+      await setup();
+      await startRound();
+      await speakUp("The heat stopped");
+      await press("Pause the round");
+      await press("Keep practising");
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Pause the round" }));
+    });
+
+    it.each<[name: string, where: string, goThere: () => unknown]>([
+      ["Use the mic", "under the box", () => press("Type instead")],
+      [
+        "Keep practising",
+        "back from another app",
+        () => {
+          page("hidden");
+          page("visible");
+        },
+      ],
+      [
+        "Keep practising",
+        "on the care card",
+        async () => {
+          const rec = await speakUp("I don't feel safe.");
+          await tapStop();
+          await settle(rec);
+          await screen.findByText(CRISIS_TEXT);
+        },
+      ],
+    ])("you're on the mic when the button you pressed has gone: %s, %s", async (name, _, goThere) => {
+      await setup({ turn: distress });
+      await startRound();
+      (await screen.findByRole("button", { name: "Start answering" })).focus();
+      await goThere();
+      await press(name);
+      expect(document.activeElement).toBe(mic());
+      const mics = FakeRecognition.instances.length;
+      await userEvent.keyboard(" ");
+      expect(FakeRecognition.instances).toHaveLength(mics + 1);
+    });
   });
 });
 

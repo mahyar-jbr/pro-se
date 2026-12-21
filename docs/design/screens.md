@@ -56,8 +56,9 @@ ready ──tap mic──► listening ──tap stop──► waiting ──►
 - **Ready:** "Tap the mic and answer out loud." The timer shows the limit for this answer: 3 minutes for the opening, 1 minute after that.
 - **Listening:** the mic is a stop button now, with a ring that moves with the voice. Words appear in the person's turn as they're heard; dates get the highlighter and exhibit numbers the sticker. The turn comes into view as the mic opens, and its newest words stay above the answer box as it grows. Someone who scrolls up to reread is left there until they scroll back down to their words.
 - **Interrupted** (a pause, a call, the screen locking, a lost connection): the words so far stay in the record and the timer holds. The next tap on the mic goes on from them, in the same turn, and Stop sends all of it. If nothing new is heard, nothing is sent and the words stay.
-- **Waiting:** "Getting the reply…", from the tap on Stop until the reply comes. The person's words stay in the record while the browser settles the last of them, and the timer holds. The mic can't be tapped; **Type instead** waits too.
+- **Waiting:** "Getting the reply…", from the tap on Stop until the reply comes. The person's words stay in the record while the browser settles the last of them, and the timer holds. The mic is off; **Type instead** waits too.
 - **Speaking:** the reply arrives as a new turn and is read aloud, if that setting is on. The mic stays off so it never hears the reply. **Skip** stops the voice.
+- **By keyboard:** focus stays on the mic from one answer to the next, so Space or Enter opens it again when it's the person's turn. While the mic is off they do nothing. Someone who has moved to another control keeps their place. When the button they pressed goes away (**Use the mic**, or **Keep practising** after leaving the page or on the crisis card), focus goes to the mic.
 - **Over time:** the timer reads "+0:12 over" in ink and keeps counting. Nothing flashes or stops the person.
 - **Who's speaking:** the hearing table lights the speaker's placard on every turn, and a polite live region says it in words.
 - **Phases:** the phase track moves on when the adjudicator does. The last part is Closing; after it the round ends by itself. Each new part brings its card for three seconds. On a phone the card hangs from the cover, or from the top of the window once the record has scrolled the cover away. It never covers the newest line or the answer box: where room is short it shows only the part's name, and where there's none it stays away.
@@ -75,7 +76,7 @@ ready ──tap mic──► listening ──tap stop──► waiting ──►
 ## 6. When the hearing steps aside
 
 - **Advice or a prediction** ("Will I win?"): the adjudicator says, in role, that they can't advise, and the free legal help card settles into the transcript (AdviceLine). The next question follows. Nothing is scored.
-- **Distress:** the round pauses and the crisis card replaces the dock (Paused). The clock stops. **Go back to the practice** returns to the same question.
+- **Distress:** the round pauses and the crisis card replaces the dock (Paused). The clock stops. **Keep practising** returns to the same question.
 - Both use the guard's fixed copy, word for word.
 
 ## 7. Leaving and ending a round
