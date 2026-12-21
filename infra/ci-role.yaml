@@ -9,12 +9,16 @@ Description: >-
 Parameters:
   Repository:
     Type: String
-    Default: mahyar-jbr@107087318/shadowbox@1487377772
+    Default: mahyar-jbr@107087318/pro-se@1487377772
     Description: >-
       The repository part of GitHub's OIDC subject. This repository uses GitHub's
       immutable subject, which adds the owner's and the repository's IDs, so a renamed
       or re-created repository can't take its place. Read it with
       `gh api repos/mahyar-jbr/shadowbox/actions/oidc/customization/sub`.
+  FormerRepository:
+    Type: String
+    Default: mahyar-jbr@107087318/shadowbox@1487377772
+    Description: The same repository under its old name, trusted only while it is renamed.
   CreateOidcProvider:
     Type: String
     AllowedValues: ["true", "false"]
@@ -47,7 +51,9 @@ Resources:
             Condition:
               StringEquals:
                 token.actions.githubusercontent.com:aud: sts.amazonaws.com
-                token.actions.githubusercontent.com:sub: !Sub repo:${Repository}:environment:guard-live
+                token.actions.githubusercontent.com:sub:
+                  - !Sub repo:${Repository}:environment:guard-live
+                  - !Sub repo:${FormerRepository}:environment:guard-live
       Policies:
         - PolicyName: nova-2-lite-only
           PolicyDocument:
