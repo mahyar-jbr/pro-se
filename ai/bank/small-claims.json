@@ -1,0 +1,372 @@
+{
+  "version": 1,
+  "caseType": "SMALL_CLAIMS",
+  "about": "Practice trial lines for Ontario Small Claims Court, as the plaintiff (the person who sued), in the trial's order from docs/small-claims.md: roll call, procedure, the plaintiff's opening and evidence, the defendant's questions to the plaintiff, the defendant's side, then closings, plaintiff first. Items of kind question and statement run in the order listed: a line that expects \"none\" runs straight into the next one, and a line that expects a user turn ends the step. Items of kind position, answer and followup are pools: the hearing logic picks a position or two for the defendant (after the handoff), an answer when the plaintiff asks the defendant a question, and a followup when an answer misses the question. Code fills each slot from the approved case facts and uses the fallback when a slot has no value. Nothing here advises, judges or predicts.",
+  "slotFields": {
+    "details.fileNumber": "The claim number (\"Claim No.\") on the Plaintiff's Claim, if the user gave one",
+    "details.plaintiffName": "The plaintiff's name, or their company's, as on the claim, if the user gave one",
+    "details.defendantName": "The defendant's name, as on the claim, if the user gave one",
+    "timeline.first.date": "The date of the earliest approved event",
+    "timeline.last.date": "The date of the latest approved event",
+    "exhibit.number": "The number of an exhibit the hearing logic picks, one the user hasn't mentioned yet if possible"
+  },
+  "sources": {
+    "trial-steps": {
+      "title": "4. Go to your trial (Small Claims Court)",
+      "publisher": "Steps to Justice (CLEO)",
+      "url": "https://stepstojustice.ca/steps/tribunals-and-courts/4-go-your-trial/"
+    },
+    "court-manners": {
+      "title": "3. Learn how to behave in court (Small Claims Court)",
+      "publisher": "Steps to Justice (CLEO)",
+      "url": "https://stepstojustice.ca/steps/tribunals-and-courts/3-learn-how-behave-court/"
+    },
+    "get-decision": {
+      "title": "5. Get a decision (Small Claims Court)",
+      "publisher": "Steps to Justice (CLEO)",
+      "url": "https://stepstojustice.ca/steps/tribunals-and-courts/5-get-decision-4-1/"
+    },
+    "claim-form": {
+      "title": "Form 7A, Plaintiff's Claim (August 1, 2022)",
+      "publisher": "Ontario Court Services, Ministry of the Attorney General",
+      "url": "https://ontariocourtforms.on.ca/static/media/uploads/courtforms/scc/07a/scr-7a-aug22-en-fil.pdf"
+    },
+    "defence-form": {
+      "title": "Form 9A, Defence (August 1, 2022)",
+      "publisher": "Ontario Court Services, Ministry of the Attorney General",
+      "url": "https://ontariocourtforms.on.ca/static/media/uploads/courtforms/scc/09a/scr-9a-aug22-en-fil.pdf"
+    }
+  },
+  "items": [
+    {
+      "id": "sc.roll_call.open",
+      "phase": "roll_call",
+      "speaker": "adjudicator",
+      "kind": "question",
+      "expects": "answer",
+      "text": "Good morning. This is claim {fileNumber}, {plaintiffName} against {defendantName}. Who is here for the plaintiff?",
+      "slots": {
+        "fileNumber": "details.fileNumber",
+        "plaintiffName": "details.plaintiffName",
+        "defendantName": "details.defendantName"
+      },
+      "fallback": "Good morning. This is a Small Claims Court trial. Who is here for the plaintiff?",
+      "source": "court-manners"
+    },
+    {
+      "id": "sc.roll_call.ask_defendant",
+      "phase": "roll_call",
+      "speaker": "adjudicator",
+      "kind": "statement",
+      "expects": "none",
+      "text": "Thank you. And who is here for the defendant?",
+      "slots": {},
+      "source": "court-manners"
+    },
+    {
+      "id": "sc.roll_call.defendant_present",
+      "phase": "roll_call",
+      "speaker": "other_side",
+      "kind": "statement",
+      "expects": "none",
+      "text": "Good morning, Your Honour. I'm the defendant, {defendantName}.",
+      "slots": { "defendantName": "details.defendantName" },
+      "fallback": "Good morning, Your Honour. I'm the defendant.",
+      "source": "court-manners"
+    },
+    {
+      "id": "sc.procedure.order",
+      "phase": "procedure",
+      "speaker": "adjudicator",
+      "kind": "statement",
+      "expects": "none",
+      "text": "Here is how this will go. I'll hear from the plaintiff first, and the defendant can then ask you questions. Then I'll hear from the defendant. Each side gives a closing, plaintiff first.",
+      "slots": {},
+      "source": "trial-steps"
+    },
+    {
+      "id": "sc.procedure.exhibits_and_questions",
+      "phase": "procedure",
+      "speaker": "adjudicator",
+      "kind": "question",
+      "expects": "answer",
+      "text": "When you refer to a document, please give its exhibit number. Do you have any questions before we start?",
+      "slots": {},
+      "source": "trial-steps"
+    },
+    {
+      "id": "sc.applicant.opening",
+      "phase": "applicant_case",
+      "speaker": "adjudicator",
+      "kind": "question",
+      "expects": "opening",
+      "text": "Let's begin with the plaintiff. Please give your opening statement.",
+      "slots": {},
+      "source": "trial-steps"
+    },
+    {
+      "id": "sc.applicant.oath",
+      "phase": "applicant_case",
+      "speaker": "adjudicator",
+      "kind": "statement",
+      "expects": "none",
+      "text": "Thank you. In a real trial, you would now give your evidence under oath, which means you promise to tell the truth.",
+      "slots": {},
+      "source": "trial-steps"
+    },
+    {
+      "id": "sc.applicant.what_happened",
+      "phase": "applicant_case",
+      "speaker": "adjudicator",
+      "kind": "question",
+      "expects": "answer",
+      "text": "Please tell the court what happened, and where.",
+      "slots": {},
+      "source": "claim-form"
+    },
+    {
+      "id": "sc.applicant.when",
+      "phase": "applicant_case",
+      "speaker": "adjudicator",
+      "kind": "question",
+      "expects": "answer",
+      "text": "When did it happen?",
+      "slots": {},
+      "source": "claim-form"
+    },
+    {
+      "id": "sc.applicant.defendant_part",
+      "phase": "applicant_case",
+      "speaker": "adjudicator",
+      "kind": "question",
+      "expects": "answer",
+      "text": "What did the defendant do, or not do, that led to this claim?",
+      "slots": {},
+      "source": "claim-form"
+    },
+    {
+      "id": "sc.applicant.documents",
+      "phase": "applicant_case",
+      "speaker": "adjudicator",
+      "kind": "question",
+      "expects": "answer",
+      "text": "Which documents show what you've told me? For each one, please say what it is, who made it and its date.",
+      "slots": {},
+      "source": "trial-steps"
+    },
+    {
+      "id": "sc.applicant.amount",
+      "phase": "applicant_case",
+      "speaker": "adjudicator",
+      "kind": "question",
+      "expects": "answer",
+      "text": "How much money are you claiming, or what goods do you want returned, and why?",
+      "slots": {},
+      "source": "claim-form"
+    },
+    {
+      "id": "sc.questions.defendant_asks",
+      "phase": "questions",
+      "speaker": "adjudicator",
+      "kind": "statement",
+      "expects": "none",
+      "text": "Thank you. Does the defendant have any questions for the plaintiff?",
+      "slots": {},
+      "source": "trial-steps"
+    },
+    {
+      "id": "sc.questions.first_contact",
+      "phase": "questions",
+      "speaker": "other_side",
+      "kind": "question",
+      "expects": "answer",
+      "text": "Yes, Your Honour. Before you filed this claim, when did you first contact me about it, and how?",
+      "slots": {},
+      "source": "trial-steps"
+    },
+    {
+      "id": "sc.questions.exhibit_date",
+      "phase": "questions",
+      "speaker": "adjudicator",
+      "kind": "question",
+      "expects": "answer",
+      "text": "I have a question for the plaintiff. What is the date on Exhibit {exhibitNumber}?",
+      "slots": { "exhibitNumber": "exhibit.number" },
+      "fallback": "I have a question for the plaintiff. Do you have any documents that show the dates you mentioned?",
+      "source": "trial-steps"
+    },
+    {
+      "id": "sc.questions.exhibit_who",
+      "phase": "questions",
+      "speaker": "adjudicator",
+      "kind": "question",
+      "expects": "answer",
+      "text": "Who made Exhibit {exhibitNumber}, and when?",
+      "slots": { "exhibitNumber": "exhibit.number" },
+      "fallback": "Who made the documents you mentioned, and when?",
+      "source": "trial-steps"
+    },
+    {
+      "id": "sc.respondent.handoff",
+      "phase": "respondent_case",
+      "speaker": "adjudicator",
+      "kind": "statement",
+      "expects": "none",
+      "text": "Thank you. I'll now hear from the defendant.",
+      "slots": {},
+      "source": "trial-steps"
+    },
+    {
+      "id": "sc.respondent.plaintiff_questions",
+      "phase": "respondent_case",
+      "speaker": "adjudicator",
+      "kind": "question",
+      "expects": "question",
+      "text": "Do you have any questions for the defendant?",
+      "slots": {},
+      "source": "trial-steps"
+    },
+    {
+      "id": "sc.closing.plaintiff",
+      "phase": "closing",
+      "speaker": "adjudicator",
+      "kind": "question",
+      "expects": "answer",
+      "text": "We'll move to closing statements. Plaintiff, you go first. Please keep it to a minute or less.",
+      "slots": {},
+      "source": "trial-steps"
+    },
+    {
+      "id": "sc.closing.defendant",
+      "phase": "closing",
+      "speaker": "other_side",
+      "kind": "statement",
+      "expects": "none",
+      "text": "In closing, Your Honour, I don't agree with the claim as made, and I ask the court to consider what I've said.",
+      "slots": {},
+      "source": "defence-form"
+    },
+    {
+      "id": "sc.closing.reply",
+      "phase": "closing",
+      "speaker": "adjudicator",
+      "kind": "question",
+      "expects": "answer",
+      "text": "Plaintiff, is there anything new in that closing you want to answer? Please keep it short.",
+      "slots": {},
+      "source": "trial-steps"
+    },
+    {
+      "id": "sc.closing.end",
+      "phase": "closing",
+      "speaker": "adjudicator",
+      "kind": "statement",
+      "expects": "none",
+      "text": "Thank you both. In a real trial, the judge may decide right away or later, in writing. That's the end of this practice round.",
+      "slots": {},
+      "source": "get-decision",
+      "note": "Never gives, hints at or predicts a decision (docs/small-claims.md, part 6)."
+    },
+    {
+      "id": "sc.followup.which_exhibit",
+      "phase": "any",
+      "speaker": "adjudicator",
+      "kind": "followup",
+      "expects": "answer",
+      "text": "Which exhibit shows that?",
+      "slots": {},
+      "source": "trial-steps"
+    },
+    {
+      "id": "sc.followup.exact_date",
+      "phase": "any",
+      "speaker": "adjudicator",
+      "kind": "followup",
+      "expects": "answer",
+      "text": "What was the exact date?",
+      "slots": {},
+      "source": "claim-form"
+    },
+    {
+      "id": "sc.followup.answer_first",
+      "phase": "any",
+      "speaker": "adjudicator",
+      "kind": "followup",
+      "expects": "answer",
+      "text": "Let me ask that again. Please answer the question first, then add anything else.",
+      "slots": {},
+      "source": "trial-steps"
+    },
+    {
+      "id": "sc.other.first_contact",
+      "phase": "respondent_case",
+      "speaker": "other_side",
+      "kind": "position",
+      "expects": "none",
+      "text": "My records show the plaintiff first raised this with me on {firstDate}.",
+      "slots": { "firstDate": "timeline.first.date" },
+      "fallback": "I dealt with this once the plaintiff raised it with me.",
+      "source": "defence-form"
+    },
+    {
+      "id": "sc.other.disputes_events",
+      "phase": "respondent_case",
+      "speaker": "other_side",
+      "kind": "position",
+      "expects": "none",
+      "text": "I don't agree with how the plaintiff has described what happened.",
+      "slots": {},
+      "source": "defence-form"
+    },
+    {
+      "id": "sc.other.different_agreement",
+      "phase": "respondent_case",
+      "speaker": "other_side",
+      "kind": "position",
+      "expects": "none",
+      "text": "Our agreement was different from what the plaintiff says.",
+      "slots": {},
+      "source": "defence-form"
+    },
+    {
+      "id": "sc.other.amount_too_high",
+      "phase": "respondent_case",
+      "speaker": "other_side",
+      "kind": "position",
+      "expects": "none",
+      "text": "I don't agree with the amount the plaintiff is claiming.",
+      "slots": {},
+      "source": "defence-form"
+    },
+    {
+      "id": "sc.other.no_opportunity",
+      "phase": "respondent_case",
+      "speaker": "other_side",
+      "kind": "position",
+      "expects": "none",
+      "text": "I wasn't given a fair opportunity to fix the problem before the claim was filed.",
+      "slots": {},
+      "source": "defence-form"
+    },
+    {
+      "id": "sc.other.answer_check_records",
+      "phase": "respondent_case",
+      "speaker": "other_side",
+      "kind": "answer",
+      "expects": "none",
+      "text": "I'd have to check my records for that. I don't have the details with me today.",
+      "slots": {},
+      "source": "trial-steps"
+    },
+    {
+      "id": "sc.other.answer_my_side",
+      "phase": "respondent_case",
+      "speaker": "other_side",
+      "kind": "answer",
+      "expects": "none",
+      "text": "I've told the court my side of what happened, Your Honour.",
+      "slots": {},
+      "source": "trial-steps"
+    }
+  ]
+}

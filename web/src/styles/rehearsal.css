@@ -1,5 +1,12 @@
 /* The round: the record on the page, and the answer dock pinned to the bottom. */
 
+/* The round keeps its own place: new lines and your own words scroll into view (Rehearsal.tsx). Left to
+   hold the page still by itself, Safari takes the new part's card folding away for the page moving,
+   and scrolls up 10px. */
+.round {
+  overflow-anchor: none;
+}
+
 /* The round's bar: Back, the round over the case's name (Paused while paused) in the middle, then
    Pause and More. Pause is one tap in the same place in every state; while paused it shows
    pressed, filled, and only Keep practising resumes. */

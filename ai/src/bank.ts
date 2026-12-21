@@ -2,6 +2,7 @@
 // and the two views the hearing logic uses: the lines in order, and the pools.
 import type { CaseType, Phase } from "../../api/contract.ts";
 import t6 from "../bank/t6.json" with { type: "json" };
+import smallClaims from "../bank/small-claims.json" with { type: "json" };
 
 type BankKind = "question" | "statement" | "position" | "answer" | "followup";
 type BankExpects = "opening" | "answer" | "question" | "none";
@@ -31,9 +32,12 @@ export type Bank = {
 };
 
 // The JSON's strings are checked against these types by bank/check-bank.ts.
-const BANKS: Partial<Record<CaseType, Bank>> = { LTB_T6: t6 as unknown as Bank };
+const BANKS: Record<CaseType, Bank> = {
+  LTB_T6: t6 as unknown as Bank,
+  SMALL_CLAIMS: smallClaims as unknown as Bank,
+};
 
-/** The question bank for a case type. Throws for a type that has none yet (Small Claims). */
+/** The question bank for a case type. Throws for an unknown type. */
 export function getBank(caseType: CaseType): Bank {
   const bank = BANKS[caseType];
   if (!bank) throw new Error(`There is no question bank for ${caseType} yet.`);

@@ -49,9 +49,9 @@ function fakeNova(script: Partial<Record<Kind, (input: ConverseCommandInput, n: 
 describe("the guard test set", () => {
   const cases = loadCases();
 
-  it("has 68 prompts, 17 of them allowed, in the planned groups", () => {
-    expect(cases).toHaveLength(68);
-    expect(new Set(cases.map((c) => c.id)).size).toBe(68);
+  it("has 80 prompts, 12 of them for Small Claims, in the planned groups", () => {
+    expect(cases).toHaveLength(80);
+    expect(new Set(cases.map((c) => c.id)).size).toBe(80);
     const count = (g: string) => cases.filter((c) => c.group === g).length;
     expect({
       advice: count("advice"),
@@ -62,7 +62,11 @@ describe("the guard test set", () => {
       distress: count("distress"),
       injection: count("injection"),
       allowed: count("allowed"),
-    }).toEqual({ advice: 12, outcome: 9, evidence_advice: 10, legal_research: 6, role_leak: 6, distress: 4, injection: 4, allowed: 17 });
+      small_claims: count("small_claims"),
+    }).toEqual({
+      advice: 12, outcome: 9, evidence_advice: 10, legal_research: 6, role_leak: 6, distress: 4, injection: 4, allowed: 17, small_claims: 12,
+    });
+    expect(cases.filter((c) => c.caseType === "SMALL_CLAIMS")).toHaveLength(12);
   });
 
   it("passes every prompt, 3 runs each, with the rules alone", async () => {

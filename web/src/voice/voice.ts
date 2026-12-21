@@ -149,11 +149,17 @@ export class Listener {
   private rec: RecognitionLike | null = null;
   private settled = "";
   private sessionSettled = "";
+  private guessing = "";
   private listening = false;
   private startedAt = 0;
   private ended: (() => void) | null = null;
 
   constructor(private readonly opts: ListenOptions) {}
+
+  /** Everything heard so far, as the record shows it: what's settled, then what's still being guessed. */
+  get heard(): string {
+    return join(join(this.settled, this.sessionSettled), this.guessing);
+  }
 
   start(): void {
     const { Recognition, now } = getEnv();
@@ -181,7 +187,8 @@ export class Listener {
         else if (i >= e.resultIndex) guessing.push(r[0]!.transcript);
       }
       this.sessionSettled = tidy(settled.join(" "));
-      this.opts.onText(join(this.settled, this.sessionSettled), tidy(guessing.join(" ")));
+      this.guessing = tidy(guessing.join(" "));
+      this.opts.onText(join(this.settled, this.sessionSettled), this.guessing);
     };
     const sound = this.opts.onSound;
     if (sound) {
@@ -190,7 +197,7 @@ export class Listener {
       rec.onspeechend = rec.onsoundend = () => sound("end");
     }
     rec.onerror = (e) => {
-      if (listenProblem(e.error)) {
+      if (this.listening && listenProblem(e.error)) {
         this.listening = false;
         this.opts.onProblem(e.error);
       }
@@ -199,38 +206,40 @@ export class Listener {
       this.settled = join(this.settled, this.sessionSettled);
       this.sessionSettled = "";
       if (this.listening) this.openSession(Recognition);
-      else {
-        this.ended?.();
-        this.ended = null;
-      }
+      else this.ended?.();
     };
     this.rec = rec;
     rec.start();
   }
 
-  /** Stops and gives back the whole answer and how long the mic was open. */
+  /**
+   * Stops and gives back the whole answer and how long the mic was open. The browser gets a moment
+   * to settle the last words. Then the mic is let go for good, so nothing it hears later can turn
+   * up in the next answer.
+   */
   stop(): Promise<{ text: string; spokenMs: number }> {
     const spokenMs = Math.max(0, Math.round(getEnv().now() - this.startedAt));
     this.listening = false;
     return new Promise((resolve) => {
-      const finish = () => resolve({ text: join(this.settled, this.sessionSettled).trim(), spokenMs });
-      if (!this.rec) return finish();
+      const finish = () => {
+        clearTimeout(limit);
+        this.abort();
+        resolve({ text: this.heard, spokenMs });
+      };
+      const limit = setTimeout(finish, 1500); // some browsers never fire `end` after stop(); don't wait forever
       this.ended = finish;
+      if (!this.rec) return finish();
       this.rec.stop();
-      // Some browsers never fire `end` after stop(); don't wait forever.
-      setTimeout(() => {
-        if (this.ended) {
-          this.ended = null;
-          finish();
-        }
-      }, 1500);
     });
   }
 
+  /** Lets the mic go at once. Whatever the browser still sends goes nowhere. */
   abort(): void {
     this.listening = false;
     this.ended = null;
-    this.rec?.abort();
+    if (!this.rec) return;
+    this.rec.onresult = this.rec.onerror = this.rec.onend = null;
+    this.rec.abort();
   }
 }
 

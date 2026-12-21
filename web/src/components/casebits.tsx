@@ -276,9 +276,14 @@ export function ExhibitItem(props: {
   state?: "uploading" | "reading" | "failed";
   children?: ReactNode;
   fresh?: boolean;
+  /** The row can take focus from script, for when its button goes away while the file is worked on. */
+  focusable?: boolean;
 }) {
   return (
-    <li className={["sb-file", props.state && `sb-file--${props.state}`, props.fresh && "sb-file--fresh"].filter(Boolean).join(" ")}>
+    <li
+      className={["sb-file", props.state && `sb-file--${props.state}`, props.fresh && "sb-file--fresh"].filter(Boolean).join(" ")}
+      tabIndex={props.focusable ? -1 : undefined}
+    >
       <DocSheet kind={props.kind} src={props.thumb} />
       {props.number !== undefined && <span className="exhibit-tab sb-file__sticker">Exhibit {props.number}</span>}
       <p className="sb-file__title">{props.title}</p>

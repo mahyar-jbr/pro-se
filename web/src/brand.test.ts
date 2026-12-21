@@ -6,6 +6,8 @@ import { URL as NodeURL, fileURLToPath } from "node:url";
 const web = (path: string) => fileURLToPath(new NodeURL(`../${path}`, import.meta.url));
 const head = readFileSync(web("index.html"), "utf8");
 const publicFile = (src: string) => web(`public${src}`);
+/** The public address. The old one, shadowbox.amplify.app, serves the same site for old links. */
+const SITE = "https://pro-se.amplify.app";
 
 /** A meta tag's content, by its name or property. */
 const meta = (key: string) => new RegExp(`<meta (?:name|property)="${key}" content="([^"]*)"`).exec(head)?.[1];
@@ -28,7 +30,7 @@ it("links the favicon, its PNG fallback, the home screen icon and the manifest, 
 });
 
 it("gives link previews the share image at its real size, with the page's own description", () => {
-  const image = "https://shadowbox.amplify.app/art/brand/social-prose.png";
+  const image = `${SITE}/art/brand/social-prose.png`;
   const alt = "Pro Se: Rehearse your hearing out loud. A practice tool, not legal advice.";
   expect(meta("og:image")).toBe(image); // crawlers need the full address
   expect(meta("twitter:image")).toBe(image);
@@ -44,7 +46,7 @@ it("gives link previews the share image at its real size, with the page's own de
   const title = /<title>([^<]+)<\/title>/.exec(head)?.[1];
   expect(title).toBe("Pro Se: rehearse your hearing out loud");
   expect(meta("og:site_name")).toBe("Pro Se");
-  expect(meta("og:url")).toBe("https://shadowbox.amplify.app/");
+  expect(meta("og:url")).toBe(`${SITE}/`);
   expect([meta("og:title"), meta("twitter:title")]).toEqual([title, title]);
 });
 
@@ -70,4 +72,14 @@ it("uses Pro Se as the managed auth email name while retaining the Amplify app n
   const config = readFileSync(web("../amplify.jsonc"), "utf8");
   expect([...config.matchAll(/"appName"\s*:\s*"([^"]+)"/g)].map((match) => match[1])).toEqual(["Pro Se", "Pro Se"]);
   expect(config).toMatch(/"name"\s*:\s*"shadowbox"/);
+});
+
+it("serves the public address from an app with no backend, whose pages production's sign-in trusts", () => {
+  const [main, copy] = ["../amplify.jsonc", "../amplify.site.jsonc"].map((path) => readFileSync(web(path), "utf8")) as [string, string];
+  expect(copy).toMatch(/"name"\s*:\s*"pro-se"/);
+  expect(copy).not.toMatch(/"backend"\s*:/); // a third backend is more than the Basic plan allows
+  const deepLinks = (config: string) => /"spa_fallback"\s*:\s*"([^"]+)"/.exec(config)?.[1];
+  expect(deepLinks(copy)).toBe("/index.html");
+  expect(deepLinks(copy)).toBe(deepLinks(main));
+  expect(main).toContain(`"trustedOrigins": ["${SITE}"]`);
 });

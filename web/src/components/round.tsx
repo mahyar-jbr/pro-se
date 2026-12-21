@@ -263,6 +263,12 @@ const PART_ICONS: Record<Phase, LucideIcon> = {
 const CARD_MS = 3000;
 const FOLD_MS = 200;
 
+/** Where the lines that came with a new part start in the window, and the newest of them. The answer box counts where it's higher. */
+export type NewLines = { first: number; newest: number };
+
+/** The space a phone's card keeps above those lines. */
+const CARD_GAP = 8;
+
 /**
  * The parts of the hearing, in order, each with its divider icon: done ones ticked, the current
  * one open. On a phone they hang from the cover as binder dividers, the current one named; on a
@@ -270,9 +276,11 @@ const FOLD_MS = 200;
  * moves to a new part, its card drops in from the track for three seconds, then folds back into
  * it, and a polite live region reads the part's name and line. Screen readers also get the part
  * and what's next in one sentence. `before`, on Before you start, marks the first part without
- * saying it's under way. The parts and their order follow the kind of hearing.
+ * saying it's under way. The parts and their order follow the kind of hearing. On a phone the record
+ * scrolls the cover away, so `newLines` lets the card drop from the top of the window instead, clear
+ * of what was just said.
  */
-export function PhaseTrack(props: { phase: Phase; before?: boolean; caseType?: CaseType }) {
+export function PhaseTrack(props: { phase: Phase; before?: boolean; caseType?: CaseType; newLines?: (() => NewLines | null) | undefined }) {
   const parts = partsFor(props.caseType);
   const index = Math.max(
     0,
@@ -299,6 +307,49 @@ export function PhaseTrack(props: { phase: Phase; before?: boolean; caseType?: C
   const carded = card ? parts[card.index]! : null;
   const CardIcon = carded ? PART_ICONS[carded.id] : null;
 
+  // On a phone the card hangs from the track while that's in view, else from the window's top edge.
+  // It shows whole where it clears every new line. Where room is short only the part's name shows,
+  // and where even that would cover the newest line, nothing does.
+  const track = useRef<HTMLElement>(null);
+  const cardBox = useRef<HTMLDivElement>(null);
+  const cardIndex = card?.index;
+  const { newLines } = props;
+  useEffect(() => {
+    if (cardIndex === undefined || !newLines) return;
+    let step = 0; // only ever forward while the card is up, so it never flickers
+    const place = () => {
+      const box = cardBox.current;
+      const from = track.current?.getBoundingClientRect();
+      const lines = newLines();
+      if (!box || !from || !lines) return;
+      const top = window.visualViewport?.offsetTop ?? 0; // an iPhone's keyboard slides the view down the window
+      const pinned = from.bottom < top;
+      box.toggleAttribute("data-pinned", pinned);
+      box.style.setProperty("--view-top", `${top}px`);
+      const sizes = [["whole", lines.first], ["name", lines.first], ["name", lines.newest], ["none", Infinity]] as const;
+      for (; step < sizes.length; step++) {
+        const [size, line] = sizes[step]!;
+        box.dataset.size = size;
+        // From the layout, not the box on screen, which is still dropping in
+        const bottom = (pinned ? 0 : from.top) + parseFloat(getComputedStyle(box).top) + box.offsetHeight;
+        if (bottom + CARD_GAP <= line) return;
+      }
+    };
+    const frame = requestAnimationFrame(place); // once the record has moved to its newest line
+    const view = window.visualViewport;
+    window.addEventListener("scroll", place, { passive: true });
+    window.addEventListener("resize", place);
+    view?.addEventListener("scroll", place);
+    view?.addEventListener("resize", place);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", place);
+      window.removeEventListener("resize", place);
+      view?.removeEventListener("scroll", place);
+      view?.removeEventListener("resize", place);
+    };
+  }, [cardIndex, newLines]);
+
   // Where the list scrolls (a short laptop window), the current part stays in view, and the list
   // takes a tab stop so the keys can scroll it too
   const list = useRef<HTMLOListElement>(null);
@@ -321,7 +372,7 @@ export function PhaseTrack(props: { phase: Phase; before?: boolean; caseType?: C
   }, [index]);
 
   return (
-    <nav className="sb-phases" aria-label="Parts of the hearing">
+    <nav className="sb-phases" aria-label="Parts of the hearing" ref={track}>
       {/* Before the round no part is under way yet: the list says the order, the first one marked */}
       {!props.before && (
         <p className="sb-visually-hidden">{`Part ${index + 1} of ${parts.length}: ${current.label}. ${next ? `Next: ${next.label}.` : "Last part."}`}</p>
@@ -356,7 +407,7 @@ export function PhaseTrack(props: { phase: Phase; before?: boolean; caseType?: C
       </ol>
       {/* The new part's card, for the eye; its words go to the live region below */}
       {carded && (
-        <div className={card?.folding ? "sb-partcard sb-partcard--folding" : "sb-partcard"} aria-hidden="true" key={carded.id}>
+        <div className={card?.folding ? "sb-partcard sb-partcard--folding" : "sb-partcard"} aria-hidden="true" key={carded.id} ref={cardBox}>
           <span className="sb-partcard__tab">{CardIcon && <CardIcon className="sb-icon" />}</span>
           <p className="sb-partcard__name">{carded.label}</p>
           <p className="sb-partcard__line">{carded.line}</p>
@@ -529,8 +580,9 @@ export function AnswerDock(props: {
   onExhibits?: () => void;
   emptyError?: boolean;
   answerRef?: Ref<HTMLTextAreaElement>;
+  micRef?: Ref<HTMLButtonElement>;
 }) {
-  const { state, answerRef } = props;
+  const { state, answerRef, micRef } = props;
   if (props.mode === "typed") {
     const sendKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
       // The return key says Send, so it sends; Shift and return adds a line.
@@ -591,6 +643,7 @@ export function AnswerDock(props: {
           <span>Type instead</span>
         </button>
         <button
+          ref={micRef}
           type="button"
           className="sb-mic"
           data-state={state}
