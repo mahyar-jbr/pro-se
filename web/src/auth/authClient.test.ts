@@ -88,13 +88,6 @@ describe("authClient", () => {
     expect(calls).toEqual([`signUp ${JSON.stringify({ email: "sam@example.test", password: "long-enough", name: "Pro Se user" })}`]);
   });
 
-  it("asks for nothing on a guest's calls", async () => {
-    const { auth, calls } = gen3();
-    const client = authClientOver(auth);
-    expect(await Promise.all([client.getToken(), client.getToken()])).toEqual([null, null]);
-    expect(calls).toEqual([]);
-  });
-
   it("gives the API the session's access token while signed in, and none after signing out", async () => {
     const { auth } = gen3({ session: { access_token: "the-session-jwt" } });
     const client = authClientOver(auth);
@@ -103,6 +96,50 @@ describe("authClient", () => {
     await client.signOut();
     expect(await client.getToken()).toBeNull();
     expect(await client.getSession()).toBeNull();
+  });
+});
+
+describe("over Gen 3's real client", () => {
+  const jwt = `e30.${btoa(JSON.stringify({ sub: "u1", email: "sam@example.test", exp: 4102444800 }))}.signature`;
+
+  /** Gen 3's own client in token mode, over a stand-in backend that takes a moment to answer and records each request. */
+  async function real() {
+    const gen3Client = await vi.importActual<typeof import("@aws-amplifygen3/backend-client-js")>("@aws-amplifygen3/backend-client-js");
+    const requests: string[] = [];
+    const answers: Record<string, object> = {
+      "/auth/sign-in/email": { user: sam, token: "session" },
+      "/auth/get-session": { user: sam, session: { id: "s1", userId: sam.id } },
+      "/auth/token": { token: jwt },
+    };
+    const backend = async (input: RequestInfo | URL) => {
+      const { pathname } = new URL(input instanceof Request ? input.url : String(input));
+      requests.push(pathname);
+      await new Promise((done) => setTimeout(done, 10));
+      const headers: HeadersInit = pathname === "/auth/sign-in/email" ? { "X-AmplifyGen3-Set-Session": JSON.stringify(["__Host-amplifygen3.session_token=one; Path=/; Secure"]) } : {};
+      return Response.json(answers[pathname] ?? {}, { headers });
+    };
+    const { auth } = gen3Client.createClient("https://backend.example.test", "publishable-key", {
+      auth: { authMode: "token", sessionStore: "memory" },
+      global: { fetch: backend },
+    });
+    return { client: authClientOver(auth), requests };
+  }
+
+  it("gives the first call its token when Sign in was pressed before the client had loaded", async () => {
+    const { client } = await real();
+    // As the client's file arrives, the app reads the session and the waiting sign-in goes out, both
+    // before the client's own start-up check. That check then holds back the client's signed-in flag.
+    void client.getSession();
+    await client.signIn("sam@example.test", "long-enough");
+    expect(await client.getToken()).toBe(jwt);
+  });
+
+  it("makes no request on a guest's calls", async () => {
+    const { client, requests } = await real();
+    expect(await Promise.all([client.getToken(), client.getToken()])).toEqual([null, null]);
+    await new Promise((done) => setTimeout(done, 20)); // the client's own start-up check has run
+    expect(await client.getToken()).toBeNull();
+    expect(requests).toEqual([]);
   });
 });
 

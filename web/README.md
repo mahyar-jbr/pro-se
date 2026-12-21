@@ -66,7 +66,7 @@ npm run typecheck    # TypeScript, strict
 npm run lint         # ESLint, including the React hooks rules
 npm run build        # production build in web/dist, with the landing page written into index.html
 npm run thumbs       # remakes the sample case's thumbnails; needs pdftoppm and cwebp (brew install poppler webp)
-BASE_URL=https://shadowbox.amplify.app npm run smoke   # the live smoke test, against a real site
+BASE_URL=https://pro-se.amplify.app npm run smoke   # the live smoke test, against a real site
 ```
 
 CI runs lint, tests and the build on every pull request and every push to `main`.

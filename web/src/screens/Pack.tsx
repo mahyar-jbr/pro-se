@@ -4,7 +4,7 @@
  * line in the cover's index turns the page over at the spine; going back, the page returns from
  * the left. Focus moves to the new page, and with reduced motion the page changes at once. On a
  * laptop the binder lies open: the cover on the left, its index the way in, and the section on the
- * right. While the PDF is made, the page edges riffle; when it's ready, a slip on top says so.
+ * right. While the PDF is made, the page edges riffle; when it's ready, a slip by the button says so.
  * Printed, every page comes out in order, with no tabs and no turning.
  */
 import { useEffect, useRef, useState, type AnimationEvent, type KeyboardEvent, type ReactNode, type SubmitEvent } from "react";
@@ -61,9 +61,13 @@ export function Pack() {
   const [notes, setNotes] = useState<string | null>(null);
   const [notesState, setNotesState] = useState<"idle" | "saving" | "saved">("idle");
   const [notesError, setNotesError] = useState<string | null>(null);
-  const [pdf, setPdf] = useState<{ status: "idle" | "making" } | { status: "ready"; data: PackRes } | { status: "error"; message: string }>({
-    status: "idle",
-  });
+  /** `goneOn` when the person is doing something else by the time it's made (or isn't). */
+  const [pdf, setPdf] = useState<
+    { status: "idle" | "making" } | { status: "ready"; data: PackRes; goneOn: boolean } | { status: "error"; message: string; goneOn: boolean }
+  >({ status: "idle" });
+  const downloadRef = useRef<HTMLButtonElement>(null);
+  const linkRef = useRef<HTMLAnchorElement>(null);
+  const errorRef = useRef<HTMLElement>(null);
   const [at, setAt] = useState<PageId>("cover");
   /** The page being turned away from, while a turn plays; `back` when the new page returns from the left. */
   const [turn, setTurn] = useState<{ from: PageId; back: boolean } | null>(null);
@@ -83,6 +87,13 @@ export function Pack() {
     focusTo.current = null;
     document.getElementById(`pack-page-${target}`)?.focus({ preventScroll: true });
   }, [at]);
+
+  // And it moves to the PDF's message as it appears, which reads it out. Someone who has gone on to
+  // something else keeps their place, and a live region tells them instead.
+  useEffect(() => {
+    if (pdf.status === "ready" && !pdf.goneOn) linkRef.current?.focus();
+    if (pdf.status === "error" && !pdf.goneOn) errorRef.current?.focus();
+  }, [pdf]);
 
   if (state.status === "loading") return <Loading>Loading your case</Loading>;
   if (state.status === "error") {
@@ -143,11 +154,15 @@ export function Pack() {
   }
 
   async function makePdf() {
+    // Pressing the button leaves focus on it or on something around it (Safari doesn't focus a button that's
+    // tapped, and none can hold focus while it's off). Anywhere else, the person has moved it.
+    const goneOn = () => document.activeElement?.contains(downloadRef.current) === false;
     setPdf({ status: "making" });
     try {
-      setPdf({ status: "ready", data: await api("GET /pack/:caseId", { params: { caseId: c.id } }) });
+      const data = await api("GET /pack/:caseId", { params: { caseId: c.id } });
+      setPdf({ status: "ready", data, goneOn: goneOn() });
     } catch (err) {
-      setPdf({ status: "error", message: err instanceof ApiRequestError ? err.message : MESSAGES.server });
+      setPdf({ status: "error", message: err instanceof ApiRequestError ? err.message : MESSAGES.server, goneOn: goneOn() });
     }
   }
 
@@ -366,7 +381,7 @@ export function Pack() {
   const actions = (
     <>
       {pdfOn() && (
-        <Button size="lg" full={!wide} icon={<Download className="sb-icon" />} onClick={() => void makePdf()} loading={pdf.status === "making"}>
+        <Button ref={downloadRef} size="lg" full={!wide} icon={<Download className="sb-icon" />} onClick={() => void makePdf()} loading={pdf.status === "making"}>
           {pdf.status === "making" ? "Making the PDF…" : "Download PDF"}
         </Button>
       )}
@@ -375,6 +390,32 @@ export function Pack() {
       </Button>
     </>
   );
+
+  // The PDF, or why it wasn't made, by the button that asked for it: in view wherever that was pressed
+  const result =
+    pdf.status === "ready" ? (
+      <p className="sb-slip pack__ready" role={pdf.goneOn ? "status" : undefined}>
+        <Download className="sb-icon" aria-hidden="true" />
+        <span>
+          <span id="pack-pdf-ready">Your PDF is ready.</span>{" "}
+          <a
+            ref={linkRef}
+            href={pdf.data.url}
+            target="_blank"
+            rel="noreferrer"
+            download="hearing-pack.pdf"
+            aria-describedby="pack-pdf-ready pack-pdf-time"
+          >
+            Open the PDF
+          </a>
+          . <span id="pack-pdf-time">The link works for up to 5 minutes.</span>
+        </span>
+      </p>
+    ) : pdf.status === "error" ? (
+      <Notice kind="error" title="The PDF wasn't made" role={pdf.goneOn ? undefined : "group"} ref={errorRef} focusable>
+        <p>{pdf.message}</p>
+      </Notice>
+    ) : null;
 
   return (
     <div className="pack">
@@ -386,25 +427,6 @@ export function Pack() {
       </Masthead>
 
       <div className="page pack__body">
-        {pdf.status === "ready" && (
-          // The PDF is ready: a slip on top of the binder
-          <p className="sb-slip pack__ready" role="status">
-            <Download className="sb-icon" aria-hidden="true" />
-            <span>
-              Your PDF is ready.{" "}
-              <a href={pdf.data.url} target="_blank" rel="noreferrer" download="hearing-pack.pdf">
-                Open the PDF
-              </a>
-              . The link works for up to 5 minutes.
-            </span>
-          </p>
-        )}
-        {pdf.status === "error" && (
-          <Notice kind="error" title="The PDF wasn't made">
-            <p>{pdf.message}</p>
-          </Notice>
-        )}
-
         <article className={pdf.status === "making" ? "pack-binder is-making" : "pack-binder"} aria-label="Pack preview">
           <div className="pack-binder__spine" aria-hidden="true">
             <i />
@@ -461,10 +483,20 @@ export function Pack() {
           </div>
         </article>
 
-        {wide && <div className="pack__acts">{actions}</div>}
+        {wide && (
+          <div className="pack__acts">
+            {actions}
+            {result}
+          </div>
+        )}
       </div>
 
-      {!wide && <ActionBar>{actions}</ActionBar>}
+      {!wide && (
+        <ActionBar>
+          {result}
+          {actions}
+        </ActionBar>
+      )}
     </div>
   );
 }

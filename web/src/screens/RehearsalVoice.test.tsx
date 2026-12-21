@@ -1,10 +1,10 @@
 /** Tests for the voice loop, with fake speech engines. */
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import type { TurnReq } from "../../../api/contract";
 import { api, configureApi, ensureGuest } from "../api/client";
-import { createMockFetch } from "../api/mock";
+import { CRISIS_TEXT, createMockFetch } from "../api/mock";
 import { FakeRecognition, fakeRecognitionCtor, fakeSynth } from "../voice/fakes";
 import { configurePlayer } from "../voice/player";
 import { configureVoice } from "../voice/voice";
@@ -23,7 +23,15 @@ let caseId: string;
 afterEach(() => configurePlayer({ enabled: false }));
 
 async function setup(
-  opts: { manualSpeech?: boolean; recognition?: boolean; readAloud?: boolean; typed?: boolean; voices?: Partial<SpeechSynthesisVoice>[] } = {},
+  opts: {
+    manualSpeech?: boolean;
+    recognition?: boolean;
+    readAloud?: boolean;
+    typed?: boolean;
+    voices?: Partial<SpeechSynthesisVoice>[];
+    /** What happens to an answer on its way: wait for this, fail here, or give another reply. */
+    turn?: () => void | Response | Promise<void | Response>;
+  } = {},
 ) {
   localStorage.clear();
   if (opts.typed) localStorage.setItem("shadowbox.answerMode", "typed");
@@ -43,9 +51,13 @@ async function setup(
   configureApi({
     baseUrl: "/api",
     getAuthToken: async () => null,
-    fetch: (input, init) => {
-      if (String(input).endsWith("/turn")) turns.push(JSON.parse(String(init?.body)));
+    fetch: async (input, init) => {
       if (String(input).endsWith("/speech")) spoken.push(JSON.parse(String(init?.body)));
+      if (String(input).endsWith("/turn")) {
+        turns.push(JSON.parse(String(init?.body)));
+        const reply = await opts.turn?.();
+        if (reply) return reply;
+      }
       return mock(input, init);
     },
   });
@@ -135,6 +147,96 @@ it("listens on a tap, shows live captions, and sends the answer with how long th
   await screen.findByText("I'm Sam Rivera, the tenant.", { selector: ".sb-turn__text" });
   expect(turns).toHaveLength(1);
   expect(turns[0]).toMatchObject({ text: "I'm Sam Rivera, the tenant.", spokenMs: 6_500 });
+});
+
+/**
+ * jsdom has no layout, so this stands in for it. The lines sit one under another, each 400px tall; your live line is 80px,
+ * and 28px more for every five words, with 16px under the words. The answer box starts at 500px. On a phone the window
+ * scrolls and the cover is above the record; on a laptop the record scrolls in its own page.
+ */
+function layOut(wide: boolean) {
+  const ANSWER_BOX = 500;
+  let scrolled = 0; // the window's; a laptop's page keeps its own
+  const lines = () => Array.from(document.querySelectorAll(".sb-transcript > *"));
+  const page = () => document.querySelector(".round__page")!;
+  const words = (line: Element) => line.querySelector(".sb-turn__text")!.textContent.split(/\s+/).filter(Boolean).length;
+  const height = (line: Element) => (line.matches(".sb-turn--listening") ? 80 + 28 * Math.ceil(words(line) / 5) : 400);
+  const at = () => (wide ? page().scrollTop : scrolled);
+  const start = wide ? 100 : 300;
+
+  const style = document.head.appendChild(document.createElement("style"));
+  if (wide) style.textContent = ".round__page { overflow-y: auto }";
+  if (wide) vi.stubGlobal("matchMedia", (query: string) => ({ matches: true, media: query, addEventListener() {}, removeEventListener() {} }));
+  vi.stubGlobal("scrollY", 0);
+  vi.stubGlobal("scrollBy", (_x: number, y: number) => vi.stubGlobal("scrollY", (scrolled += y)));
+  vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(() => ANSWER_BOX - start);
+  vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(() => lines().reduce((sum, line) => sum + height(line), 0));
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    const all = lines();
+    const i = all.indexOf(this);
+    if (this.matches(".round__dock")) return { top: ANSWER_BOX, bottom: 700, height: 200 } as DOMRect;
+    if (i < 0) return { top: 0, bottom: 0, height: 0 } as DOMRect;
+    const top = start - at() + all.slice(0, i).reduce((sum, line) => sum + height(line), 0);
+    return { top, bottom: top + height(this), height: height(this) } as DOMRect;
+  });
+
+  return {
+    at,
+    /** The page scrolls by this much, and the browser says so. By 0 is the event for a scroll the app made itself. */
+    scroll(by: number) {
+      if (wide) page().scrollTop += by;
+      else vi.stubGlobal("scrollY", (scrolled += by));
+      (wide ? page() : document).dispatchEvent(new Event("scroll", { bubbles: !wide })); // as browsers do: an element's doesn't bubble
+    },
+    /** How far your newest words are behind the answer box. */
+    hidden: () => Math.max(0, document.querySelector(".sb-turn--listening")!.getBoundingClientRect().bottom - 16 - ANSWER_BOX),
+    undo() {
+      style.remove();
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+    },
+  };
+}
+
+it.each([
+  ["phone", false],
+  ["laptop", true],
+])("on a %s, keeps your newest words above the answer box while you speak, and leaves you alone if you scroll up", async (_, wide) => {
+  const layout = layOut(wide);
+  const hear = (text: string) => {
+    act(() => FakeRecognition.latest.hear(text));
+    layout.scroll(0);
+  };
+  try {
+    await setup();
+    await startRound();
+    await userEvent.click(await screen.findByRole("button", { name: "Start answering" }));
+    expect(layout.hidden()).toBe(0); // your line comes into view as the mic opens
+    for (let i = 0; i < 12; i++) {
+      if (i === 6) layout.scroll(-10); // a nudge from the browser isn't the person scrolling away
+      hear("There was no heat then."); // a new line of words each time
+      expect(layout.hidden()).toBe(0);
+    }
+
+    layout.scroll(-300); // up, to reread the question
+    const reading = layout.at();
+    hear("I told the property manager.");
+    hear("I told the city too.");
+    expect(layout.at()).toBe(reading);
+
+    layout.scroll(300 + 2 * 28); // and back down to your words
+    for (let i = 0; i < 3; i++) {
+      hear("The repair came in December.");
+      expect(layout.hidden()).toBe(0);
+    }
+
+    layout.scroll(-300);
+    await userEvent.click(screen.getByRole("button", { name: "Stop and send your answer" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Start answering" }));
+    expect(layout.hidden()).toBe(0); // the next answer starts in view, wherever the last one left you
+  } finally {
+    layout.undo();
+  }
 });
 
 it("sends typed answers with no spokenMs", async () => {
@@ -320,6 +422,313 @@ it("opens the sound in the Send tap when the round opened without one (a reload,
   }
   expect(resumedInTap).toEqual([true]); // the natural voices, opened in the tap
   expect(speech.spoken.filter((u) => !u.text)).toHaveLength(1); // the device's voice, opened in the tap
+});
+
+describe("from Stop to the reply", () => {
+  const mic = () => document.querySelector<HTMLButtonElement>(".sb-mic")!;
+  const box = () => screen.getByRole("textbox") as HTMLTextAreaElement;
+  /** Your newest line in the record. */
+  const yourLine = () => [...document.querySelectorAll(".sb-turn--user")].at(-1);
+  const yourWords = () => yourLine()?.querySelector(".sb-turn__text")?.textContent;
+  const paused = () => document.querySelector(".round__pause")?.getAttribute("aria-pressed") === "true";
+  const pausedSheet = () => screen.queryByRole("dialog", { name: "Your practice is paused" });
+
+  /** Something the test holds until it says go. */
+  function gate() {
+    let open!: () => void;
+    const opened = new Promise<void>((done) => (open = done));
+    return { opened, open };
+  }
+
+  /** The person switches to another app, or comes back. */
+  function page(state: "hidden" | "visible") {
+    Object.defineProperty(document, "visibilityState", { value: state, configurable: true });
+    act(() => void document.dispatchEvent(new Event("visibilitychange")));
+  }
+
+  /** Starts an answer. After Stop the browser works on the last words until the test ends it, as a real one does. */
+  async function speakUp(...heard: [settled: string, guessing?: string]) {
+    await userEvent.click(await screen.findByRole("button", { name: "Start answering" }));
+    const rec = FakeRecognition.latest;
+    rec.stop = () => {};
+    act(() => rec.hear(...heard));
+    return rec;
+  }
+  const tapStop = () => userEvent.click(screen.getByRole("button", { name: "Stop and send your answer" }));
+  const settle = (rec: FakeRecognition) => act(async () => rec.endByItself());
+
+  function expectWaiting() {
+    expect(screen.getByText("Getting the reply…")).toBeTruthy();
+    expect(mic().getAttribute("aria-label")).toBe("Waiting for the reply");
+    expect(mic().disabled).toBe(true);
+  }
+
+  afterEach(() => {
+    page("visible");
+    vi.restoreAllMocks();
+  });
+
+  it("keeps your words in the record the whole way, in one line that becomes the saved one", async () => {
+    const reply = gate();
+    await setup({ turn: () => reply.opened });
+    await startRound();
+    const rec = await speakUp("I'm Sam Rivera,", "the ten");
+    const line = yourLine();
+    await tapStop();
+    expect(yourWords()).toBe("I'm Sam Rivera, the ten");
+    expect(screen.queryByText("Listening")).toBeNull();
+    expectWaiting();
+    act(() => rec.hear("the tenant.")); // the last words settle
+    expect(yourWords()).toBe("I'm Sam Rivera, the tenant.");
+    expectWaiting();
+    await settle(rec);
+    expect(turns).toHaveLength(1); // on its way
+    expect(yourWords()).toBe("I'm Sam Rivera, the tenant.");
+    expectWaiting();
+    reply.open();
+    await screen.findByText(/When did you first tell the landlord/);
+    expect(yourLine()).toBe(line); // it never left the page
+    expect(document.querySelectorAll(".sb-turn--user")).toHaveLength(1);
+    expect(turns[0]!.text).toBe("I'm Sam Rivera, the tenant.");
+  });
+
+  it("holds the clock where you stopped it, until the reply", async () => {
+    const reply = gate();
+    await setup({ turn: () => reply.opened });
+    await startRound();
+    const rec = await speakUp("I'm Sam Rivera, the tenant.");
+    const start = Date.now();
+    vi.spyOn(Date, "now").mockImplementation(() => start + 20_000);
+    const clock = () => screen.getByRole("timer").textContent;
+    await vi.waitFor(() => expect(clock()).toMatch(/^0:(39|40)left$/));
+    const stopped = clock();
+    await tapStop();
+    expect(clock()).toBe(stopped);
+    await settle(rec);
+    expect(clock()).toBe(stopped);
+    reply.open();
+    await screen.findByText(/When did you first tell the landlord/);
+    expect(clock()).toBe("3:00left"); // your opening is next
+  });
+
+  it("can't be talked over: tapping the mic again opens nothing until the reply has played", async () => {
+    const reply = gate();
+    const speech = await setup({ manualSpeech: true, turn: () => reply.opened });
+    await startRound();
+    await userEvent.click(await screen.findByRole("button", { name: "Skip" }));
+    const rec = await speakUp("I'm Sam Rivera, the tenant.");
+    await tapStop();
+    await userEvent.click(mic()); // the browser is still working out the last words
+    await settle(rec);
+    await userEvent.click(mic()); // the answer is on its way
+    reply.open();
+    await vi.waitFor(() => expect(speech.isSpeaking()).toBe(true));
+    await userEvent.click(mic()); // the reply is playing
+    expect(FakeRecognition.instances).toHaveLength(1);
+    expect(speech.isSpeaking()).toBe(true);
+    expect(turns).toHaveLength(1);
+    act(() => speech.finish());
+    await userEvent.click(await screen.findByRole("button", { name: "Start answering" }));
+    expect(FakeRecognition.instances).toHaveLength(2);
+  });
+
+  it("keeps anything heard late out of the next answer", async () => {
+    await setup();
+    await startRound();
+    const first = await speakUp("I'm Sam Rivera, the tenant.");
+    await tapStop();
+    await settle(first);
+    const second = await speakUp("The heat stopped on November 3.");
+    act(() => first.hear("Is it still on?"));
+    expect(yourWords()).toBe("The heat stopped on November 3.");
+    await tapStop();
+    act(() => first.hear("Hello?"));
+    await settle(second);
+    await vi.waitFor(() => expect(turns).toHaveLength(2));
+    expect(turns[1]!.text).toBe("The heat stopped on November 3.");
+  });
+
+  it("keeps the mic off if you leave and come back before the reply", async () => {
+    const reply = gate();
+    await setup({ turn: () => reply.opened });
+    await startRound();
+    const rec = await speakUp("I'm Sam Rivera, the tenant.");
+    await tapStop();
+    page("hidden"); // while the browser is still working out the last words
+    await settle(rec);
+    expect(turns).toHaveLength(1); // you had tapped Stop, so it goes
+    expect(paused()).toBe(true);
+    page("visible");
+    await userEvent.click(screen.getByRole("button", { name: "Keep practising" }));
+    expectWaiting();
+    expect(yourWords()).toBe("I'm Sam Rivera, the tenant.");
+    await userEvent.click(mic());
+    expect(FakeRecognition.instances).toHaveLength(1);
+    reply.open();
+    expect(await screen.findByRole("button", { name: "Start answering" })).toBeTruthy();
+  });
+
+  it("stays paused when the reply comes while you're away, and reads it once you keep practising", async () => {
+    const reply = gate();
+    const speech = await setup({ manualSpeech: true, turn: () => reply.opened });
+    await startRound();
+    await userEvent.click(await screen.findByRole("button", { name: "Skip" }));
+    const rec = await speakUp("I'm Sam Rivera, the tenant.");
+    await tapStop();
+    await settle(rec);
+    page("hidden");
+    reply.open();
+    await screen.findByText(/When did you first tell the landlord/);
+    expect(paused()).toBe(true);
+    expect(speech.isSpeaking()).toBe(false);
+    page("visible");
+    const opened = () => speech.spoken.filter((u) => !u.text).length;
+    const before = opened();
+    await userEvent.click(screen.getByRole("button", { name: "Keep practising" }));
+    expect(opened()).toBe(before + 1); // the tap opens the sound again, as an iPhone needs
+    await vi.waitFor(() => expect(speech.isSpeaking()).toBe(true));
+    expect(speech.spoken.at(-1)!.text).toMatch(/When did you first tell the landlord/);
+    expect(mic().disabled).toBe(true);
+  });
+
+  it("keeps your words in the record when they don't send, and Try again sends them once", async () => {
+    let offline = true;
+    await setup({
+      turn: () => {
+        if (offline) throw new TypeError("Failed to fetch");
+      },
+    });
+    await startRound();
+    const rec = await speakUp("I'm Sam Rivera,", "the tenant.");
+    now = 6_500;
+    await tapStop();
+    await settle(rec); // the browser never settled the last words
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(yourWords()).toBe("I'm Sam Rivera, the tenant.");
+    expect(document.querySelector(".sb-turn__interim")).toBeNull(); // sent, so no longer a guess
+    expect(screen.queryByText("Your answer is still in the box.")).toBeNull(); // no box here: the words are right above
+    const line = yourLine();
+    const time = line?.querySelector("time")?.textContent;
+    const start = Date.now();
+    vi.spyOn(Date, "now").mockImplementation(() => start + 40_000); // they take a while to try again
+    offline = false;
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await screen.findByText(/When did you first tell the landlord/);
+    expect(yourLine()).toBe(line);
+    expect(line?.querySelector("time")?.textContent).toBe(time);
+    expect(document.querySelectorAll(".sb-turn--user")).toHaveLength(1);
+    expect(turns).toHaveLength(2);
+    expect(turns[1]).toEqual(turns[0]);
+    expect(turns[0]!.spokenMs).toBe(6_500);
+  });
+
+  it("moves words that didn't send from the record to the box when you type instead", async () => {
+    await setup({
+      turn: () => {
+        throw new TypeError("Failed to fetch");
+      },
+    });
+    await startRound();
+    const rec = await speakUp("I'm Sam Rivera, the tenant.");
+    await tapStop();
+    await settle(rec);
+    await screen.findByRole("alert");
+    await userEvent.click(screen.getByRole("button", { name: "Type instead" }));
+    expect(box().value).toBe("I'm Sam Rivera, the tenant.");
+    expect(screen.getByText("Your answer is still in the box.")).toBeTruthy();
+    expect(yourLine()).toBeUndefined();
+  });
+
+  it("drops an answer on its way when you end the round", async () => {
+    const reply = gate();
+    await setup({ turn: () => reply.opened });
+    await startRound();
+    const rec = await speakUp("I'm Sam Rivera, the tenant.");
+    await tapStop();
+    await settle(rec);
+    await userEvent.click(screen.getByRole("button", { name: "Leave the round" }));
+    await userEvent.click(within(await screen.findByRole("dialog", { name: "Leave this round?" })).getByRole("button", { name: "End the round" }));
+    expect(await screen.findByRole("heading", { name: "You ended the round" })).toBeTruthy();
+    expect(yourLine()).toBeUndefined();
+  });
+
+  it("gives the mic back, and your place on the keyboard, when nothing was heard", async () => {
+    await setup();
+    await startRound();
+    const sayNothing = async () => {
+      await userEvent.click(await screen.findByRole("button", { name: "Start answering" }));
+      FakeRecognition.latest.stop = () => {};
+      await tapStop();
+      expectWaiting();
+      mic().blur(); // what a real browser does to a button that's turned off
+    };
+    await sayNothing();
+    await settle(FakeRecognition.latest);
+    expect(await screen.findByText("We didn't catch that. Try again, or type your answer.")).toBeTruthy();
+    expect(yourLine()).toBeUndefined();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Start answering" }));
+    expect(turns).toHaveLength(0);
+    await sayNothing();
+    const more = screen.getByRole("button", { name: "More" });
+    more.focus(); // already somewhere else
+    await settle(FakeRecognition.latest);
+    expect(screen.getByRole("button", { name: "Start answering" })).toBeTruthy();
+    expect(document.activeElement).toBe(more);
+  });
+
+  /** What the server sends when someone sounds in distress. */
+  const distress = () =>
+    Response.json({
+      roundId: turns[0]!.roundId,
+      replies: [{ seq: 3, speaker: "adjudicator", text: "Let's pause here. Take all the time you need." }],
+      phase: "roll_call",
+      next: { turn: "answer", timeLimitSec: 60 },
+      roundDone: false,
+      guard: "distress",
+      referral: { kind: "crisis", text: CRISIS_TEXT, links: [{ label: "Call or text 9-8-8", url: "tel:988" }] },
+    });
+
+  it("pauses for distress as before: the adjudicator's line is read, the card is up, and the mic is there when you go on", async () => {
+    const speech = await setup({ manualSpeech: true, turn: distress });
+    await startRound();
+    await userEvent.click(await screen.findByRole("button", { name: "Skip" }));
+    const rec = await speakUp("I don't feel safe.");
+    await tapStop();
+    await settle(rec);
+    const card = (await screen.findByText(CRISIS_TEXT)).closest(".sb-notice");
+    await vi.waitFor(() => expect(document.activeElement).toBe(card));
+    expect(speech.spoken.at(-1)!.text).toBe("Let's pause here. Take all the time you need.");
+    expect(speech.isSpeaking()).toBe(true); // read at once, with the card up
+    expect(pausedSheet()).toBeNull(); // the card, not the paused sheet
+    expect(mic()).toBeNull(); // the card has the dock's place
+    expect(document.querySelector(".round")?.getAttribute("data-mood")).toBe("care");
+    expect(document.querySelector(".round__record")?.hasAttribute("inert")).toBe(true);
+    act(() => speech.finish());
+    await userEvent.click(screen.getByRole("button", { name: "Keep practising" }));
+    expect((screen.getByRole("button", { name: "Start answering" }) as HTMLButtonElement).disabled).toBe(false);
+    expect(speech.isSpeaking()).toBe(false); // nothing is read twice
+    expect(yourWords()).toBe("I don't feel safe.");
+  });
+
+  it("pauses for distress the same way when you've left the page", async () => {
+    const reply = gate();
+    const speech = await setup({ manualSpeech: true, turn: () => reply.opened.then(distress) });
+    await startRound();
+    await userEvent.click(await screen.findByRole("button", { name: "Skip" }));
+    const rec = await speakUp("I don't feel safe.");
+    await tapStop();
+    await settle(rec);
+    page("hidden");
+    expect(pausedSheet()).toBeTruthy();
+    reply.open();
+    await screen.findByText(CRISIS_TEXT);
+    page("visible");
+    await vi.waitFor(() => expect(pausedSheet()).toBeNull()); // the card has taken its place
+    expect(speech.spoken.at(-1)!.text).toBe("Let's pause here. Take all the time you need.");
+    act(() => speech.finish());
+    await userEvent.click(screen.getByRole("button", { name: "Keep practising" }));
+    expect(speech.isSpeaking()).toBe(false);
+  });
 });
 
 describe("an iPhone set to silent", () => {

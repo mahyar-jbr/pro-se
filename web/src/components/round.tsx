@@ -578,8 +578,9 @@ export function AnswerDock(props: {
   onExhibits?: () => void;
   emptyError?: boolean;
   answerRef?: Ref<HTMLTextAreaElement>;
+  micRef?: Ref<HTMLButtonElement>;
 }) {
-  const { state, answerRef } = props;
+  const { state, answerRef, micRef } = props;
   if (props.mode === "typed") {
     const sendKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
       // The return key says Send, so it sends; Shift and return adds a line.
@@ -640,6 +641,7 @@ export function AnswerDock(props: {
           <span>Type instead</span>
         </button>
         <button
+          ref={micRef}
           type="button"
           className="sb-mic"
           data-state={state}

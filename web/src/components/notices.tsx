@@ -26,7 +26,7 @@ export function Notice(props: {
   actions?: ReactNode;
   /** Settles in where it was triggered (a card arriving in the transcript). */
   fresh?: boolean;
-  /** Overrides the alert role, for a notice that's on the page from the start. */
+  /** Overrides the alert role: for a notice that's on the page from the start, or "group" for one read out by taking focus as it appears. */
   role?: string;
   className?: string;
   /** Lets the page move focus to it, as the crisis card does when it appears. */
@@ -35,6 +35,7 @@ export function Notice(props: {
 }) {
   const { ref } = props;
   const titleId = useId();
+  const textId = useId();
   const Icon = NOTICE_ICON[props.kind];
   const Title = props.level === 3 ? "h3" : "h2";
   const urgent = props.kind === "crisis" || props.kind === "error";
@@ -43,6 +44,7 @@ export function Notice(props: {
       ref={ref}
       className={["sb-notice", `sb-notice--${props.kind}`, props.fresh && "sb-notice--fresh", props.className].filter(Boolean).join(" ")}
       aria-labelledby={props.title ? titleId : undefined}
+      aria-describedby={props.role === "group" && props.children ? textId : undefined}
       role={props.role ?? (urgent ? "alert" : props.kind === "done" ? "status" : undefined)}
       tabIndex={props.focusable ? -1 : undefined}
     >
@@ -53,7 +55,11 @@ export function Notice(props: {
             {props.title}
           </Title>
         )}
-        {props.children && <div className="sb-notice__text">{props.children}</div>}
+        {props.children && (
+          <div id={textId} className="sb-notice__text">
+            {props.children}
+          </div>
+        )}
         {props.links && props.links.length > 0 && (
           <ul className="sb-notice__links">
             {props.links.map((l) => {
