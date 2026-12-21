@@ -32,6 +32,7 @@ Every open ticket: who owns it, what it needs first, and where it stands. For ph
 | ✅ | SB-102 | 🎨 Keep focus on a file's row after a replace or retry | Mahyar | S | SB-97 | Dec 18 | After "Choose another file", "Try again" or "Try again for exhibit N", focus stays on that file's row, and a replaced row keeps its place while other files upload; no new words; checked by keyboard in Chromium and WebKit |
 | ⬜ | SB-57 | 🗄️ Hearing pack PDF | Kasra | M | SB-61 | Dec 20 | `GET /pack/:caseId` builds the PDF (timeline, exhibit list, notes, the approved checklist from `api/checklist.ts` for LTB T6 cases, free legal help links) into S3 and returns a 5-minute link |
 | ⬜ | SB-60 | 🧭 Gate 2 check | Mahyar | S | SB-57, SB-97 | Dec 21 | On production: a failed file is replaced in place, Download PDF shows on the pack screen and its link works, and the guard set passes on the live model; the result is in the ROADMAP status line; a miss is flagged the same day with its cut |
+| ✅ | SB-120 | 🎨 Signing in early still loads My cases | Mahyar | S | SB-80 | Dec 22 | Pressing Sign in before the sign-in code has loaded still opens My cases with the person's cases; the first API call carries their token; guests still send no sign-in requests; a test covers the slow load and fails on today's code; checked on dev with the file held back |
 
 ## Phase 3 (Dec 17 to Jan 3): Small Claims and polish
 
