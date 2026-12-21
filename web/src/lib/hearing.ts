@@ -93,7 +93,13 @@ const SMALL_CLAIMS_PARTS: Part[] = [
     speaking: "other_side",
     moment: "landlord",
   },
-  { id: "closing", label: "Closing", line: "You sum up, then the defendant does. You may get a last word.", speaking: "user", moment: "closing" },
+  {
+    id: "closing",
+    label: "Closing",
+    line: "You sum up, then the defendant does. You may get a last word if the defendant brings up something new.",
+    speaking: "user",
+    moment: "closing",
+  },
 ];
 
 /** The parts of a case's hearing, in its order. */
