@@ -4,9 +4,9 @@
 
 *Lawyers practise before a hearing. People who go alone deserve the same.*
 
-**Live app:** coming soon · **Demo video:** coming Jan 14 · **Article:** coming Jan 14
+**Live app:** [pro-se.amplify.app](https://pro-se.amplify.app) · **Demo video:** coming Jan 14 · **Article:** coming Jan 14
 
-> **Build status:** we start building on Dec 7, 2026, for AWS Amplify Your Ideas. Nothing is live yet. This page describes what we are building, and we update it as each part ships. Plans are in [ROADMAP.md](ROADMAP.md), and every ticket is in [BACKLOG.md](BACKLOG.md).
+> **Build status:** Pro Se is live, and we keep adding to it until we submit on Jan 14, 2027, for AWS Amplify Your Ideas. This page also describes parts we are still building. Plans are in [ROADMAP.md](ROADMAP.md), and every ticket is in [BACKLOG.md](BACKLOG.md).
 
 ## Disclaimer
 

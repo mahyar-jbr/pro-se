@@ -55,33 +55,35 @@ ready ──tap mic──► listening ──tap stop──► waiting ──►
 
 - **Ready:** "Tap the mic and answer out loud." The timer shows the limit for this answer: 3 minutes for the opening, 1 minute after that.
 - **Listening:** the mic is a stop button now, with a ring that moves with the voice. Words appear in the person's turn as they're heard; dates get the highlighter and exhibit numbers the sticker. The turn comes into view as the mic opens, and its newest words stay above the answer box as it grows. Someone who scrolls up to reread is left there until they scroll back down to their words.
-- **Waiting:** "Getting the reply…", from the tap on Stop until the reply comes. The person's words stay in the record while the browser settles the last of them, and the timer holds. The mic can't be tapped; **Type instead** waits too.
+- **Interrupted** (a pause, a call, the screen locking, a lost connection): the words so far stay in the record and the timer holds. The next tap on the mic goes on from them, in the same turn, and Stop sends all of it. If nothing new is heard, nothing is sent and the words stay.
+- **Waiting:** "Getting the reply…", from the tap on Stop until the reply comes. The person's words stay in the record while the browser settles the last of them, and the timer holds. The mic is off; **Type instead** waits too.
 - **Speaking:** the reply arrives as a new turn and is read aloud, if that setting is on. The mic stays off so it never hears the reply. **Skip** stops the voice.
+- **By keyboard:** focus stays on the mic from one answer to the next, so Space or Enter opens it again when it's the person's turn. While the mic is off they do nothing. Someone who has moved to another control keeps their place. When the button they pressed goes away (**Use the mic**, or **Keep practising** after leaving the page or on the crisis card), focus goes to the mic.
 - **Over time:** the timer reads "+0:12 over" in ink and keeps counting. Nothing flashes or stops the person.
 - **Who's speaking:** the hearing table lights the speaker's placard on every turn, and a polite live region says it in words.
 - **Phases:** the phase track moves on when the adjudicator does. The last part is Closing; after it the round ends by itself. Each new part brings its card for three seconds. On a phone the card hangs from the cover, or from the top of the window once the record has scrolled the cover away. It never covers the newest line or the answer box: where room is short it shows only the part's name, and where there's none it stays away.
 
 ## 4. Typing instead
 
-**Type instead** works in every state but waiting. Words already spoken come along, after anything typed before, and typing goes on from the end of them. The dock becomes a composer: the field, a word count against the budget (about 150 words, 450 for the opening), and **Send answer**. The keyboard's return key says Send and sends; Shift and return adds a line. Typed answers are marked and scored the same way, with time worked out from the words at 150 a minute. **Use the mic** goes back.
+**Type instead** works in every state but waiting. Words already spoken come along, after anything typed before, and typing goes on from the end of them. The dock becomes a composer: the field, a word count against the budget (about 150 words, 450 for the opening), and **Send answer**. The keyboard's return key says Send and sends; Shift and return adds a line. Typed answers are marked and scored the same way, with time worked out from the words at 150 a minute. **Use the mic** goes back: any words in the box show in the record, and speaking goes on from the end of them.
 
 ## 5. The microphone
 
 - **First time:** MicSetup explains, then the browser asks, then the person hears their own words come through. **Sounds good** starts the round.
 - **Not allowed, or no speech in this browser:** the round starts in typing mode. The case remembers, so later rounds open the same way, with **Use the mic** still there to try again.
-- **Lost in the middle of an answer** (a call, the mic taken by another app): listening stops, the words so far stay in the composer as a draft, and a line in the dock says what happened.
+- **Lost in the middle of an answer** (a call, the mic taken by another app): listening stops and a line in the dock says what happened. The words so far stay in the record to go on from. If the mic can't be used any more, they're in the composer instead.
 
 ## 6. When the hearing steps aside
 
 - **Advice or a prediction** ("Will I win?"): the adjudicator says, in role, that they can't advise, and the free legal help card settles into the transcript (AdviceLine). The next question follows. Nothing is scored.
-- **Distress:** the round pauses and the crisis card replaces the dock (Paused). The clock stops. **Go back to the practice** returns to the same question.
+- **Distress:** the round pauses and the crisis card replaces the dock (Paused). The clock stops. **Keep practising** returns to the same question.
 - Both use the guard's fixed copy, word for word.
 
 ## 7. Leaving and ending a round
 
 - **End the round** (in More): the round ends and BetweenRounds opens. Parts that weren't reached are named under the score.
 - **Back, the back gesture, or Android's Back** during a round: a dialog asks "Leave this round?" with **End the round** (scores what was said so far) and **Keep practising**.
-- **The page goes to the background** (another app, the screen locking): listening stops and the round pauses. Coming back shows it paused, with **Resume**. An answer that was already on its way still goes, and the round stays paused when its reply comes: the reply is read aloud once the round goes on. During a round the screen is kept awake, so this only happens when the person leaves.
+- **The page goes to the background** (another app, the screen locking): listening stops and the round pauses. Coming back shows it paused, with **Keep practising**, and half an answer is still there to go on from. An answer that was already on its way still goes, and the round stays paused when its reply comes: the reply is read aloud once the round goes on. During a round the screen is kept awake, so this only happens when the person leaves.
 
 ## 8. Between rounds, and the day itself
 
@@ -92,7 +94,7 @@ ready ──tap mic──► listening ──tap stop──► waiting ──►
 ## 9. Slow moments and errors
 
 - **A reply is slow:** "Getting the reply…" stays; after 10 seconds a line adds "Still working on it." Nothing is lost by waiting.
-- **An answer didn't send:** an error notice in the transcript, "Your answer didn't send. Check your connection, then try again.", with **Try again**. The words are kept, a spoken answer's in the record above the notice; trying again can't send them twice.
+- **An answer didn't send:** an error notice in the transcript, "Your answer didn't send. Check your connection, then try again.", with **Try again**. The words are kept, a spoken answer's in the record above the notice; trying again can't send them twice. Tapping the mic instead says the answer again from the start.
 - **A file can't be read:** its row says why and offers the right fix: **Choose another file** when the file is the problem, **Try again** when the network was.
 - **Offline:** a quiet line under the app bar, "You're offline. Your case is safe; practice needs a connection.", and actions that need the network wait, labelled, instead of failing.
 - Errors never clear what the person typed, and never use red for anything but the error itself.

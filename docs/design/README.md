@@ -181,7 +181,7 @@ Loops and clocks, which aren't moves: the sunbeams drift over 14s (28s while you
 - **Focus:** a 3px `focus` ring, `focus-gap` (2px) clear of the control, on every interactive element, shown with `:focus-visible`.
 - **Hover** (pointer devices): primary goes to `action-hover`; secondary, quiet and toolbar buttons get a `shade` ground.
 - **Pressed:** `scale(0.97)`.
-- **Disabled:** `shade` with `ink-soft` text. Say why nearby; a grey button alone explains nothing.
+- **Disabled:** `shade` with `ink-soft` text. Say why nearby; a grey button alone explains nothing. Browsers take keyboard focus from a disabled button, so the mic, which comes back a moment later, is only marked off (`aria-disabled`) and keeps its place.
 - **Loading:** a spinner inside the control and a word ending in an ellipsis character: "Reading…", "Saving…", "Getting the reply…". Keep content in place; mark the row that is working, never cover the page. A page that's loading says what it's loading ("Loading your case") beside a page that turns over its left edge like a book's, never a bare spinner, over soft bars in the shape of what's coming; after 10 seconds it adds "Still working on it." Under reduced motion the page and the shimmer hold still.
 - **Done:** a notice in ink on paper with a drawn check, read out politely: "Timeline saved. You can start practising." Notices come in five kinds, each with one job: done; info, on the shade with no colour; error, on the alert tint; free legal help, the only teal; and care, an ink edge, never red.
 - **Offline:** a quiet line on the shade under every app bar, "You're offline. Your case is safe; practice needs a connection.", read out as it appears and gone when the connection is back.
@@ -200,7 +200,7 @@ Most people will practise on a phone, often in bed the night before. The phone i
 - **Scrolling:** `overscroll-behavior: none` on the page, so a pull can't reload the page in the middle of an answer. Sheets and the transcript keep their scroll to themselves.
 - **Gestures:** the browser's back gesture and Android's Back do exactly what the back button does. During a round, Back opens "Leave the round?" instead of leaving; push a history entry when the round starts so the gesture has something to undo. Sheets close with a downward swipe.
 - **Staying awake:** hold a screen wake lock for the length of a round (the Screen Wake Lock API), so the phone doesn't lock in the middle of a long answer.
-- **Interruptions:** when the page goes to the background (a call, the app switcher, the screen locking), stop listening, pause the round and keep any words already heard as a draft. Coming back shows the paused round with **Resume**.
+- **Interruptions:** when the page goes to the background (a call, the app switcher, the screen locking), stop listening, pause the round and keep any words already heard. Coming back shows the paused round with **Keep practising**; the words are still in the record, and the mic goes on from them.
 - **Speech out loud:** iPhone only lets a page speak after a tap. Speak an empty utterance inside the **Start round** tap, so every reply after it can be read aloud.
 - **Theme color:** two `<meta name="theme-color">` tags, one per `prefers-color-scheme`, set to each theme's `desk`; the theme switch repaints both when the person picks a theme, so the status bar matches the page.
 - **No vibration.** iPhone browsers can't do it, and a buzz on only some phones would make the same moment feel different for different people.

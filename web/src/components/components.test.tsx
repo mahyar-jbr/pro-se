@@ -2,7 +2,7 @@
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { Upload } from "lucide-react";
 import { FOOTER_NOTE } from "../copy";
@@ -163,6 +163,34 @@ it("opens a sheet with focus inside, and closes it with Escape or the scrim", as
   await userEvent.click(opener);
   await userEvent.click(container.ownerDocument.querySelector(".sb-scrim") as HTMLElement);
   await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+});
+
+it.each([
+  ["lets go of focus", false],
+  ["leaves focus where it has gone", true],
+])("a sheet that opened by itself %s as it closes", async (_, movedOn) => {
+  function ByItself() {
+    const [open, setOpen] = useState(true);
+    const next = useRef<HTMLButtonElement>(null);
+    const close = () => {
+      setOpen(false);
+      if (movedOn) next.current?.focus();
+    };
+    return (
+      <>
+        <button ref={next}>Next</button>
+        <Sheet title="Your practice is paused" open={open} onClose={close}>
+          <Button onClick={close}>Keep practising</Button>
+        </Sheet>
+      </>
+    );
+  }
+  render(<ByItself />);
+  const button = screen.getByRole("button", { name: "Keep practising" });
+  expect(document.activeElement).toBe(button);
+  await userEvent.click(button);
+  expect(screen.getByRole("dialog")).toBeTruthy(); // still on its way out
+  expect(document.activeElement).toBe(movedOn ? screen.getByRole("button", { name: "Next" }) : document.body);
 });
 
 it("keeps a destructive dialog open on a scrim tap; only its buttons or Escape close it", async () => {
