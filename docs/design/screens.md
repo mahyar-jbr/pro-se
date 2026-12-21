@@ -59,7 +59,7 @@ ready ──tap mic──► listening ──tap stop──► waiting ──►
 - **Speaking:** the reply arrives as a new turn and is read aloud, if that setting is on. The mic stays off so it never hears the reply. **Skip** stops the voice.
 - **Over time:** the timer reads "+0:12 over" in ink and keeps counting. Nothing flashes or stops the person.
 - **Who's speaking:** the hearing table lights the speaker's placard on every turn, and a polite live region says it in words.
-- **Phases:** the phase track moves on when the adjudicator does. The last part is Closing; after it the round ends by itself.
+- **Phases:** the phase track moves on when the adjudicator does. The last part is Closing; after it the round ends by itself. Each new part brings its card for three seconds. On a phone the card hangs from the cover, or from the top of the window once the record has scrolled the cover away. It never covers the newest line or the answer box: where room is short it shows only the part's name, and where there's none it stays away.
 
 ## 4. Typing instead
 

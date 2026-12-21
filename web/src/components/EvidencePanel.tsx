@@ -20,6 +20,8 @@ const AT_ONCE = 2;
 
 type Item = {
   key: string;
+  /** Its row in the list. A replacement takes over the row of the file it replaces, so the row keeps its place and focus. */
+  row: string;
   file: File;
   name: string;
   step: "waiting" | "preparing" | "uploading" | "reading" | "done" | "failed";
@@ -38,7 +40,7 @@ type Item = {
   chooseAnotherFile?: boolean;
 };
 
-type ReplacementTarget = { id: string; number: number; reason?: ExhibitFailReason };
+type ReplacementTarget = { id: string; number: number; reason?: ExhibitFailReason; row: string };
 
 const messageOf = (e: unknown) => (e instanceof FileProblem || e instanceof ApiRequestError ? e.message : MESSAGES.server);
 
@@ -83,7 +85,7 @@ export function EvidencePanel(props: {
   const photoRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const replacementRef = useRef<HTMLInputElement>(null);
-  const replacementTarget = useRef<ReplacementTarget | null>(null);
+  const replacementTarget = useRef<{ exhibit: ReplacementTarget; row: HTMLElement | null } | null>(null);
   const running = useRef(0);
   const queue = useRef<string[]>([]);
   const itemsRef = useRef<Item[]>([]);
@@ -177,7 +179,10 @@ export function EvidencePanel(props: {
       return;
     }
     setLimitError(null);
-    const added: Item[] = files.map((file) => ({ key: crypto.randomUUID(), file, name: file.name, step: "waiting", progress: 0 }));
+    const added: Item[] = files.map((file) => {
+      const key = crypto.randomUUID();
+      return { key, row: key, file, name: file.name, step: "waiting", progress: 0 };
+    });
     itemsRef.current = [...itemsRef.current, ...added];
     setItems(itemsRef.current);
     enqueue(added.map((it) => it.key));
@@ -194,17 +199,22 @@ export function EvidencePanel(props: {
   }
 
   function replaceFile(e: ChangeEvent<HTMLInputElement>) {
-    const target = replacementTarget.current;
+    const picked = replacementTarget.current;
     const file = e.target.files?.[0];
     replacementTarget.current = null;
     e.target.value = "";
-    if (!target || !file) return;
-    const item: Item = { key: crypto.randomUUID(), file, name: file.name, step: "waiting", progress: 0,
+    if (!picked || !file) return;
+    const { exhibit: target, row } = picked;
+    const item: Item = { key: crypto.randomUUID(), row: target.row, file, name: file.name, step: "waiting", progress: 0,
       exhibitId: target.id, exhibitNumber: target.number, replacing: target.reason,
       replace: { exhibitId: target.id, requestId: crypto.randomUUID() } };
-    itemsRef.current = [...itemsRef.current.filter((item) => item.exhibitId !== target.id), item];
+    // The new file takes the old one's place in the list, even while other files are still on their way
+    const at = itemsRef.current.findIndex((it) => it.exhibitId === target.id);
+    const others = itemsRef.current.filter((it) => it.exhibitId !== target.id);
+    itemsRef.current = at < 0 ? [...others, item] : [...others.slice(0, at), item, ...others.slice(at)];
     setItems(itemsRef.current);
     setLimitError(null);
+    row?.focus();
     enqueue([item.key]);
   }
 
@@ -234,11 +244,17 @@ export function EvidencePanel(props: {
       <Button
         variant="secondary"
         icon={<Icon className="sb-icon" />}
-        onClick={choose ? () => {
-          if (!target) return;
-          replacementTarget.current = target;
-          replacementRef.current?.click();
-        } : retry}
+        onClick={(e) => {
+          // The button goes away while the file is worked on, so its row takes focus and keeps the person's place
+          const row = e.currentTarget.closest<HTMLElement>(".sb-file");
+          if (!choose) {
+            row?.focus();
+            retry();
+          } else if (target) {
+            replacementTarget.current = { exhibit: target, row };
+            replacementRef.current?.click();
+          }
+        }}
         aria-label={`${label} for ${file}`}
         disabled={reading || (choose && !target)}
       >
@@ -249,6 +265,7 @@ export function EvidencePanel(props: {
 
   function exhibitRow(x: Exhibit) {
     const it = live.get(x.id);
+    const row = it?.row ?? x.id;
     const meta = x.date ? mediumDay(x.date) : undefined;
     if (it && it.step !== "done") return itemRow(it, x.number);
     const attempt = savedReads[x.id];
@@ -257,11 +274,12 @@ export function EvidencePanel(props: {
     const reason = reading ? x.failReason : attempt?.reason ?? x.failReason;
     if (x.status === "read")
       return (
-        <ExhibitItem key={x.id} number={x.number} {...exhibitLook(x)} title={x.title} meta={meta} status={{ tone: "done", text: "Read" }} />
+        <ExhibitItem key={row} focusable number={x.number} {...exhibitLook(x)} title={x.title} meta={meta} status={{ tone: "done", text: "Read" }} />
       );
     return (
       <ExhibitItem
-        key={x.id}
+        key={row}
+        focusable
         number={x.number}
         {...exhibitLook(x)}
         title={x.title}
@@ -274,7 +292,7 @@ export function EvidencePanel(props: {
             : {
                 text: reading ? undefined : attempt?.message ?? (reason ? readFailure(reason) : failed ? undefined : "Not read yet"),
                 action: failureAction(`exhibit ${x.number}`, () => void retryStuck(x), needsAnotherFile(reason),
-                  { id: x.id, number: x.number, reason }, reading),
+                  { id: x.id, number: x.number, reason, row }, reading),
               }
         }
       />
@@ -284,7 +302,8 @@ export function EvidencePanel(props: {
   function itemRow(it: Item, number = it.exhibitNumber) {
     return (
       <ExhibitItem
-        key={it.key}
+        key={it.row}
+        focusable
         number={number}
         kind={docKind(it.name)}
         title={it.title ?? it.name}
@@ -294,7 +313,7 @@ export function EvidencePanel(props: {
         failed={it.step === "failed" ? {
           text: it.message ?? MESSAGES.server,
           action: failureAction(it.name, () => enqueue([it.key]), needsAnotherFile(it.failReason) || Boolean(it.chooseAnotherFile),
-            it.exhibitId && number ? { id: it.exhibitId, number, reason: it.failReason ?? it.replacing } : undefined),
+            it.exhibitId && number ? { id: it.exhibitId, number, reason: it.failReason ?? it.replacing, row: it.row } : undefined),
         } : undefined}
       >
         {it.step === "uploading" && <progress className="sb-file__bar" max={1} value={it.progress} aria-label={`Uploading ${it.name}`} />}
