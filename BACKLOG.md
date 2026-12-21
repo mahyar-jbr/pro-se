@@ -22,7 +22,7 @@ Every open ticket: who owns it, what it needs first, and where it stands. For ph
 | Who waits | What they need | Ticket | From | Due |
 |---|---|---|---|---|
 | The pack's Download PDF (hidden until then; Print works) | The pack PDF route | SB-57 | Kasra | Dec 20 |
-| Small Claims on screen and in the API (SB-105, SB-106) | The Small Claims question bank and hearing logic | SB-104 | Mahyar | Dec 24 |
+| Small Claims on screen (SB-105, built and waiting) | Small Claims in the API and the pack | SB-106 | Kasra | Dec 29 |
 
 ## Closing Phase 2 (by Dec 21)
 
@@ -41,11 +41,11 @@ Every open ticket: who owns it, what it needs first, and where it stands. For ph
 |---|---|---|---|
 | 🧭 Coordination | Mahyar | 1 | 0 of 1 |
 | ☁️ Hosting | Mahyar | 2 | 1 of 2 |
-| 🤖 AI | Mahyar | 3 | 2 of 3 |
+| 🤖 AI | Mahyar | 3 | 3 of 3 |
 | 🎨 Front end | Mahyar | 5 | 4 of 5 |
 | 🗄️ Backend and data | Kasra | 1 | 0 of 1 |
 | 📣 Testers and writing | Kasra | 1 | 0 of 1 |
-| **Total** | | **13** | **7 of 13** |
+| **Total** | | **13** | **8 of 13** |
 
 | State | ID | Task | Owner | Size | Needs | Due | Done when |
 |---|---|---|---|---|---|---|---|
