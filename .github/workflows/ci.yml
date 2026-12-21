@@ -213,10 +213,15 @@ jobs:
           mask-aws-account-id: true
       - name: Deploy the web app and migrations to production
         run: aws amplifygen3 deploy -e production --app shadowbox
+      # The public address is a second app with no backend (amplify.site.jsonc). It gets the
+      # same site, built here with production's own settings, so it uses no Amplify build hours.
+      - name: Upload the same site to the Pro Se address
+        run: infra/deploy-site-copy.sh shadowbox production pro-se production
 
   # The API Lambdas get new code from main when anything bundled into them changed since
   # the last successful API deploy: anything but Markdown, docs, web/, infra/, .github/,
-  # migrations, amplify.jsonc and tests. Same idea as deploy-check, with its own record.
+  # migrations, the Amplify config files and tests. Same idea as deploy-check, with its own
+  # record.
   deploy-api-check:
     name: Does the API need a deploy?
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
@@ -246,7 +251,7 @@ jobs:
             echo "Deploying: started by hand, or no earlier successful API deploy to compare with."
             exit 0
           fi
-          code=$(git diff --name-only "$last" HEAD | grep -v -E '^(.*\.md|docs/.*|web/.*|infra/.*|\.github/.*|migrations/.*|amplify\.jsonc|.*/test/.*|.*\.test\.ts|ai/guard-set/.*|ai/scripts/.*)$' || true)
+          code=$(git diff --name-only "$last" HEAD | grep -v -E '^(.*\.md|docs/.*|web/.*|infra/.*|\.github/.*|migrations/.*|amplify(\.site)?\.jsonc|.*/test/.*|.*\.test\.ts|ai/guard-set/.*|ai/scripts/.*)$' || true)
           if [ -n "$code" ]; then
             echo "deploy=true" >> "$GITHUB_OUTPUT"
             echo "Deploying: these changed since the last API deploy ($last):"

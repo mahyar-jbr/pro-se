@@ -4,7 +4,7 @@
  * runs. With Night on (<html data-night="1">, as on dev and production) it gets the night copies.
  * It never makes an account.
  *
- *   BASE_URL=https://shadowbox.amplify.app npm run smoke
+ *   BASE_URL=https://pro-se.amplify.app npm run smoke
  */
 import { expect, test, type Page } from "@playwright/test";
 

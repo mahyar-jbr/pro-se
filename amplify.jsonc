@@ -14,11 +14,13 @@
   "spa_fallback": "/index.html",
   "env": {
     "production": {
-      // Production trusts only the addresses Amplify hosts for it.
+      // Production trusts the address Amplify hosts for it, and the Pro Se address, which
+      // serves the same site from an app with no backend (amplify.site.jsonc).
       "backend": {
         "auth": {
           "appName": "Pro Se",
-          "emailAndPassword": { "enabled": true }
+          "emailAndPassword": { "enabled": true },
+          "trustedOrigins": ["https://pro-se.amplify.app"]
         }
       }
     },
@@ -32,7 +34,7 @@
       "emailAndPassword": { "enabled": true },
       // Vite dev servers started on their own in web/: 5173, and 5174 when 5173 is taken.
       // This root block applies to the local stack and to the dev app's preview
-      // environment; production has its own block above and trusts only its own address.
+      // environment; production has its own block above.
       "trustedOrigins": ["http://localhost:5173", "http://localhost:5174"]
     }
   }
