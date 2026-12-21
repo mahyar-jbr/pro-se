@@ -22,7 +22,7 @@ Every open ticket: who owns it, what it needs first, and where it stands. For ph
 | Who waits | What they need | Ticket | From | Due |
 |---|---|---|---|---|
 | The pack's Download PDF (hidden until then; Print works) | The pack PDF route | SB-57 | Kasra | Dec 20 |
-| Small Claims on screen and in the API (SB-105, SB-106) | The Small Claims question bank and hearing logic | SB-104 | Mahyar | Dec 24 |
+| Small Claims on screen (SB-105, built and waiting) | Small Claims in the API and the pack | SB-106 | Kasra | Dec 29 |
 
 ## Closing Phase 2 (by Dec 21)
 
@@ -33,6 +33,7 @@ Every open ticket: who owns it, what it needs first, and where it stands. For ph
 | ⬜ | SB-57 | 🗄️ Hearing pack PDF | Kasra | M | SB-61 | Dec 20 | `GET /pack/:caseId` builds the PDF (timeline, exhibit list, notes, the approved checklist from `api/checklist.ts` for LTB T6 cases, free legal help links) into S3 and returns a 5-minute link |
 | ✅ | SB-119 | 🎨 Show the PDF message where the person is | Mahyar | S | SB-57 | Dec 22 | After Download PDF, "Your PDF is ready" or the error comes into view wherever the button was pressed, focus moves to "Open the PDF" (or to the error), and screen readers hear it once; no new words; checked by keyboard at 320, 390 and 1440 px in Chromium and WebKit |
 | ⬜ | SB-60 | 🧭 Gate 2 check | Mahyar | S | SB-57, SB-97 | Dec 21 | On production: a failed file is replaced in place, Download PDF shows on the pack screen and its link works, and the guard set passes on the live model; the result is in the ROADMAP status line; a miss is flagged the same day with its cut |
+| ✅ | SB-120 | 🎨 Signing in early still loads My cases | Mahyar | S | SB-80 | Dec 22 | Pressing Sign in before the sign-in code has loaded still opens My cases with the person's cases; the first API call carries their token; guests still send no sign-in requests; a test covers the slow load and fails on today's code; checked on dev with the file held back |
 
 ## Phase 3 (Dec 17 to Jan 3): Small Claims and polish
 
@@ -42,11 +43,11 @@ Every open ticket: who owns it, what it needs first, and where it stands. For ph
 |---|---|---|---|
 | 🧭 Coordination | Mahyar | 1 | 0 of 1 |
 | ☁️ Hosting | Mahyar | 2 | 1 of 2 |
-| 🤖 AI | Mahyar | 3 | 2 of 3 |
+| 🤖 AI | Mahyar | 3 | 3 of 3 |
 | 🎨 Front end | Mahyar | 5 | 4 of 5 |
 | 🗄️ Backend and data | Kasra | 1 | 0 of 1 |
 | 📣 Testers and writing | Kasra | 1 | 0 of 1 |
-| **Total** | | **13** | **7 of 13** |
+| **Total** | | **13** | **8 of 13** |
 
 | State | ID | Task | Owner | Size | Needs | Due | Done when |
 |---|---|---|---|---|---|---|---|
