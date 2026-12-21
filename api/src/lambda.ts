@@ -4,7 +4,6 @@
 import { handle } from "hono/aws-lambda";
 import { consoleLogger, createModelAi, createSpeech, modelConverse } from "../../ai/src/index.ts";
 import { readEvidence } from "../../ai/src/reader.ts";
-import { createPackStorage } from "./pack-storage.ts";
 import { createCaseStorage } from "./case-storage.ts";
 import { caseStorageEventRecords, reconcileCaseStorage } from "./retention.ts";
 import { createEvidenceStorage } from "./evidence-storage.ts";
@@ -27,8 +26,9 @@ const env = envFromProcess();
 // Reconciliation runs during staging and rollback, even while HTTP deletion is disabled.
 const caseStorage = bucket ? createCaseStorage(bucket) : undefined;
 const deletionStorage = process.env.CASE_DELETION_ENABLED === "true" ? caseStorage : undefined;
-const packStorage = bucket && deletionStorage ? createPackStorage(bucket) : undefined;
-const http = handle(createApp(env, undefined, createModelAi({ converse, log: consoleLogger }), speech(), evidence, deletionStorage, packStorage));
+// SB-57's first release passes no pack storage: GET /pack answers 503 while the cleanup for
+// guest packs goes live. The next release adds it (db/hearing-pack.md, First promotion).
+const http = handle(createApp(env, undefined, createModelAi({ converse, log: consoleLogger }), speech(), evidence, deletionStorage));
 
 /** Lambda's handler: Function URL requests, or a self-test from a direct invoke. */
 export const handler = async (event: unknown, context: unknown) => {
