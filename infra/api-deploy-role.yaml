@@ -14,10 +14,6 @@ Parameters:
     Description: >-
       The repository part of GitHub's OIDC subject, in GitHub's immutable form (the
       owner's and the repository's IDs), as in ci-role.yaml.
-  FormerRepository:
-    Type: String
-    Default: mahyar-jbr@107087318/shadowbox@1487377772
-    Description: The same repository under its old name, trusted only while it is renamed.
 
 Resources:
   ApiDeployRole:
@@ -35,9 +31,7 @@ Resources:
             Condition:
               StringEquals:
                 token.actions.githubusercontent.com:aud: sts.amazonaws.com
-                token.actions.githubusercontent.com:sub:
-                  - !Sub repo:${Repository}:environment:api-production
-                  - !Sub repo:${FormerRepository}:environment:api-production
+                token.actions.githubusercontent.com:sub: !Sub repo:${Repository}:environment:api-production
       Policies:
         - PolicyName: api-code-only
           PolicyDocument:

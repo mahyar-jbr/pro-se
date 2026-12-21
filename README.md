@@ -196,8 +196,8 @@ If volunteers practise with the app before Jan 10, their rounds go here too.
 
 ```bash
 # Needs: Node.js 22.12 or later
-git clone https://github.com/mahyar-jbr/shadowbox.git
-cd shadowbox/web
+git clone https://github.com/mahyar-jbr/pro-se.git
+cd pro-se/web
 npm install
 npm run dev        # opens the app with the mock backend
 npm test           # unit tests and the color contrast check
@@ -211,7 +211,7 @@ To use a real API instead of the mock, copy `web/.env.example` to `web/.env.loca
 ```bash
 # Needs: the AWS CLI (latest version 2, which includes aws amplifygen3), and Docker or Finch running.
 # No AWS account is needed to run it locally.
-cd shadowbox
+cd pro-se
 aws amplifygen3 local run
 # Prints the backend's address (http://localhost:3001) and its publishable key.
 # It ends with "no_frontend": that's expected, because the web app runs on its own (above).

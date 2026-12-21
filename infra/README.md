@@ -221,8 +221,8 @@ aws cloudformation deploy --template-file infra/api-deploy-role.yaml --stack-nam
 # The guard set's environment accepts workflow runs from main only (D91), so pull
 # requests and forks can never assume the role that reads the model key.
 printf '%s' '{"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}' \
-  | gh api -X PUT repos/mahyar-jbr/shadowbox/environments/guard-live --input -
-gh api -X POST repos/mahyar-jbr/shadowbox/environments/guard-live/deployment-branch-policies -f name=main -f type=branch
+  | gh api -X PUT repos/mahyar-jbr/pro-se/environments/guard-live --input -
+gh api -X POST repos/mahyar-jbr/pro-se/environments/guard-live/deployment-branch-policies -f name=main -f type=branch
 
 # Each stack's RoleArn output becomes a secret, so the account ID never shows in the
 # repo's public Actions logs. Piping it in keeps it off the screen too.
