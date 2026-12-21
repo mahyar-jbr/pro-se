@@ -181,6 +181,22 @@ describe("signed-in case management", () => {
     ]);
   });
 
+  it("creates and edits a Small Claims case with the plaintiff's and the defendant's names", async () => {
+    const { app, send } = appFixture({ writeProof: "server-proof-fixture" });
+    const headers = { Authorization: `Bearer ${await sign()}` };
+    const details = { fileNumber: "SC-26-00001234-0000", plaintiffName: "Sam Rivera Design", defendantName: "Example Renovations Inc." };
+    const status = async (method: string, route: string, body: object) =>
+      (await app.request(route, { method, headers, body: JSON.stringify(body) })).status;
+    expect(await status("POST", "/cases", { ...newCase, type: "SMALL_CLAIMS", details })).toBe(200);
+    expect(await status("PATCH", path, { details })).toBe(200);
+    const sent = send.mock.calls.slice(1).map(([, options]) => JSON.parse(String(options?.body)));
+    expect(sent).toMatchObject([{ p_type: "SMALL_CLAIMS", p_details: details }, { p_changes: { details } }]);
+    for (const name of ["plaintiffName", "defendantName"]) {
+      expect(await status("PATCH", path, { details: { [name]: "x".repeat(121) } })).toBe(400);
+    }
+    expect(send).toHaveBeenCalledTimes(3);
+  });
+
   it("forwards a validated retention extension through the existing D77 edit RPC", async () => {
     const { app, send } = appFixture({ writeProof: "server-proof-fixture" });
     const headers = { Authorization: `Bearer ${await sign()}` };

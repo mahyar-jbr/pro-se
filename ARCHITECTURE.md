@@ -492,7 +492,7 @@ A direct insert, update or delete from the browser fails, and so does calling a 
 - `POST /score` ends an open round first, and returns the saved score if the round was already scored.
 - `POST /rounds` with no approved events returns `invalid_input` ("Check your timeline first").
 - Uploads accept JPEG, PNG, WebP and PDF (up to 10 pages) through a pre-signed POST with a 10 MB limit and a fixed content type. The browser converts HEIC before upload.
-- Optional case details for the roll call: file number, unit address, tenant and landlord names.
+- Optional case details for the roll call: file number, unit address, tenant and landlord names; for Small Claims, the claim number and the plaintiff's and defendant's names.
 - `POST /score` returns a `metricsId`, which `POST /feedback` sends back, so survey answers join the anonymous metrics row.
 - The contract also defines the shape of `sample/seed.json`.
 

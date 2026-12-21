@@ -88,6 +88,23 @@ describe("Hono hearing routes", () => {
     expect(JSON.parse(String(send.mock.calls[1][1]?.body))).toMatchObject({ guest_ip_key: guestRoundIpKey(sourceIp, env.writeProof) });
   });
 
+  it("opens a Small Claims round on its own question, with the claim number and both names", async () => {
+    const claim: CaseRes = { ...snapshot, type: "SMALL_CLAIMS", details: {
+      fileNumber: "SC-25-00012345-0000", plaintiffName: "Sam Rivera Design", defendantName: "Example Renovations Inc." } };
+    const send = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json(claim))
+      .mockImplementationOnce(async (_url, req) => Response.json({ status: "saved",
+        response: { ...JSON.parse(String(req?.body)).step, roundId: id } }));
+    // The default AI needs no model to open a round
+    const app = createApp({ ...env, fetch: send });
+    const response = await app.request("/rounds", post({ caseId: id, mode: "typed" }), { requestContext: { http: { sourceIp } } });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ phase: "roll_call", next: { turn: "answer" }, replies: [{
+      seq: 1, speaker: "adjudicator", questionId: "sc.roll_call.open",
+      text: "Good morning. This is claim SC-25-00012345-0000, Sam Rivera Design against Example Renovations Inc. Who is here for the plaintiff?",
+    }] });
+  });
+
   it("takes the IP only from the Function URL event and returns the exact quota error", async () => {
     const send = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(Response.json(snapshot))

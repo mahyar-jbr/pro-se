@@ -187,6 +187,13 @@ describe("scripted routes", () => {
     expect((await getCase(g.sampleCaseId, headers)).timeline).toEqual(c.timeline);
   });
 
+  it("keeps a Small Claims case's claim number and both names", async () => {
+    const details = { fileNumber: "SC-25-00012345-0000", plaintiffName: "Sam Rivera Design", defendantName: "Example Renovations Inc." };
+    const claim = await newCase({ type: "SMALL_CLAIMS", title: "Unpaid kitchen invoice", details });
+    expect(claim).toMatchObject({ type: "SMALL_CLAIMS", details });
+    expect((await getCase(claim.id, owner)).details).toEqual(details);
+  });
+
   it("issues short-lived fixture uploads, handles scripted read retries, and discards file bytes", async () => {
     const c = await newCase();
     const uploadBody = { caseId: c.id, fileName: "fail-read 123456789.pdf", contentType: "application/pdf", sizeBytes: 50 };

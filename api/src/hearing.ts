@@ -102,7 +102,6 @@ export async function openHearing(store: HearingStore, ai: HearingAI, body: unkn
     if (!snapshot) return missing();
     const facts = caseFacts(snapshot);
     if (!facts.events.length) return unapproved();
-    if (facts.caseType !== "LTB_T6") return fail(400, "invalid_input", "Practice is available for tenant maintenance hearings.");
     if (guest && snapshot.rounds.length >= LIMITS.roundsPerGuestToken) return limited();
     const step = numberedStep(await ai.openRound(facts, { startPhase: request.phase }), 1);
     const result = await store.open(request, step);

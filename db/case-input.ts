@@ -13,7 +13,7 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-const detailFields = ["fileNumber", "unitAddress", "tenantName", "landlordName"] as const;
+const detailFields = ["fileNumber", "unitAddress", "tenantName", "landlordName", "plaintiffName", "defendantName"] as const;
 const editableFields = ["title", "hearingDate", "details", "notes", "extendDelete"];
 export type CaseEdits = UpdateCaseReq;
 

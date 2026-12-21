@@ -1,6 +1,6 @@
 # Rounds and turns (SB-31)
 
-`POST /rounds` opens a typed or voice round, optionally at a specific hearing phase. It requires an owned, unexpired case with an approved timeline event. The hearing gets approved events and exhibit numbers, titles and dates. It receives no exhibit file content, storage keys or case notes. The API calls the existing code-based AI module locally and uses its Nova adapter in Lambda. The existing tenant maintenance bank supplies the hearing.
+`POST /rounds` opens a typed or voice round, optionally at a specific hearing phase. It requires an owned, unexpired case with an approved timeline event. The hearing gets approved events and exhibit numbers, titles and dates. It receives no exhibit file content, storage keys or case notes. The API calls the existing code-based AI module locally and uses its Nova adapter in Lambda. The question bank for the case's type supplies the hearing: LTB T6 or Small Claims (SB-106).
 
 `POST /turn` accepts a UUID retry ID, up to 4,000 UTF-16 code units of text and optional mic time up to 15 minutes. Both routes limit requests to 32 KiB and return `Cache-Control: no-store`. Text is masked before the AI sees it or PostgreSQL stores it.
 
