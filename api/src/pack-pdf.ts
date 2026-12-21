@@ -18,14 +18,15 @@ const colours = {
   ink: hex("16171b"), soft: hex("4f5158"), cover: hex("16171b"), onCover: hex("f4f3ef"),
   coverSoft: hex("a3a5ac"), ruleStrong: hex("85877f"), rule: hex("e5e5e1"), white: rgb(1, 1, 1),
 };
-const fullDate = new Intl.DateTimeFormat("en-CA", { dateStyle: "medium", timeZone: "UTC" });
+// The on-screen pack's own date formats (web/src/lib/dates.ts): "January 20, 2027" on the cover, "Nov 3, 2026" in lists
+const longDate = new Intl.DateTimeFormat("en-CA", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
+const listDate = new Intl.DateTimeFormat("en-CA", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 const shortDate = new Intl.DateTimeFormat("en-CA", { month: "short", day: "numeric", timeZone: "UTC" });
-const torontoDate = new Intl.DateTimeFormat("en-CA", { dateStyle: "medium", timeZone: "America/Toronto" });
 const torontoDay = new Intl.DateTimeFormat("en-CA", {
   year: "numeric", month: "2-digit", day: "2-digit", timeZone: "America/Toronto",
 });
 const dateValue = (date: string) => new Date(`${date}T12:00:00Z`);
-const dateLabel = (date: string) => fullDate.format(dateValue(date));
+const dateLabel = (date: string) => listDate.format(dateValue(date)).replace(".", "");
 const preparedDay = (now: Date) => new Date(`${torontoDay.format(now)}T12:00:00Z`);
 
 function hex(value: string) {
@@ -57,7 +58,7 @@ export async function renderHearingPack(snapshot: CaseRes, now = new Date()): Pr
   doc.setAuthor("Pro Se");
   doc.setCreationDate(preparedDay(now));
   doc.setModificationDate(preparedDay(now));
-  const font = await packType(doc, [title, notes, details.tenantName, details.unitAddress,
+  const font = await packType(doc, [title, notes, details.tenantName, details.landlordName, details.unitAddress,
     details.fileNumber, ...events.map((event) => event.what), ...exhibits.map((exhibit) => exhibit.title)].join("\n").normalize("NFC"));
 
   const first = doc.addPage([width, height]);
@@ -69,19 +70,25 @@ export async function renderHearingPack(snapshot: CaseRes, now = new Date()): Pr
   font.draw(first, heading, margin, 30, 11.25, colours.onCover, "brand");
   coverLines.forEach((line, i) => font.draw(first, line, margin, 48 + i * 30, 25.5, colours.onCover, "serif"));
   const coverRight = 392;
-  font.draw(first, `Prepared ${torontoDate.format(now)}.`, coverRight, 30, bodySize, colours.coverSoft);
+  font.draw(first, `Prepared ${longDate.format(preparedDay(now))}.`, coverRight, 30, bodySize, colours.coverSoft);
   font.draw(first, `${PRODUCT_NAME} is a practice tool.`, coverRight, 43.5, bodySize, colours.coverSoft);
   if (hearingDate) {
     box(first, coverRight, 64, 105, 30, 3, 0.75, colours.coverSoft);
     font.draw(first, shortDate.format(dateValue(hearingDate)), coverRight + 10, 71, 14, colours.onCover, "strong");
   }
 
-  const facts: [string, string][] = [
-    ["Hearing", hearingDate ? dateLabel(hearingDate) : "No date saved"],
-    ...(type === "LTB_T6" ? [["Application", "LTB Form T6, repairs"]] as const : []),
-    ["Tenant", details.tenantName || "—"], ["Address", details.unitAddress || "—"],
-    ["File number", details.fileNumber || "—"], ["Practice so far", `${rounds.length} ${rounds.length === 1 ? "round" : "rounds"}`],
-  ].map(([label, value]) => [label, value]);
+  // The cover's facts as the on-screen pack gives them: only what's saved, in its order and words,
+  // then the print design's practice count
+  const saved: [string, string | undefined][] = [
+    ["Hearing", hearingDate ? longDate.format(dateValue(hearingDate)) : undefined],
+    ["Application", type === "LTB_T6" ? "LTB Form T6, repairs" : undefined],
+    ["Tenant", details.tenantName],
+    ["Landlord", details.landlordName],
+    ["Address", details.unitAddress],
+    ["File number", details.fileNumber],
+    ["Practice so far", `${rounds.length} ${rounds.length === 1 ? "round" : "rounds"}`],
+  ];
+  const facts = saved.filter((fact): fact is [string, string] => Boolean(fact[1]));
 
   function pageAt(index: number) {
     const existing = doc.getPages()[index];
@@ -213,7 +220,7 @@ export async function renderHearingPack(snapshot: CaseRes, now = new Date()): Pr
 
     function notesBox() {
       section("Your notes");
-      const lines = font.lines(notes || "No saved notes.", w - 18, bodySize);
+      const lines = font.lines(notes || "No notes yet.", w - 18, bodySize);
       let at = 0;
       while (at < lines.length) {
         reserve(18 + lineHeight);
@@ -248,29 +255,33 @@ export async function renderHearingPack(snapshot: CaseRes, now = new Date()): Pr
       }
     }
 
+    // Between rounds' list in its own words: each round's date as the timeline writes it, and its
+    // Clarity score with the caption word for word under the heading. No rounds, no section.
     function practice() {
+      if (!history.length) return;
       const scored = history.some((round) => round.clarity !== undefined);
-      table("Practice history", [{ label: "Date", width: 95 }, { label: "Round", width: w - 95 }],
-        history.map((round) => [
-          { text: torontoDate.format(new Date(round.startedAt)), face: "strong" },
-          { text: round.clarity === undefined ? "Practised" : `Clarity ${round.clarity}/100` },
-        ]), "No practice rounds yet.", scored ? SCORE_CAPTION : undefined);
+      table("Your rounds", [{ label: "Date", width: 95 }, { label: "Round", width: w - 95 }],
+        history.map((round, i) => [
+          { text: dateLabel(torontoDay.format(new Date(round.startedAt))), face: "strong" },
+          { text: round.clarity === undefined ? `Round ${i + 1}` : `Round ${i + 1}: Clarity ${round.clarity} out of 100` },
+        ]), "", scored ? SCORE_CAPTION : undefined);
     }
     return { table, checklist, notesBox, help, practice };
   }
 
   const left = column(margin, leftWidth);
   const right = column(margin + leftWidth + columnGap, rightWidth);
-  left.table("Your timeline", [{ label: "Date", width: 73 }, { label: "What happened", width: leftWidth - 111 },
-    { label: "Exhibit", width: 38 }], events.map((event) => [
+  // The on-screen pack's columns, empty lines and exhibit tabs ("Exhibit 2"), with room for the tab at full size
+  left.table("Your timeline", [{ label: "Date", width: 73 }, { label: "What happened", width: leftWidth - 131 },
+    { label: "Exhibit", width: 58 }], events.map((event) => [
     { text: dateLabel(event.date), face: "strong" }, { text: event.what },
-    { text: event.exhibitNumber?.toString() ?? "—", sticker: event.exhibitNumber !== undefined },
-  ]), "No approved events.");
-  left.table("Your exhibits", [{ label: "No.", width: 48 }, { label: "What it is", width: leftWidth - 121 },
-    { label: "Date", width: 73 }], exhibits.map((exhibit) => [
-    { text: exhibit.number.toString(), sticker: true }, { text: exhibit.title },
-    { text: exhibit.date ? dateLabel(exhibit.date) : "—", face: "strong" },
-  ]), "No exhibits.");
+    event.exhibitNumber === undefined ? { text: "–" } : { text: `Exhibit ${event.exhibitNumber}`, sticker: true },
+  ]), "No checked events yet.");
+  left.table("Your exhibits", [{ label: "Exhibit", width: 58 }, { label: "What it is", width: leftWidth - 131 },
+    { label: "Dated", width: 73 }], exhibits.map((exhibit) => [
+    { text: `Exhibit ${exhibit.number}`, sticker: true }, { text: exhibit.title },
+    { text: exhibit.date ? dateLabel(exhibit.date) : "", face: "strong" },
+  ]), "No exhibits yet.");
   left.practice();
   if (type === "LTB_T6") right.checklist();
   right.notesBox();

@@ -235,7 +235,7 @@ describe("hearing pack PDF", () => {
   it("prints the exact approved wording, dates, history and no private URLs", async () => {
     const pages = await pdfText(snapshot);
     const text = flat(pages.join(" "));
-    for (const value of [snapshot.title, snapshot.notes!, HEARING_DAY_TITLE, ...HEARING_DAY_CHECKLIST, SCORE_CAPTION, "Clarity 78/100"]) {
+    for (const value of [snapshot.title, snapshot.notes!, HEARING_DAY_TITLE, ...HEARING_DAY_CHECKLIST, SCORE_CAPTION, "Your rounds", "Clarity 78 out of 100"]) {
       expect(text).toContain(flat(value));
     }
     for (const { url, name, by } of LEGAL_HELP) {
@@ -259,10 +259,10 @@ describe("hearing pack PDF", () => {
     const text = flat((await pdfText(single)).join(" "));
     expect(text).not.toContain(failed.title);
     expect(text).not.toContain("Private draft fixture");
-    expect(text).toContain(`${approved.what} 2`);
+    expect(text).toContain(`${approved.what} Exhibit 2`);
     expect(text.indexOf(earlier.what)).toBeLessThan(text.indexOf(approved.what));
     expect(flat((await pdfText({ ...single, exhibits: [{ ...failed, status: "read", title: "Readable replacement" }] })).join(" ")))
-      .toContain("2 Readable replacement");
+      .toContain("Exhibit 2 Readable replacement");
   });
 
   it("renders a single-page empty case with the LTB checklist omitted for Small Claims", async () => {
@@ -270,8 +270,10 @@ describe("hearing pack PDF", () => {
       details: {}, exhibits: [], timeline: [], rounds: [] });
     expect(pages).toHaveLength(1);
     const text = flat(pages[0]);
-    for (const empty of ["No approved events.", "No exhibits.", "No saved notes.", "No practice rounds yet."]) expect(text).toContain(empty);
+    for (const empty of ["No checked events yet.", "No exhibits yet.", "No notes yet.", "Practice so far 0 rounds"]) expect(text).toContain(empty);
     expect(text).not.toContain(HEARING_DAY_TITLE);
+    expect(text).not.toContain("Your rounds"); // no rounds, no section
+    expect(text).not.toMatch(/No date saved|File number|Address|—/); // only saved facts, never a dash for a blank
   });
 
   it("keeps tall rows, unbroken notes and non-Latin text when they flow across pages", async () => {
@@ -302,7 +304,7 @@ describe("hearing pack PDF", () => {
     const sentence = "房屋管理員在工作日查看了維修記錄。".repeat(89);
     const pages = await pdfText({ ...snapshot, timeline: Array.from({ length: count }, (_, index) => ({
       ...snapshot.timeline[0], id: `cjk-${index}`, what: `起始${index}${sentence}最後${index}`,
-    })) }, 121, 272);
+    })) }, 121, 252);
     const text = flat(pages.join(" ")).replaceAll("What happened", "").replace(/\s+/gu, "");
     expect(text.match(/房屋管理員在工作日查看了維修記錄。/gu)).toHaveLength(count * 89);
     expect(text).toContain("起始0");

@@ -162,6 +162,8 @@ aws lambda update-alias --function-name <ApiFunction name> --name live --functio
 
 The Function URL serves the `live` alias, so this takes effect at once. The next `sam deploy` moves the alias forward again.
 
+**Hearing packs (SB-57):** once a guest has downloaded a pack PDF, don't go back to a version from before SB-57. Those versions don't delete guest PDFs when the guest case ends, so the files would stay until the bucket's 61-day lifecycle rule. Follow the [pack's rollback steps](../db/hearing-pack.md#deploy-and-roll-back) instead. The check in `deploy-api-code.sh` that moves the alias back after a failed `/health` goes back one version only, so on SB-57's first deploy it lands on an older version, which is safe because no guest pack exists yet.
+
 ## Auth email limits
 
 Gen 3's backend sends sign-in emails (password reset, for us) from a shared no-reply address, with these limits ([quotas](https://docs.aws.amazon.com/amplify/latest/userguide/quotas-chapter.html), [auth emails](https://docs.aws.amazon.com/amplify/latest/userguide/backend-auth-email.html), checked Dec 11):
