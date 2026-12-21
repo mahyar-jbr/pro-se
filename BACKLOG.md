@@ -2,7 +2,7 @@
 
 Every open ticket: who owns it, what it needs first, and where it stands. For phases and gates, see [ROADMAP.md](ROADMAP.md). For how the parts fit together, see [ARCHITECTURE.md](ARCHITECTURE.md).
 
-> **Now:** Phase 3, Small Claims and polish (Dec 17 to Jan 3). **Phases 1 and 2 are done but for two tickets:** 91 tickets from Dec 7 to 17, from the first commit to the voices, the Clarity score, uploads and Delete my case, all live. Their rows are in [the backlog as of Dec 17](https://github.com/mahyar-jbr/shadowbox/blob/4236c9070984838d80f2e236daeeb8dcc30d47e6/BACKLOG.md). Still open: replacing a failed file in place (SB-97, being released) and the hearing pack PDF (SB-57, Dec 20). **Testers are optional now:** two people offered to try Pro Se next week, and no gate depends on tester numbers. **Dec 17:** the night theme is live, a nightly live check now runs until Feb 28, and the Small Claims scope is set: you practise as the person who sued. **On track.**
+> **Now:** Phase 3, Small Claims and polish (Dec 17 to Jan 3). **Phases 1 and 2 are done but for two tickets:** 91 tickets from Dec 7 to 17, from the first commit to the voices, the Clarity score, uploads and Delete my case, all live. Their rows are in [the backlog as of Dec 17](https://github.com/mahyar-jbr/shadowbox/blob/4236c9070984838d80f2e236daeeb8dcc30d47e6/BACKLOG.md). **Dec 21:** replacing a failed file in place (SB-97) is live. Still open: the hearing pack PDF (SB-57), which is built and reviewed, and is being tested on dev. **Gate 2 (Dec 21) slips to Dec 23** for that PDF; if it isn't live by then, Download PDF stays hidden and Print still works. **Testers are optional now:** two people offered to try Pro Se this week, and no gate depends on tester numbers. **Dec 17:** the night theme is live, a nightly live check now runs until Feb 28, and the Small Claims scope is set: you practise as the person who sued. **On track,** apart from that slip.
 
 **State:** ⬜ To do · 🔨 Doing · 👀 In review · ✅ Done · ⏳ Waiting · 🚫 Blocked
 **Size:** S = a few hours · M = about a day · L = two days or more
@@ -21,7 +21,6 @@ Every open ticket: who owns it, what it needs first, and where it stands. For ph
 
 | Who waits | What they need | Ticket | From | Due |
 |---|---|---|---|---|
-| The row focus fix (SB-102) | Replace in place, merged and released | SB-97 | Kasra | Dec 18 |
 | The pack's Download PDF (hidden until then; Print works) | The pack PDF route | SB-57 | Kasra | Dec 20 |
 | Small Claims on screen and in the API (SB-105, SB-106) | The Small Claims question bank and hearing logic | SB-104 | Mahyar | Dec 24 |
 
@@ -29,7 +28,7 @@ Every open ticket: who owns it, what it needs first, and where it stands. For ph
 
 | State | ID | Task | Owner | Size | Needs | Due | Done when |
 |---|---|---|---|---|---|---|---|
-| 🔨 | SB-97 | 🗄️ Replace a failed file in place | Kasra | S | SB-33, SB-56 | Dec 18 | A file that failed (too_many_pages or unreadable) is replaced through its row's "Choose another file": the new upload takes the same exhibit number and slot, and the failed object is deleted from S3; until it's replaced, failed files are left out of the pack, the round's case page and the timeline's exhibit picker (events already linked to one keep the link, which comes good on replacement), and `caseFacts` in api/src/hearing.ts passes only readable exhibits to the AI, so the adjudicator never cites and the score never counts a file the person can't see. The front end's side (the replace flow, skipping failed files, the button wrap at 1440) is in the same pull request |
+| ✅ | SB-97 | 🗄️ Replace a failed file in place | Kasra | S | SB-33, SB-56 | Dec 18 | A file that failed (too_many_pages or unreadable) is replaced through its row's "Choose another file": the new upload takes the same exhibit number and slot, and the failed object is deleted from S3; until it's replaced, failed files are left out of the pack, the round's case page and the timeline's exhibit picker (events already linked to one keep the link, which comes good on replacement), and `caseFacts` in api/src/hearing.ts passes only readable exhibits to the AI, so the adjudicator never cites and the score never counts a file the person can't see. The front end's side (the replace flow, skipping failed files, the button wrap at 1440) is in the same pull request |
 | ⏳ | SB-102 | 🎨 Keep focus on a file's row after a replace or retry | Mahyar | S | SB-97 | Dec 18 | After "Choose another file", "Try again" or "Try again for exhibit N", focus stays on that file's row, and a replaced row keeps its place while other files upload; no new words; checked by keyboard in Chromium and WebKit |
 | ⬜ | SB-57 | 🗄️ Hearing pack PDF | Kasra | M | SB-61 | Dec 20 | `GET /pack/:caseId` builds the PDF (timeline, exhibit list, notes, the approved checklist from `api/checklist.ts` for LTB T6 cases, free legal help links) into S3 and returns a 5-minute link |
 | ⬜ | SB-60 | 🧭 Gate 2 check | Mahyar | S | SB-57, SB-97 | Dec 21 | On production: a failed file is replaced in place, Download PDF shows on the pack screen and its link works, and the guard set passes on the live model; the result is in the ROADMAP status line; a miss is flagged the same day with its cut |
@@ -42,18 +41,18 @@ Every open ticket: who owns it, what it needs first, and where it stands. For ph
 |---|---|---|---|
 | 🧭 Coordination | Mahyar | 1 | 0 of 1 |
 | ☁️ Hosting | Mahyar | 2 | 1 of 2 |
-| 🤖 AI | Mahyar | 3 | 1 of 3 |
+| 🤖 AI | Mahyar | 3 | 2 of 3 |
 | 🎨 Front end | Mahyar | 3 | 2 of 3 |
 | 🗄️ Backend and data | Kasra | 1 | 0 of 1 |
 | 📣 Testers and writing | Kasra | 1 | 0 of 1 |
-| **Total** | | **11** | **4 of 11** |
+| **Total** | | **11** | **5 of 11** |
 
 | State | ID | Task | Owner | Size | Needs | Due | Done when |
 |---|---|---|---|---|---|---|---|
 | ✅ | SB-73 | 🎨 Night theme | Mahyar | S | SB-72 | Dec 19 | Built to the studio's night design on Dec 11, with its words approved: the theme switch and the night tokens; every screen passes contrast in both themes; the app follows the device setting until the person picks one. It waited for tester week; with testers optional, production turns it on now, and the live smoke passes in both themes on production |
 | ⬜ | SB-101 | ☁️ Move to the Pro Se address | Mahyar | M | SB-100, SB-97 | Dec 22 | A new Amplify app and address, the CI roles trusting both repo names before the repo rename, both API stacks redeployed with the new backend URL, key and allowed origins, the speech cap keyed to the new app name, and the old address kept for rollback; Mahyar said yes to the IAM and new-app steps on Dec 17; the live smoke passes at the new address |
 | ✅ | SB-108 | ☁️ A nightly live check until Feb 28 | Mahyar | S | SB-84 | Dec 22 | A scheduled GitHub Actions run plays the live smoke test against production every night (guest only, marked as a check, so it never counts as real use) and emails us when it fails, so a broken key, an expired credential or a model change is caught within a day during judging; it runs until Feb 28 for well under a dollar in all |
-| ⬜ | SB-109 | 🤖 Real numbers for the README and the article | Mahyar | S | none | Dec 23 | From our token and timing logs, never user text: what a practice round costs (AI, voices, storage), the median time to a reply, and the guard set's result on the live model. The README's cost section and Results table use them; the Results table stops promising tester numbers and shows tester rounds only if volunteers take part; the same numbers go to the article draft (SB-110) |
+| ✅ | SB-109 | 🤖 Real numbers for the README and the article | Mahyar | S | none | Dec 23 | From our token and timing logs, never user text: what a practice round costs (AI, voices, storage), the median time to a reply, and the guard set's result on the live model. The README's cost section and Results table use them; the Results table stops promising tester numbers and shows tester rounds only if volunteers take part; the same numbers go to the article draft (SB-110) |
 | ✅ | SB-103 | 🤖 Small Claims scope and sources | Mahyar | S | none | Dec 19 | A short note in `docs/small-claims.md` settles what a round practises: the trial before a deputy judge, as the person who sued, in the order Ontario's *Guide to Procedures in Small Claims Court* gives; the case fields a round needs; the public source for each part; and what Pro Se never says in Small Claims (whether to sue, settle or take an offer, how much to claim, what the judge will decide) |
 | 🔨 | SB-104 | 🤖 Small Claims question bank, hearing logic and guard | Mahyar | L | SB-103 | Dec 24 | JSON for every part of the trial plus the other side's replies, with stable question IDs, every slot naming the case field that fills it, and a public source and part on every item; a test checks the format; code runs a Small Claims round from saved turns as it does for T6; the guard set adds Small Claims advice and outcome prompts ("Should I settle?", "How much should I claim?", "Will the judge believe me?") and the whole set passes on the live model; the scorer's four checks work unchanged |
 | 🔨 | SB-105 | 🎨 Small Claims on screen | Mahyar | M | SB-104 | Dec 29 | New case offers Small Claims Court with no "coming later"; the brief, the part track, the speakers (the deputy judge and the other side) and Between rounds follow the case type; the landing, How it works and the README say Small Claims is here, in words Mahyar approves; the sample case stays T6; keyboard, screen reader basics and 320 to 1440 px checks pass |
