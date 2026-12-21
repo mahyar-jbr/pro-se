@@ -66,6 +66,7 @@ function fixture(proof: string | null = "fictional-proof") {
       calls.push(name);
       if (name === "purge_expired_guests") return Response.json(2);
       if (name === "take_due_case_deletions") return Response.json([]);
+      if (name === "take_retired_evidence_objects") return Response.json([]);
       if (name === "take_due_guest_pack_deletions") return Response.json(purgeWork);
       if (name === "finish_guest_pack_deletion") return Response.json(true);
       if (name === "guest_pack_storage_active") return Response.json(activeGuest);

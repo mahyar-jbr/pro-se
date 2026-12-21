@@ -235,6 +235,8 @@ export type UploadUrlReq = {
   sizeBytes: number;
   /** Base64 SHA-256 of the prepared bytes. Also makes retrying the same file idempotent per case. */
   sha256: string;
+  /** Replace this failed exhibit in place. Reuse requestId when retrying the same replacement. */
+  replace?: { exhibitId: string; requestId: string };
 };
 
 /**
@@ -249,6 +251,8 @@ export type UploadUrlRes = {
 };
 
 // POST /evidence/:exhibitId/read (session)
+/** Bind the read to the replacement that the client just uploaded. */
+export type ReadEvidenceReq = { replacementRequestId: string };
 export type ReadRes = { exhibit: Exhibit; summary: string; events: TimelineEvent[] };
 
 // POST /rounds (session or guest)
@@ -336,7 +340,7 @@ export interface Routes {
   "DELETE /cases/:id": { req: void; res: DeleteCaseRes };
   "PUT /cases/:id/timeline": { req: TimelineReq; res: TimelineRes };
   "POST /evidence/upload-url": { req: UploadUrlReq; res: UploadUrlRes };
-  "POST /evidence/:exhibitId/read": { req: void; res: ReadRes };
+  "POST /evidence/:exhibitId/read": { req: ReadEvidenceReq | void; res: ReadRes };
   "POST /rounds": { req: StartRoundReq; res: RoundStepRes };
   "POST /turn": { req: TurnReq; res: RoundStepRes };
   "POST /score": { req: ScoreReq; res: ScoreRes };
