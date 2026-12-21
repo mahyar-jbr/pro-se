@@ -108,6 +108,8 @@ export type ApiError = { error: { code: ApiErrorCode; message: string } };
 
 /**
  * Optional facts for the roll call ("This is file ..., for ..."). All optional.
+ * An LTB T6 case uses fileNumber, unitAddress, tenantName and landlordName. A Small Claims case uses
+ * fileNumber (the claim number), plaintiffName and defendantName, as on the claim (docs/small-claims.md).
  * They are the user's own details: private to them, never masked, deleted with the case.
  */
 export type CaseDetails = {
@@ -115,6 +117,10 @@ export type CaseDetails = {
   unitAddress?: string;
   tenantName?: string;
   landlordName?: string;
+  /** Small Claims: the user's name, or their company's, as on the claim. */
+  plaintiffName?: string;
+  /** Small Claims: the person or company sued, as on the claim. */
+  defendantName?: string;
 };
 
 export type ExhibitFailReason = "too_many_pages" | "unreadable" | "network";
