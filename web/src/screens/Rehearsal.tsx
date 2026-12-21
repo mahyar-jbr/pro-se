@@ -3,7 +3,7 @@
  * and the answer dock (voice or typed). The guard's help and crisis cards arrive in the record.
  * A round that ends goes to Between rounds, which scores it.
  */
-import { useEffect, useId, useLayoutEffect, useRef, useState, type Ref } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type Ref } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import type { AiSpeaker, NextTurnInfo, Phase, Referral, RoundStepRes, Turn } from "../../../api/contract";
 import { ApiRequestError, MESSAGES, api } from "../api/client";
@@ -15,7 +15,7 @@ import { type AnswerMode, type RoundLabel, savedMode } from "../components/Befor
 import { Button, ButtonAnchor, ButtonLink, IconButton } from "../components/Button";
 import { ExhibitItem, ExhibitList, exhibitLook, usableExhibits } from "../components/casebits";
 import { AppBar, Masthead } from "../components/frame";
-import { AnswerDock, CasePage, HearingRoom, PhaseTrack, Transcript, Turn as TurnEntry, type RoomMood } from "../components/round";
+import { AnswerDock, CasePage, HearingRoom, PhaseTrack, Transcript, Turn as TurnEntry, type NewLines, type RoomMood } from "../components/round";
 import type { MouthSource } from "../components/cast";
 import { castFaces, castLines, type CastLine } from "../lib/cast";
 import { useWide } from "../components/useWide";
@@ -421,6 +421,20 @@ export function Rehearsal() {
     }
   }, [items.length, status]);
 
+  /**
+   * For a new part's card on a phone: where the lines since your last answer start in the window,
+   * and the newest of them, or the answer box where that's higher.
+   */
+  const newLines = useCallback((): NewLines | null => {
+    const newest = logRef.current?.lastElementChild;
+    if (!newest) return null;
+    let first = newest;
+    for (let line = newest.previousElementSibling; line && !line.querySelector(".sb-turn--user"); line = line.previousElementSibling) first = line;
+    const dock = dockRef.current?.getBoundingClientRect().top ?? window.innerHeight;
+    const top = (line: Element) => Math.min(line.getBoundingClientRect().top, dock);
+    return { first: top(first), newest: top(newest) };
+  }, []);
+
   useEffect(() => {
     if (!focusTarget) return;
     const el = { answer: answerRef, crisis: crisisRef, end: endRef }[focusTarget].current;
@@ -696,7 +710,7 @@ export function Rehearsal() {
         begin={(status === "starting" || status === "failed") && arrival ? arrival : undefined}
         cast={{ faces, mouth }}
       />
-      {status !== "failed" && !crisis && <PhaseTrack phase={phase} />}
+      {status !== "failed" && !crisis && <PhaseTrack phase={phase} newLines={wide ? undefined : newLines} />}
     </>
   );
   const roundNumber = caseState.status === "ready" ? caseState.data.rounds.filter((r) => r.id !== roundId).length + 1 : (arrived?.round ?? 1);

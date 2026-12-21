@@ -1328,7 +1328,7 @@ textarea.sb-field__input { min-height: 132px; resize: vertical; }
 /* On a phone's cover: binder dividers hanging from its lower edge, over the stitching. Each part
    is its icon; the current one opens white with its name, and done ones wear a blue tick. */
 .sb-masthead__body:has(> .sb-phases:last-child) { padding-bottom: 0; }
-.sb-masthead .sb-phases { z-index: 1; margin: var(--space-3) calc(-1 * var(--space-2)) 0; }
+.sb-masthead .sb-phases { z-index: 5; margin: var(--space-3) calc(-1 * var(--space-2)) 0; }
 .sb-masthead .sb-phases__title, .sb-masthead .sb-phases__line { display: none; }
 .sb-masthead .sb-phases__parts { display: flex; gap: 4px; overflow: hidden; }
 .sb-masthead .sb-phases__part {
@@ -1390,6 +1390,28 @@ textarea.sb-field__input { min-height: 132px; resize: vertical; }
 .sb-masthead .sb-partcard { top: calc(100% + 30px); bottom: auto; left: var(--space-2); right: var(--space-2); padding: 22px 18px 18px; }
 .sb-masthead .sb-partcard__time { margin-top: 4px; }
 .sb-masthead .sb-partcard__tab { position: absolute; top: -30px; left: 18px; height: 30px; padding: 0 12px; border-radius: 9px 9px 0 0; background: var(--paper); box-shadow: 0 -1px 0 rgba(22, 23, 27, 0.06); }
+/* Once the record has scrolled the cover away, the card hangs from the window's top edge instead, its
+   icon beside its name. Taps go through it, and it sits over the record's stickers but under the dock.
+   The paper above it covers the edge while it settles. */
+.sb-masthead .sb-partcard[data-pinned] {
+  position: fixed;
+  top: var(--view-top, 0px);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 6px 10px;
+  padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 12px;
+  border-radius: 0 0 16px 16px;
+  box-shadow: 0 -16px 0 var(--paper), var(--shadow-pop);
+  pointer-events: none;
+}
+.sb-masthead .sb-partcard[data-pinned] .sb-partcard__tab { position: static; height: auto; padding: 0; background: none; box-shadow: none; }
+.sb-masthead .sb-partcard[data-pinned] .sb-partcard__name { font-size: 1.25rem; }
+.sb-masthead .sb-partcard[data-pinned] .sb-partcard__line { grid-column: 1 / -1; font-size: 0.9375rem; line-height: 1.4; }
+.sb-masthead .sb-partcard[data-pinned] .sb-partcard__time { grid-column: 1 / -1; }
+/* Where the whole card would cover what was just said, only the part's name shows, or nothing */
+.sb-partcard[data-size="name"] .sb-partcard__line { display: none; }
+.sb-partcard[data-size="none"] { visibility: hidden; }
 @keyframes sb-card-in { from { opacity: 0; transform: translateY(-14px); } }
 @keyframes sb-card-fold { to { opacity: 0; transform: translateY(-10px) scaleY(0.92); } }
 @keyframes sb-card-time { to { background-size: 100% 100%; } }
