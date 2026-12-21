@@ -225,6 +225,7 @@ Some folders are still planned; this list grows as each part lands.
 
 ```
 amplify.jsonc  Amplify Gen 3 app: how the web app builds, deep links, sign-in settings
+amplify.site.jsonc  the public address: the same site on a second app with no backend
 migrations/    Postgres tables, grants and row-level security, as SQL files
 web/           React app: screens, voice loop, upload, consent, sample case
 api/           the API contract, the pack's hearing-day checklist, and the Hono API on Lambda (routes land here)

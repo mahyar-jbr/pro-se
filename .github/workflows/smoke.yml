@@ -9,7 +9,7 @@ on:
     inputs:
       base_url:
         type: string
-        default: https://shadowbox.amplify.app
+        default: https://pro-se.amplify.app
       report_only:
         type: boolean
         default: true
@@ -18,7 +18,7 @@ on:
       base_url:
         description: The site to test
         type: string
-        default: https://shadowbox.amplify.app
+        default: https://pro-se.amplify.app
 
 permissions:
   contents: read
