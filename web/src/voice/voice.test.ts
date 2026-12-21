@@ -46,14 +46,41 @@ describe("Listener", () => {
     expect(first).toMatchObject({ lang: "en-CA", continuous: true, interimResults: true, processLocally: true });
 
     first.hear("The heat stopped on November 3.", "I texted");
-    first.endByItself(); // Safari stops after about a minute
+    first.endByItself(); // Safari stops after about a minute, here before it settled the last words
     expect(FakeRecognition.instances).toHaveLength(2);
-    FakeRecognition.latest.hear("I texted the manager that day.");
+    FakeRecognition.latest.hear("the manager that day."); // the new session only hears what comes next
     expect(heard.at(-1)).toBe("The heat stopped on November 3. I texted the manager that day.|");
 
     now += 42_000;
     const result = await listener.stop();
-    expect(result).toEqual({ text: "The heat stopped on November 3. I texted the manager that day.", spokenMs: 42_000 });
+    expect(result).toEqual({ text: "The heat stopped on November 3. I texted the manager that day.", openMs: 42_000 });
+  });
+
+  it("goes on from the words an answer already has, and adds up the time", async () => {
+    const heard: string[] = [];
+    const before = { text: "The heat stopped on November 3.", openMs: 4_000 };
+    const listener = new Listener({ onDevice: false, before, onText: (s, g) => heard.push(`${s}|${g}`), onProblem: () => {} });
+    listener.start();
+    now += 1_000;
+    expect(listener.heard).toBeNull(); // nothing new yet
+    FakeRecognition.latest.hear("I texted", "the man");
+    expect(heard.at(-1)).toBe("The heat stopped on November 3. I texted|the man");
+    expect(listener.heard).toEqual({ text: "The heat stopped on November 3. I texted the man", openMs: 5_000 });
+    FakeRecognition.latest.hear("the manager.");
+    now += 1_000;
+    const stopped = listener.stop();
+    now += 700; // the browser takes a moment to settle: the time is up to the tap
+    expect(await stopped).toEqual({ text: "The heat stopped on November 3. I texted the manager.", openMs: 6_000 });
+  });
+
+  it("gives back nothing when it heard nothing new", async () => {
+    const quiet = new Listener({ onDevice: false, onText: () => {}, onProblem: () => {} });
+    quiet.start();
+    expect(await quiet.stop()).toBeNull();
+    const before = { text: "I'm Sam Rivera,", openMs: 0, typed: true };
+    const again = new Listener({ onDevice: false, before, onText: () => {}, onProblem: () => {} });
+    again.start();
+    expect(await again.stop()).toBeNull();
   });
 
   it("sends the words still being guessed when the browser never settles them, then lets the mic go for good", async () => {
@@ -71,7 +98,7 @@ describe("Listener", () => {
       await vi.advanceTimersByTimeAsync(1499);
       expect(abort).not.toHaveBeenCalled();
       await vi.advanceTimersByTimeAsync(1);
-      expect((await stopped).text).toBe("The heat stopped on November 3. I texted the manager");
+      expect((await stopped)?.text).toBe("The heat stopped on November 3. I texted the manager");
       expect(abort).toHaveBeenCalledTimes(1);
       rec.hear("Is it still on?");
       expect(heard.at(-1)).toBe("The heat stopped on November 3.|I texted the manager");
@@ -102,7 +129,7 @@ describe("Listener", () => {
     rec.hear("The heat stopped on November 3.");
     const stopped = listener.stop();
     rec.fail("network");
-    expect((await stopped).text).toBe("The heat stopped on November 3.");
+    expect((await stopped)?.text).toBe("The heat stopped on November 3.");
     expect(problems).toEqual([]);
   });
 
