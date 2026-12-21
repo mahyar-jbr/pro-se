@@ -44,10 +44,10 @@ Every open ticket: who owns it, what it needs first, and where it stands. For ph
 | 🧭 Coordination | Mahyar | 1 | 0 of 1 |
 | ☁️ Hosting | Mahyar | 2 | 1 of 2 |
 | 🤖 AI | Mahyar | 3 | 3 of 3 |
-| 🎨 Front end | Mahyar | 6 | 4 of 6 |
+| 🎨 Front end | Mahyar | 6 | 5 of 6 |
 | 🗄️ Backend and data | Kasra | 1 | 0 of 1 |
 | 📣 Testers and writing | Kasra | 1 | 0 of 1 |
-| **Total** | | **14** | **8 of 14** |
+| **Total** | | **14** | **9 of 14** |
 
 | State | ID | Task | Owner | Size | Needs | Due | Done when |
 |---|---|---|---|---|---|---|---|
@@ -64,7 +64,7 @@ Every open ticket: who owns it, what it needs first, and where it stands. For ph
 | ✅ | SB-116 | 🎨 Two fixes from SB-105's walk | Mahyar | S | none | Dec 18 | In T6's Questions part, the answer box names whoever asked ("Your answer to the landlord's representative"); a long help card name no longer runs into the next line at 320 px; checked in Chromium and WebKit at 320, 390 and 1440 px |
 | ✅ | SB-117 | 🎨 Show each new part on phones | Mahyar | S | none | Dec 22 | On a phone, when the cover is scrolled off screen, the card that announces a new part shows at the top of the window for its three seconds; it never covers the answer box or the newest line, screen readers still hear each part once, reduced motion is respected, and there are no new words; checked over a whole round at 320 and 390 px in Chromium and WebKit, in Day and Night |
 | ✅ | SB-118 | 🎨 See your own words while you speak | Mahyar | S | none | Dec 22 | In voice mode, the person's line scrolls into view when the mic opens, and its newest words stay visible above the answer box as it grows; if they scroll up to reread, the page leaves them there; reduced motion is respected; no new words; checked on long answers in several turns at 320, 390, 1024, 1280x640 and 1440 px in Chromium and WebKit |
-| 🔨 | SB-121 | 🎨 A steady hand-off from Stop to the reply | Mahyar | S | SB-118 | Dec 22 | From the moment Stop is tapped, the person's words stay in the record and "Getting the reply…" shows until the reply arrives; a second tap can't turn the mic back on while an answer is sending or a reply plays, and nothing heard in between reaches the next answer; words already heard stay in the box when the mic fails or someone taps Type instead; when the box opens with words already in it, typing continues at the end; no new words; tests cover each of these and fail on today's code; checked in Chromium and WebKit on phone and laptop sizes |
+| ✅ | SB-121 | 🎨 A steady hand-off from Stop to the reply | Mahyar | S | SB-118 | Dec 22 | From the moment Stop is tapped, the person's words stay in the record and "Getting the reply…" shows until the reply arrives; a second tap can't turn the mic back on while an answer is sending or a reply plays, and nothing heard in between reaches the next answer; words already heard stay in the box when the mic fails or someone taps Type instead; when the box opens with words already in it, typing continues at the end; no new words; tests cover each of these and fail on today's code; checked in Chromium and WebKit on phone and laptop sizes |
 
 ## Next: freeze and submission (Jan 4 to 14)
 

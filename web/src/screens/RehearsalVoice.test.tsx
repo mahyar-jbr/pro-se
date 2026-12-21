@@ -344,7 +344,7 @@ it("gives the cast the moment's faces: the adjudicator talks while a reply plays
   speech.finish();
   await vi.waitFor(() => expect(cast("adjudicator")!.dataset.expression).toBe("attentive")); // your turn
   expect(cast("adjudicator")!.hasAttribute("data-talking")).toBe(false);
-  expect(cast("adjudicator")!.dataset.mouth).toBe("closed");
+  await vi.waitFor(() => expect(cast("adjudicator")!.dataset.mouth).toBe("closed")); // a beat after the face
 
   await userEvent.click(screen.getByRole("button", { name: "Pause the round" }));
   expect(cast("adjudicator")!.dataset.eyes).toBe("eyesClosed");
@@ -728,6 +728,68 @@ describe("from Stop to the reply", () => {
     act(() => speech.finish());
     await userEvent.click(screen.getByRole("button", { name: "Keep practising" }));
     expect(speech.isSpeaking()).toBe(false);
+  });
+});
+
+describe("words already heard", () => {
+  const box = () => screen.getByRole("textbox") as HTMLTextAreaElement;
+  const inRecord = () => document.querySelector(".sb-turn--user");
+
+  /** Starts an answer that never gets to Stop. */
+  async function speakSome() {
+    await setup();
+    await startRound();
+    await userEvent.click(await screen.findByRole("button", { name: "Start answering" }));
+    act(() => FakeRecognition.latest.hear("The heat stopped on November 3.", "I texted"));
+  }
+
+  it("go to the box when you type instead, after anything already there", async () => {
+    await speakSome();
+    await userEvent.click(screen.getByRole("button", { name: "Type instead" }));
+    expect(box().value).toBe("The heat stopped on November 3. I texted");
+    expect(inRecord()).toBeNull();
+
+    await userEvent.click(screen.getByRole("button", { name: "Use the mic" }));
+    await userEvent.click(screen.getByRole("button", { name: "Start answering" }));
+    act(() => FakeRecognition.latest.hear("the property manager."));
+    await userEvent.click(screen.getByRole("button", { name: "Type instead" }));
+    expect(box().value).toBe("The heat stopped on November 3. I texted the property manager.");
+  });
+
+  it.each(["network", "audio-capture"])("go to the box when the mic fails (%s)", async (code) => {
+    await speakSome();
+    act(() => FakeRecognition.latest.fail(code));
+    expect(inRecord()).toBeNull();
+    const type = screen.queryByRole("button", { name: "Type instead" });
+    if (type) await userEvent.click(type); // a lost connection leaves the mic there to try again
+    expect(box().value).toBe("The heat stopped on November 3. I texted");
+  });
+
+  it("go to the box over a pause", async () => {
+    await speakSome();
+    await userEvent.click(screen.getByRole("button", { name: "Pause the round" }));
+    await userEvent.click(screen.getByRole("button", { name: "Keep practising" }));
+    expect(inRecord()).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Type instead" }));
+    expect(box().value).toBe("The heat stopped on November 3. I texted");
+  });
+
+  it("are there to type on after, whenever the box opens", async () => {
+    await speakSome();
+    await userEvent.click(screen.getByRole("button", { name: "Type instead" }));
+    await userEvent.keyboard(" the property manager.");
+    expect(box().value).toBe("The heat stopped on November 3. I texted the property manager.");
+
+    await userEvent.click(screen.getByRole("button", { name: "Pause the round" }));
+    await userEvent.click(screen.getByRole("button", { name: "Keep practising" }));
+    await userEvent.keyboard(" Twice.");
+    expect(box().value).toBe("The heat stopped on November 3. I texted the property manager. Twice.");
+
+    // Only as it opens: a cursor the person has put somewhere stays there
+    box().setSelectionRange(8, 8);
+    await userEvent.keyboard("er");
+    expect(box().value).toBe("The heater stopped on November 3. I texted the property manager. Twice.");
+    expect(box().selectionStart).toBe(10);
   });
 });
 
