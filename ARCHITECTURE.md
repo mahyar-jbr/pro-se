@@ -534,7 +534,7 @@ A direct insert, update or delete from the browser fails, and so does calling a 
 | **One practice round, with its score** | | | **about 0.13 cents** |
 | Reading one file (average of the six sample files: photos, screenshots and PDFs) | about 1,780 | about 290 | about $0.0004 |
 | **Reading a case's six files** | 10,660 | 1,760 | **about 0.2 cents** |
-| The live guard set in CI, on every push to `main`: 58 prompts and 105 model calls when measured (68 prompts since Dec 11) | 47,832 | 1,525 | about $0.006 (0.6 cents; about 0.7 cents at 68) |
+| The live guard set in CI, on every push to `main`: 58 prompts and 105 model calls when measured (68 prompts from Dec 11, 80 from Dec 21) | 47,832 | 1,525 | about $0.006 (0.6 cents; today's cost is in the next table) |
 
 These come from the AI module's own token logs on Dec 10: a 20-turn round of the sample case and the six sample files, run inside the dev API Lambda; one scoring call on a 20-answer round built from the question bank, an upper bound since a real round's opening and closing answers aren't judged; and the guard set's run. They use Claude Haiku 5.5's price for prompts up to 100,000 tokens, plus 10% for US-only inference: $0.11 per million input tokens and $0.55 per million output tokens. Global inference costs about 10% less but can run outside the US, so we don't use it.
 
@@ -544,9 +544,9 @@ These come from the AI module's own token logs on Dec 10: a 20-turn round of the
 | Scoring a round, on average (22 rounds) | about 1,735 | about 223 | about $0.0003 (0.03 cents) |
 | **One round as we practised it, with its score** (all 22 rounds' calls, shared out) | about 8,040 | about 467 | **about 0.11 cents** |
 | A full round of 20 answers that all ask Claude, with its score (upper bound) | about 13,750 | about 690 | about 0.19 cents |
-| The live guard set in CI on Dec 17: 68 prompts, 3 times each, 114 model calls | 55,287 | 1,716 | about $0.007 (0.7 cents) |
+| The live guard set in CI on Dec 21: 80 prompts, 3 times each, about 127 model calls (average of 10 runs) | about 61,480 | about 1,920 | about $0.008 (0.8 cents) |
 
-These come from the API Lambda's own logs on production, which hold job names, token counts and timings only, and from the CI log of the guard set's run. No outside tester had practised yet.
+These come from the API Lambda's own logs on production, which hold job names, token counts and timings only, and from the CI logs of the guard set's runs. No outside tester had practised yet.
 
 At 240 to 900 rounds a month, practice rounds cost about $0.26 to $1.71 (0.11 to 0.19 cents each), and reading files adds a few cents. The live guard set runs on every push to `main` that CI doesn't cancel: 4 to 7 a day since Dec 11, so about $1 a month until Jan 14, then a few cents. The total bill is an estimated $2.30 to $18.80 a month while we build and $1.30 to $17.80 after: the model as above, the voices $1 to $15 (below), S3 $0 to $1 (S3 Standard costs $0.023 per GB a month, and a full case of 10 files at the 10 MB limit is under 100 MB), Lambda and EventBridge $0 (the API and the nightly call fit Lambda's free tier of 1 million requests a month), Amplify Basic $0. If guests hit the daily cap of 200 rounds every day, guest rounds would cost at most about 38 cents a day. The Shadowbox workspace in the Claude Console has a $50 monthly spend limit; if it is ever reached, calls fail, the module pauses them, and turns answer from code. Nova 2 Lite, if a stack switches back, costs about 3.5 cents a round at its `us.` profile price ($0.33 and $2.75 per million tokens).
 
