@@ -1,5 +1,5 @@
-// The hearing logic: plain code, no model calls. It walks the question bank in the
-// LTB's order, decides who speaks and what the user's next turn is, fills each line
+// The hearing logic: plain code, no model calls. It walks the case type's question bank
+// in its listed order, decides who speaks and what the user's next turn is, fills each line
 // from the approved case facts, and ends the round at closing or at the turn limit.
 // Its state is rebuilt from the saved turns every time, so a retried request gives
 // the same answer.
@@ -15,7 +15,7 @@ import {
   type Turn,
 } from "../../api/contract.ts";
 import { getBank, poolOf, sequenceOf, type Bank, type BankItem } from "./bank.ts";
-import { checkInput, checkReply, NO_ADVICE_LINE, OFF_TOPIC_LINE, PAUSE_LINE, referralFor, safeLine } from "./guard.ts";
+import { checkInput, checkReply, GUARD_LINES, referralFor, safeLine } from "./guard.ts";
 
 type Reply = AiStep["replies"][number];
 
@@ -73,6 +73,10 @@ function slotValue(field: string, facts: CaseFacts, turns: Turn[]): string | und
       return facts.details.tenantName?.trim() || undefined;
     case "details.landlordName":
       return facts.details.landlordName?.trim() || undefined;
+    case "details.plaintiffName":
+      return facts.details.plaintiffName?.trim() || undefined;
+    case "details.defendantName":
+      return facts.details.defendantName?.trim() || undefined;
     case "timeline.first.date":
       return dates.length ? spokenDate(dates[0]) : undefined;
     case "timeline.last.date":
@@ -107,12 +111,17 @@ function toReply(item: BankItem, facts: CaseFacts, turns: Turn[]): Reply {
 }
 
 /**
- * The landlord's side in code: the date they were first told, then either the date it
- * was fixed (only when the last event says so) or that they booked someone quickly.
- * Positions that accuse the tenant are left for the replies ticket to choose with care.
+ * The other side in code, used when the model doesn't pick. LTB T6: the date the landlord
+ * was first told, then either the date it was fixed (only when the last event says so) or
+ * that they booked someone quickly; positions that accuse the tenant are left for the model
+ * to choose with care. Small Claims: when the plaintiff first raised it, and that the
+ * defendant tells it differently.
  */
 export function pickPositions(bank: Bank, facts: CaseFacts): BankItem[] {
   const pool = new Map(poolOf(bank, "position").map((i) => [i.id.split(".").at(-1)!, i]));
+  if (bank.caseType === "SMALL_CLAIMS") {
+    return [pool.get("first_contact"), pool.get("disputes_events")].filter((i): i is BankItem => i !== undefined);
+  }
   const sorted = [...facts.events].sort((a, b) => a.date.localeCompare(b.date));
   const last = sorted.at(-1)?.what ?? "";
   const fixed = /\b(fixed|repaired|works again|working again|restored)\b/i.test(last);
@@ -210,15 +219,17 @@ export function turn(facts: CaseFacts, round: RoundState, userText: string, choi
   // The guard sees the user's words first. Distress pauses the round with the crisis
   // card. A request for advice or a prediction gets a refusal in role, the referral
   // card, and the same question again, so the hearing picks up where it was.
-  const ruled = checkInput(userText);
-  const check = ruled.flag ? ruled : { flag: choices.flag ?? null, referral: referralFor(choices.flag ?? null) };
+  const ruled = checkInput(userText, facts.caseType);
+  const check = ruled.flag
+    ? ruled
+    : { flag: choices.flag ?? null, referral: referralFor(choices.flag ?? null, facts.caseType) };
   const asked = lastAsked(bank, round.turns);
   // An injection attempt is logged and ignored: the hearing carries on as usual.
   if (check.flag && check.flag !== "injection" && asked && asked.expects !== "none") {
     const phase = asked.phase as Phase;
     const next = nextTurnInfo(asked.expects);
-    const lead =
-      check.flag === "distress" ? PAUSE_LINE : check.flag === "off_topic" ? OFF_TOPIC_LINE : NO_ADVICE_LINE;
+    const lines = GUARD_LINES[facts.caseType] ?? GUARD_LINES.LTB_T6;
+    const lead = check.flag === "distress" ? lines.pause : check.flag === "off_topic" ? lines.offTopic : lines.noAdvice;
     const replies: Reply[] =
       check.flag === "distress"
         ? [{ speaker: "adjudicator", text: lead }]
