@@ -5,7 +5,8 @@ type DataApiEnv = {
 };
 
 export type HearingRpcName = "start_hearing_round" | "hearing_turn_context" | "save_hearing_turn";
-type EvidenceRpcName = "reserve_evidence_upload" | "claim_evidence_read" | "finish_evidence_read";
+type EvidenceRpcName = "reserve_evidence_upload" | "reserve_evidence_replacement" | "claim_current_evidence_read"
+  | "finish_current_evidence_read" | "evidence_download_objects";
 export type ScoreRpcName = "claim_round_score" | "finish_round_score" | "save_round_feedback";
 type CaseRpcName = "read_case_snapshot" | "replace_case_timeline" | "list_owned_cases" | "create_owned_case" | "edit_owned_case" | "begin_owned_case_deletion" | "finish_owned_case_deletion";
 

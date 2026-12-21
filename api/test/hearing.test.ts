@@ -23,10 +23,13 @@ const snapshot: CaseRes = {
   id, type: "LTB_T6", title: "Practice case", details: {}, deleteAfter: "2026-12-10T00:00:00Z",
   canExtendDelete: false, notes: "Confidential notes",
   timeline: [
-    { id, date: "2026-12-01", what: "A confirmed fact.", source: "user", approved: true },
+    { id, date: "2026-12-01", what: "I photographed the meter in Exhibit #2.", source: "user", approved: true, exhibitNumber: 2 },
+    { id, date: "2026-12-01", what: "Exhibit 1 shows the thermostat.", source: "user", approved: true, exhibitNumber: 1 },
     { id, date: "2026-12-02", what: "An unapproved fact.", source: "ai", approved: false },
   ],
-  exhibits: [{ id, number: 1, title: "Photo", status: "read", fileUrl: "/sample/exhibit.jpg" }],
+  exhibits: [{ id, number: 1, title: "Photo", status: "read", fileUrl: "/sample/exhibit.jpg" },
+    { id, number: 2, title: "Unreadable PDF", status: "failed", failReason: "too_many_pages" },
+    { id, number: 3, title: "Upload in progress", status: "uploaded" }],
   rounds: [],
 };
 
@@ -65,7 +68,8 @@ describe("Hono hearing routes", () => {
     expect(await response.json()).toEqual(result);
     expect(ai.openRound).toHaveBeenCalledExactlyOnceWith({
       caseType: "LTB_T6", title: "Practice case", details: {}, hearingDate: undefined,
-      events: [{ date: "2026-12-01", what: "A confirmed fact.", exhibitNumber: undefined }],
+      events: [{ date: "2026-12-01", what: "I photographed the meter in the file." },
+        { date: "2026-12-01", what: "Exhibit 1 shows the thermostat.", exhibitNumber: 1 }],
       exhibits: [{ number: 1, title: "Photo", date: undefined }],
     }, { startPhase: "applicant_case" });
     for (const [, req] of send.mock.calls) {

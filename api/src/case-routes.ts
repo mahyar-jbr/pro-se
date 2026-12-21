@@ -100,10 +100,18 @@ export function registerCaseRoutes(app: Hono, env: AppEnv, access: ReturnType<ty
 
   app.get("/cases/:id", noStore, async (c) => {
     const identity = await access(c.req.raw.headers);
+    let objects: Promise<Record<string, string> | null> | undefined;
     const result = await readCase({
       ...transport,
       userExhibitFile: evidence && identity?.kind === "signed-in"
-        ? (id, exhibit, deleteAfter) => signedEvidenceLink(evidence, identity.userId, id, exhibit, deleteAfter)
+        ? async (id, exhibit, deleteAfter) => {
+            if (exhibit.status !== "read" || !exhibit.contentType || !env.writeProof) return;
+            objects ??= userRpc<Record<string, string> | null>("evidence_download_objects", identity.jwt,
+              { p_case_id: id, p_proof: env.writeProof }).catch(() => null);
+            const current = await objects;
+            if (!current) return;
+            return signedEvidenceLink(evidence, identity.userId, id, exhibit, deleteAfter, current[exhibit.id] ?? exhibit.id);
+          }
         : undefined,
     }, identity, c.req.param("id"));
     return c.json(result.body, result.status);

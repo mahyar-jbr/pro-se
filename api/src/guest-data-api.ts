@@ -13,7 +13,8 @@ type GuestDataApiEnv = {
 };
 
 type ServiceRpcName = Parameters<GuestRpc>[0]["name"] | "read_case_snapshot" | "replace_case_timeline" | HearingRpcName | ScoreRpcName
-  | "purge_expired_guests" | "take_due_case_deletions" | "finish_due_case_deletion" | "case_accepts_storage";
+  | "purge_expired_guests" | "take_due_case_deletions" | "finish_due_case_deletion" | "case_accepts_storage_object"
+  | "take_retired_evidence_objects" | "finish_retired_evidence_object";
 
 /** Sign server-side with the Lambda role's credentials or the local SDK provider. */
 export function createServiceRpc({ backendUrl, awsRegion, fetch: send = fetch }: GuestDataApiEnv) {
