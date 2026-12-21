@@ -296,7 +296,7 @@ export function Rehearsal() {
       onProblem: (code) => {
         const found = listenProblem(code);
         if (!found) return;
-        stopVoice();
+        keepWords();
         setVoiceProblem(found.message);
         if (found.blocksMic) setMicBlocked(true);
         setFocusTarget("answer");
@@ -350,6 +350,13 @@ export function Rehearsal() {
     skipSpeech();
   }
 
+  /** The mic closes without Stop. The words already heard go in the box, after anything typed there. */
+  function keepWords() {
+    const heard = listenerRef.current?.heard;
+    if (heard) setDraft((d) => (d.trim() ? `${d.trimEnd()} ${heard}` : heard));
+    stopVoice();
+  }
+
   // ---------------------------------------------------------------------------
 
   const roundStart = useRef(0);
@@ -360,10 +367,6 @@ export function Rehearsal() {
   const [exhibitsOpen, setExhibitsOpen] = useState(false);
   const [leaveOpen, setLeaveOpen] = useState(false);
   const [crisisOpen, setCrisisOpen] = useState(false);
-  const captionRef = useRef("");
-  useEffect(() => {
-    captionRef.current = caption.settled;
-  }, [caption.settled]);
 
   // A reply that's slow says so after 10 seconds. Nothing is lost by waiting.
   useEffect(() => {
@@ -498,6 +501,12 @@ export function Rehearsal() {
     if (!focusTarget) return;
     const el = { answer: answerRef, mic: micRef, crisis: crisisRef, end: endRef }[focusTarget].current;
     el?.focus({ preventScroll: focusTarget === "answer" || focusTarget === "mic" });
+    const box = answerRef.current;
+    if (box && el === box) {
+      // A box that opens with words in it has its cursor in front of them: put it after, where typing goes on
+      box.setSelectionRange(box.value.length, box.value.length);
+      box.scrollTop = box.scrollHeight;
+    }
     setFocusTarget(null);
   }, [focusTarget, status]);
 
@@ -688,13 +697,8 @@ export function Rehearsal() {
   }
 
   function pause() {
-    if (listenerRef.current) {
-      // Words already heard stay as a draft for when the round goes on.
-      setDraft((d) => d || captionRef.current);
-      stopVoice();
-    } else {
-      skipSpeech(); // an answer on its way stays in the record
-    }
+    if (listenerRef.current) keepWords();
+    else skipSpeech(); // an answer on its way stays in the record
     holdRound(true);
     setFocusTarget("end");
   }
@@ -977,7 +981,7 @@ export function Rehearsal() {
                 micRef={micRef}
                 onSkip={skipSpeech}
                 onToggleMode={() => {
-                  if (listening) stopVoice();
+                  if (listening) keepWords();
                   setLineId(null); // an answer that didn't send is in the box now
                   setTyping((t) => !t);
                   setFocusTarget("answer");

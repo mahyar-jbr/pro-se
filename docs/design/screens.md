@@ -63,7 +63,7 @@ ready ──tap mic──► listening ──tap stop──► waiting ──►
 
 ## 4. Typing instead
 
-**Type instead** works in every state but waiting. The dock becomes a composer: the field, a word count against the budget (about 150 words, 450 for the opening), and **Send answer**. The keyboard's return key says Send and sends; Shift and return adds a line. Typed answers are marked and scored the same way, with time worked out from the words at 150 a minute. **Use the mic** goes back.
+**Type instead** works in every state but waiting. Words already spoken come along, after anything typed before, and typing goes on from the end of them. The dock becomes a composer: the field, a word count against the budget (about 150 words, 450 for the opening), and **Send answer**. The keyboard's return key says Send and sends; Shift and return adds a line. Typed answers are marked and scored the same way, with time worked out from the words at 150 a minute. **Use the mic** goes back.
 
 ## 5. The microphone
 
