@@ -65,15 +65,20 @@ function turnRequest(body: unknown): TurnReq | undefined {
 }
 
 function caseFacts(snapshot: CaseRes): CaseFacts {
+  const exhibits = snapshot.exhibits.filter(({ status }) => status === "read");
+  const readable = new Set(exhibits.map(({ number }) => number));
   return {
     caseType: snapshot.type,
     title: maskNumbers(snapshot.title),
     hearingDate: snapshot.hearingDate,
     details: Object.fromEntries(Object.entries(snapshot.details).map(([key, value]) => [key, maskNumbers(value)])),
     events: snapshot.timeline.filter(({ approved }) => approved).map(({ date, what, exhibitNumber }) => ({
-      date, what: maskNumbers(what), exhibitNumber,
+      date,
+      what: maskNumbers(what).replace(/\bexhibit\s*#?\s*(\d+)\b/gi,
+        (reference, number: string) => readable.has(Number(number)) ? reference : "the file"),
+      ...(exhibitNumber !== undefined && readable.has(exhibitNumber) ? { exhibitNumber } : {}),
     })),
-    exhibits: snapshot.exhibits.map(({ number, title, date }) => ({ number, title: maskNumbers(title), date })),
+    exhibits: exhibits.map(({ number, title, date }) => ({ number, title: maskNumbers(title), date })),
   };
 }
 

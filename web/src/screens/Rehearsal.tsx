@@ -624,6 +624,9 @@ export function Rehearsal() {
   const firstAdjudicatorKey = items.find((it) => "turn" in it && it.turn.speaker === "adjudicator")?.key;
   const lastUserItem = [...items].reverse().find((it) => "turn" in it && it.turn.speaker === "user");
   const lastCrisisItem = [...items].reverse().find((it) => "referral" in it && it.referral.kind === "crisis");
+  // Who spoke last, so an answer is labelled for whoever asked
+  const lastLine = [...items].reverse().find((it) => "turn" in it && it.turn.speaker !== "user");
+  const askedBy = lastLine && "turn" in lastLine ? lastLine.turn.speaker : undefined;
 
   const crisis = status === "paused" && crisisOpen;
   // The cast's faces come from the part of the hearing and who is saying what, never from what was said (lib/cast.ts)
@@ -869,7 +872,7 @@ export function Rehearsal() {
               <AnswerDock
                 state={dockState}
                 mode={mode}
-                answering={answerLabel(next.turn)}
+                answering={answerLabel(next.turn, undefined, askedBy)}
                 timeLimitSec={next.timeLimitSec}
                 timeLeftSec={listening ? next.timeLimitSec - elapsed : next.timeLimitSec}
                 budget={<span className={words > wordBudget(next) ? "rehearsal__over" : undefined}>{budgetLine(words, next)}</span>}

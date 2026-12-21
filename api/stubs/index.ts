@@ -260,6 +260,7 @@ export function createScriptedApi(options: StubOptions) {
       run: (context) => {
         const { body, req } = context;
         const c = owned(context, id(body.caseId));
+        if (body.replace !== undefined) invalid("Evidence replacement requires the local database backend.");
         const fileName = text(body.fileName, "Choose a file to upload.");
         const contentType = choose(body.contentType, UPLOAD_TYPES);
         if (integer(body.sizeBytes, 1) > LIMITS.maxFileBytes) {

@@ -24,6 +24,7 @@ function fixture() {
   const calls: string[] = [];
   let purgedGuests = 20;
   let dueCases = [scope];
+  let retired: string[] = [];
   const storage = {
     clear: vi.fn<CaseStorage["clear"]>().mockResolvedValue(undefined),
     deleteObject: vi.fn<CaseStorage["deleteObject"]>().mockResolvedValue(undefined),
@@ -44,7 +45,11 @@ function fixture() {
     if (path === "purge_expired_guests") return Response.json(purgedGuests);
     if (path === "take_due_case_deletions") return Response.json(dueCases);
     if (path === "finish_due_case_deletion") return Response.json(true);
-    if (path === "case_accepts_storage") return Response.json(state === "ready");
+    if (path === "take_retired_evidence_objects") return Response.json(retired);
+    if (path === "finish_retired_evidence_object") return Response.json(null);
+    if (path === "case_accepts_storage_object") {
+      return Response.json(state === "ready" && !retired.includes(JSON.parse(String(init?.body)).p_key));
+    }
     throw new Error("Unexpected fixture call");
   });
   const env = { backendUrl: origin, publishableKey: "fictional-public-key", writeProof: "fictional-write-proof",
@@ -54,6 +59,7 @@ function fixture() {
     app, env, storage, calls, fetch,
     setState: (status: typeof state) => { state = status; },
     setPurgeWork: (guests: number, cases: CaseStorageScope[]) => { purgedGuests = guests; dueCases = cases; },
+    setRetired: (keys: string[]) => { retired = keys; },
   };
 }
 
@@ -107,7 +113,7 @@ describe("case retention routes", () => {
     const failed = await purge(secret);
     expect(failed.status).toBe(503);
     expect(failed.headers.get("X-Purge-More")).toBe("true");
-    expect(f.calls).toEqual(["purge_expired_guests", "take_due_case_deletions"]);
+    expect([...f.calls].sort()).toEqual(["purge_expired_guests", "take_due_case_deletions", "take_retired_evidence_objects"]);
     const result = await purge(secret);
     expect(result.status).toBe(200);
     expect(result.headers.get("X-Purge-More")).toBe("true");
@@ -137,6 +143,26 @@ describe("case retention routes", () => {
     expect((await staged.request("/cases/" + caseId, { method: "DELETE", headers: bearer(owner) })).status).toBe(503);
     expect((await staged.request("/purge", { method: "POST", headers: { "X-Purge-Secret": secret } })).status).toBe(503);
     expect(f.calls).toEqual([]);
+  });
+
+  it("cleans a retired object in an active case and acknowledges only successful nightly deletions", async () => {
+    fixtureCredentials();
+    const f = fixture();
+    const key = prefix + "exhibits/retired.pdf";
+    const active = prefix + "exhibits/current.pdf";
+    const notify = (object: string) => clearLateCaseObject({ source: "aws.s3", "detail-type": "Object Created",
+      detail: { bucket: { name: "test-bucket" }, object: { key: object } } }, "test-bucket", f.storage, f.env);
+    f.setPurgeWork(0, []);
+    f.setRetired([key]);
+    await notify(active);
+    await notify(key);
+    expect(f.storage.deleteObject).toHaveBeenCalledExactlyOnceWith(key);
+    const purge = () => f.app.request("/purge", { method: "POST", headers: { "X-Purge-Secret": secret } });
+    f.storage.deleteObject.mockRejectedValueOnce(new Error("Temporary outage"));
+    expect((await purge()).status).toBe(503);
+    expect(f.calls).not.toContain("finish_retired_evidence_object");
+    expect(await (await purge()).json()).toEqual({ deletedCases: 0 });
+    expect(f.calls.at(-1)).toBe("finish_retired_evidence_object");
   });
 
   it("ignores Function URL events and preserves active storage while cleaning late uploads", async () => {

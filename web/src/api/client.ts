@@ -24,7 +24,7 @@ type PathOf<K extends RouteKey> = K extends `${string} ${infer P}` ? P : never;
 type Params<K extends RouteKey> = [ParamNames<PathOf<K>>] extends [never]
   ? { params?: undefined }
   : { params: Record<ParamNames<PathOf<K>>, string> };
-type Body<K extends RouteKey> = [ReqOf<K>] extends [void] ? { body?: undefined } : { body: ReqOf<K> };
+type Body<K extends RouteKey> = [void] extends [ReqOf<K>] ? { body?: Exclude<ReqOf<K>, void> } : { body: ReqOf<K> };
 
 type CallOptions<K extends RouteKey> = Params<K> & Body<K> & { signal?: AbortSignal };
 

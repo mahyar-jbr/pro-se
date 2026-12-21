@@ -85,6 +85,30 @@ describe("dates", () => {
 });
 
 describe("exhibits", () => {
+  it("skips exhibit numbers for files the person can't see: no credit and no penalty", async () => {
+    const exhibits = [{ number: 1, title: "Readable" }];
+    const turns = transcript([["t6.applicant.told_landlord", "I sent Exhibit 1 and Exhibit 9."],
+      ["t6.applicant.told_landlord", "Exhibit 10 is the photo."]]);
+    const available = await scoreRound({ caseType: "LTB_T6", transcript: turns, exhibits });
+    const empty = await scoreRound({ caseType: "LTB_T6", transcript: turns, exhibits: [] });
+    expect(available.checks.exhibits).toBe(25);
+    expect(empty.checks.exhibits).toBe(25);
+    // No credit either: Exhibit 9 doesn't make up for a photo named without its number.
+    const mixed = transcript([["t6.applicant.told_landlord", "The photo shows the mould."],
+      ["t6.applicant.told_landlord", "Exhibit 9 is the lease."]]);
+    expect((await scoreRound({ caseType: "LTB_T6", transcript: mixed, exhibits })).checks.exhibits).toBe(0);
+  });
+  it("skips an answer about a file the person can't see, with no note", async () => {
+    const turns: Turn[] = [
+      { seq: 1, speaker: "adjudicator", text: "Who took the photo in Exhibit 9?" },
+      { seq: 2, speaker: "user", text: "I took the photo myself." },
+      { seq: 3, speaker: "adjudicator", text: "What is Exhibit 1?" },
+      { seq: 4, speaker: "user", text: "Exhibit 1 is my letter." },
+    ];
+    const r = await scoreRound({ caseType: "LTB_T6", transcript: turns, exhibits: [{ number: 1, title: "Readable" }] });
+    expect(r.checks.exhibits).toBe(25);
+    expect(r.highlights.filter((h) => h.note.includes("exhibit number"))).toEqual([]);
+  });
   it("counts evidence named by number against evidence that isn't", async () => {
     const r = await score(
       transcript([
@@ -171,6 +195,19 @@ describe("answers", () => {
 
   it("works with no model at all", async () => {
     expect((await score(turns)).checks.answers).toBe(13);
+  });
+
+  it("keeps the model's verdict for which exhibit, with the rules only as the fallback", async () => {
+    const which = transcript([["t6.followup.which_exhibit", "Exhibit three, the photo of the ceiling."]]);
+    let seen = "";
+    const deps = fakeNova((text) => {
+      seen = text;
+      return { verdicts: [{ i: 1, answered: "yes" }] };
+    });
+    expect((await score(which, deps)).checks.answers).toBe(25);
+    expect(seen).toContain("Which exhibit shows that?");
+    // Rules alone don't read "three" as a number.
+    expect((await score(which)).checks.answers).toBeLessThan(25);
   });
 });
 

@@ -401,6 +401,172 @@ const beginDelete = (subject, caseId, writeProof = proof) => rpc("authenticated"
 const finishDelete = (subject, caseId, writeProof = proof) => rpc("authenticated",
   "select public.finish_owned_case_deletion($1, $2) as result", [caseId, writeProof], subject);
 
+const reserveReplacement = (subject, target, id, request, sha, authorization = proof) => rpc("authenticated",
+  "select public.reserve_evidence_replacement($1,$2,$3,'application/pdf',120,$4,$5) as result",
+  [target, id, request, sha, authorization], subject);
+const currentEvidence = (subject, id, lease, request) => rpc("authenticated",
+  "select public.claim_current_evidence_read($1,$2,$3,$4) as result", [id, lease, proof, request], subject);
+const finishCurrentEvidence = (subject, id, lease, object, result, failure = null) => rpc("authenticated",
+  "select public.finish_current_evidence_read($1,$2,$3,$4,$5,$6) as result", [id, lease, proof, result, failure, object], subject);
+const acceptsObject = (target, subject, key) => rpc("service_role",
+  "select public.case_accepts_storage_object($1,$2,$3) as result", [target, subject, key]);
+const retiredObjects = () => rpc("service_role", "select public.take_retired_evidence_objects() as result", []);
+
+async function failedUpload(subject, reason = "unreadable") {
+  const { id: target } = await createOwned(subject);
+  const sha = uploadDigest();
+  const { exhibitId: id } = await reserveEvidence(subject, target, sha);
+  const lease = randomUUID();
+  assert.equal((await claimEvidence(subject, id, lease)).status, "ready");
+  assert.equal((await finishEvidence(subject, id, lease, null, reason)).status, "failed");
+  return { target, id, sha, key: `cases/${subject}/${target}/exhibits/${id}.pdf` };
+}
+
+test("replacement uses the same full-case slot, preserves events and signs a new object generation", async () => {
+  const { target, id, key } = await failedUpload(alice.jwt, "too_many_pages");
+  for (let i = 0; i < 9; i++) assert.equal((await reserveEvidence(alice.jwt, target)).status, "reserved");
+  const { rows: [event] } = await pool.query(`insert into public.events (case_id, event_date, what, exhibit_id, approved, source)
+    values ($1,'2026-11-02','Approved fictional note',$2,true,'user') returning id`, [target, id]);
+  const request = randomUUID();
+  const sha = uploadDigest();
+  const replace = () => reserveReplacement(alice.jwt, target, id, request, sha);
+  const results = await Promise.all([replace(), replace(), replace()]);
+  const [replacement] = results;
+  assert.equal(replacement.exhibitId, id);
+  assert.equal(replacement.exhibitNumber, 1);
+  assert.notEqual(replacement.objectId, id);
+  assert(results.every(({ objectId }) => objectId === replacement.objectId));
+  assert.deepEqual(await reserveEvidence(alice.jwt, target, sha), { status: "mismatch" });
+  assert.deepEqual(await claimEvidence(alice.jwt, id, randomUUID()), { status: "pending" });
+  assert.equal(await acceptsObject(target, alice.jwt, key), false);
+  assert.equal(await acceptsObject(target, alice.jwt, key.replace(id, replacement.objectId)), true);
+  assert.deepEqual(await retiredObjects(), []);
+
+  const lease = randomUUID();
+  const work = await currentEvidence(alice.jwt, id, lease, request);
+  assert.equal(work.objectId, replacement.objectId);
+  assert.equal(work.sha256, sha);
+  assert.deepEqual(await currentEvidence(alice.jwt, id, randomUUID(), request), { status: "pending" });
+  const saved = await finishEvidence(alice.jwt, id, lease, {
+    title: "Replacement", date: "2026-11-03", summary: "Fictional summary", maskedText: "[hidden]",
+    events: [{ date: "2026-11-03", what: "New fictional suggestion" }],
+  });
+  assert.equal(saved.read.exhibit.id, id);
+  assert.deepEqual(saved.read.events.map(({ id, exhibitNumber, approved }) => ({ id, exhibitNumber, approved })), [
+    { id: event.id, exhibitNumber: 1, approved: true }, { id: saved.read.events[1].id, exhibitNumber: 1, approved: false },
+  ]);
+  assert.equal((await readCase(transport, alice, target)).body.exhibits.length, 10);
+  assert.equal((await currentEvidence(alice.jwt, id, randomUUID(), request)).status, "read");
+  assert.deepEqual(await rpc("authenticated", "select public.evidence_download_objects($1,$2) as result", [target, proof], alice.jwt),
+    { [id]: replacement.objectId });
+  assert.deepEqual(await reserveReplacement(alice.jwt, target, id, randomUUID(), uploadDigest()), { status: "conflict" });
+});
+
+test("replacement fences competing requests, failed reads and stale retries", async () => {
+  const { target, id, sha } = await failedUpload(alice.jwt);
+  const requests = [randomUUID(), randomUUID()];
+  const results = await Promise.all(requests.map((request) => reserveReplacement(alice.jwt, target, id, request, uploadDigest())));
+  assert.deepEqual(results.map(({ status }) => status).sort(), ["conflict", "reserved"]);
+  const winnerIndex = results.findIndex(({ status }) => status === "reserved");
+  const winning = requests[winnerIndex];
+  assert.deepEqual(await reserveEvidence(alice.jwt, target, sha), { status: "mismatch" });
+  assert.equal((await readCase(transport, alice, target)).body.exhibits.length, 1);
+  const lease = randomUUID();
+  assert.equal((await currentEvidence(alice.jwt, id, lease, winning)).status, "ready");
+  assert.deepEqual(await reserveReplacement(alice.jwt, target, id, randomUUID(), uploadDigest()), { status: "conflict" });
+  assert.equal((await finishCurrentEvidence(alice.jwt, id, lease, results[winnerIndex].objectId, null, "unreadable")).status, "failed");
+  assert.equal((await currentEvidence(alice.jwt, id, randomUUID(), winning)).status, "failed");
+  const retry = randomUUID();
+  const another = await reserveReplacement(alice.jwt, target, id, retry, uploadDigest());
+  assert.notEqual(another.objectId, results[winnerIndex].objectId);
+  assert.deepEqual(await currentEvidence(alice.jwt, id, randomUUID(), winning), { status: "pending" });
+  assert.deepEqual(await reserveReplacement(alice.jwt, target, id, winning, uploadDigest()), { status: "conflict" });
+  assert.deepEqual(await finishEvidence(alice.jwt, id, lease, null, "network"), { status: "pending" });
+  const newLease = randomUUID();
+  assert.equal((await currentEvidence(alice.jwt, id, newLease, retry)).status, "ready");
+  const read = { title: "Current generation", summary: "Fictional replacement", maskedText: "", events: [] };
+  assert.equal((await finishCurrentEvidence(alice.jwt, id, newLease, another.objectId, read)).status, "read");
+  assert.deepEqual(await finishCurrentEvidence(alice.jwt, id, lease, results[winnerIndex].objectId, read), { status: "pending" });
+  assert.equal((await currentEvidence(alice.jwt, id, randomUUID(), retry)).read.exhibit.title, read.title);
+});
+
+test("replacement enforces proof, owner, case, eligibility and pending deletion boundaries", async () => {
+  const { target, id, key } = await failedUpload(alice.jwt);
+  const { target: other } = await failedUpload(alice.jwt, "network");
+  const request = randomUUID();
+  const sha = uploadDigest();
+  assert.equal(await reserveReplacement(blake.jwt, target, id, request, sha), null);
+  assert.equal(await reserveReplacement(alice.jwt, other, id, request, sha), null);
+  for (const badProof of [null, "invalid"]) {
+    await assert.rejects(reserveReplacement(alice.jwt, target, id, request, sha, badProof), { code: "42501" });
+  }
+  await assert.rejects(as("anon", "select public.reserve_evidence_replacement($1,$2,$3,'application/pdf',120,$4,$5)",
+    [target, id, request, sha, proof]), { code: "42501" });
+  await assert.rejects(as("authenticated", "select retired_key from shadowbox_evidence.replacements", [], alice.jwt), { code: "42501" });
+  assert.deepEqual(await as("authenticated", "update public.exhibits set replacement_object_id = $2 where id = $1 returning id",
+    [id, randomUUID()], alice.jwt), []);
+  const { rows: [{ id: network }] } = await pool.query("select id from public.exhibits where case_id = $1", [other]);
+  assert.deepEqual(await reserveReplacement(alice.jwt, other, network, request, sha), { status: "conflict" });
+  const rollback = new Error("Abort the fixture reservation");
+  const client = await pool.connect();
+  try {
+    await assert.rejects(asTransaction(client, "authenticated", alice.jwt, async (transaction) => {
+      const result = await transaction.query("select public.reserve_evidence_replacement($1,$2,$3,'application/pdf',120,$4,$5) as result",
+        [target, id, request, sha, proof]);
+      assert.equal(result.rows[0].result.status, "reserved");
+      throw rollback;
+    }), (error) => error === rollback);
+  } finally {
+    client.release();
+  }
+  assert.equal(await acceptsObject(target, alice.jwt, key), true);
+  assert.equal((await pool.query("select 1 from shadowbox_evidence.replacements where case_id = $1", [target])).rowCount, 0);
+  const replacement = await reserveReplacement(alice.jwt, target, id, request, sha);
+  assert.equal((await beginDelete(alice.jwt, target)).status, "waiting");
+  assert.equal(await reserveReplacement(alice.jwt, target, id, request, sha), null);
+  assert.equal(await currentEvidence(alice.jwt, id, randomUUID(), request), null);
+  assert.equal(await rpc("authenticated", "select public.evidence_download_objects($1,$2) as result", [target, proof], alice.jwt), null);
+  assert.equal(await acceptsObject(target, alice.jwt, `cases/${alice.jwt}/${target}/exhibits/${replacement.objectId}.pdf`), false);
+});
+
+test("retired objects become due in bounded retry batches and late events stay eligible for cleanup", async () => {
+  const { target, id, key } = await failedUpload(alice.jwt);
+  const first = await reserveReplacement(alice.jwt, target, id, randomUUID(), uploadDigest());
+  assert.equal(await acceptsObject(target, alice.jwt, key), false);
+  await assert.rejects(as("authenticated", "select public.take_retired_evidence_objects()", [], alice.jwt), { code: "42501" });
+  await pool.query("update shadowbox_evidence.replacements set retry_after = statement_timestamp() - interval '1 second' where case_id = $1", [target]);
+  const firstBatch = await retiredObjects();
+  assert.deepEqual(firstBatch, [key]);
+  assert.deepEqual(await retiredObjects(), []);
+  await pool.query("update shadowbox_evidence.replacements set retry_after = statement_timestamp() - interval '1 second' where case_id = $1", [target]);
+  assert.deepEqual(await retiredObjects(), [key]);
+  for (let i = 0; i < 2; i++) await rpc("service_role", "select public.finish_retired_evidence_object($1) as result", [key]);
+  assert.deepEqual(await retiredObjects(), []);
+  assert.equal(await acceptsObject(target, alice.jwt, key), false);
+  assert.equal(await acceptsObject(target, alice.jwt, key.replace(id, first.objectId)), true);
+  await pool.query("delete from public.cases where id = $1", [target]);
+  assert.equal((await pool.query("select 1 from shadowbox_evidence.replacements where case_id = $1", [target])).rowCount, 0);
+  assert.equal(await acceptsObject(target, alice.jwt, key), false);
+
+  const more = await Promise.all(Array.from({ length: 6 }, () => failedUpload(alice.jwt)));
+  for (const fixture of more) {
+    await reserveReplacement(alice.jwt, fixture.target, fixture.id, randomUUID(), uploadDigest());
+  }
+  await pool.query("update shadowbox_evidence.replacements set retry_after = statement_timestamp() where case_id = any($1::uuid[])",
+    [more.map(({ target }) => target)]);
+  const batches = await Promise.all([retiredObjects(), retiredObjects()]);
+  assert.deepEqual(batches.map((batch) => batch.length).sort(), [1, 5]);
+  assert.deepEqual(batches.flat().sort(), more.map(({ key }) => key).sort());
+});
+
+test("Hono and local S3-compatible storage replace a failed PDF and remove a delayed upload", {
+  skip: !process.env.SB97_S3_ENDPOINT,
+}, async () => {
+  const { verifyEvidenceReplacementStorage } = await import("../../api/test/fixtures/sb97-native-storage.mjs");
+  const { id } = await createOwned(alice.jwt);
+  await verifyEvidenceReplacementStorage({ rpc, subject: alice.jwt, proof, caseId: id, endpoint: process.env.SB97_S3_ENDPOINT });
+});
+
 const emptyDeletionState = {
   deletion_requested_at: null,
   last_upload_reserved_at: null,
@@ -613,7 +779,8 @@ test("upload reservations racing deletion either block cleanup for their forms o
 });
 
 test("guest creation prunes at most twenty expired guests and service purge only lists eligible bounded case batches", async () => {
-  await pool.query("delete from public.cases where user_id is null and delete_after <= now()");
+  // Earlier replacement and retention cases can leave queued deletions in this disposable database.
+  await pool.query("delete from public.cases where delete_after <= now() or deletion_requested_at is not null");
   for (let i = 0; i < 45; i++) {
     await pool.query(`insert into public.cases (user_id, guest_token_hash, type, title, created_at)
       values (null, $1, 'LTB_T6', 'Expired guest', now() - interval '25 hours')`, [randomBytes(32)]);
@@ -646,7 +813,7 @@ test("guest creation prunes at most twenty expired guests and service purge only
   const third = await pick();
   assert.equal(first.length, 5);
   assert.equal(second.length, 5);
-  assert(third.length > 0 && third.length <= 5);
+  assert.equal(third.length, 1);
   assert.deepEqual(await pick(), []);
   const selected = [...first, ...second, ...third];
   const distinct = new Set(selected.map(({ caseId }) => caseId));

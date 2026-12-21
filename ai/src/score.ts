@@ -34,7 +34,7 @@ const DATE_PATTERNS = [
 const VAGUE_TIME =
   /\b(a while (?:ago|back)|some time ago|recently|the other day|a (?:few|couple of) (?:days|weeks|months) (?:ago|later)|last (?:week|month|year|winter|fall|autumn|spring|summer)|(?:this|that) (?:winter|fall|autumn|spring|summer)|around then|soon after|for (?:a while|ages|a long time)|ages ago|way back)\b/gi;
 const WHEN_QUESTION = /\b(when|what date|which date|exact date|how long)\b/i;
-const EXHIBIT_NUMBER = /\bexhibit\s*#?\s*\d+/gi;
+const EXHIBIT_NUMBER = /\bexhibit\s*#?\s*(\d+)/gi;
 const EVIDENCE_WORD =
   /\b(photos?|pictures?|texts?|text messages?|messages?|emails?|letters?|notices?|bills?|receipts?|screenshots?|documents?|videos?|invoices?|reports?)\b/i;
 const MAX_HIGHLIGHTS = 3;
@@ -70,8 +70,8 @@ function questionPart(text: string): string {
   return asks.length ? asks.join(" ") : text;
 }
 const asksWhen = (text: string) => WHEN_QUESTION.test(questionPart(text));
+const asksWhichExhibit = (text: string) => /\bwhich exhibit\b/i.test(questionPart(text));
 const words = (text: string) => text.trim().split(/\s+/).filter(Boolean).length;
-const countMatches = (text: string, re: RegExp) => (text.match(new RegExp(re.source, re.flags)) ?? []).length;
 const dateCount = (text: string) => {
   // Count each span once, even if two patterns match it.
   const spans = new Set<string>();
@@ -153,19 +153,24 @@ function datesCheck(ps: Pair[], found: Candidate[]): number {
   return dated + undated === 0 ? 25 : toPoints(dated / (dated + undated));
 }
 
-// Exhibits: of the times the user referred to evidence, how often they named its number.
-function exhibitsCheck(ps: Pair[], found: Candidate[]): number {
+const exhibitNumbers = (text: string) => Array.from(text.matchAll(EXHIBIT_NUMBER), (match) => Number(match[1]));
+
+// Exhibits: of the times the user referred to evidence, how often they named its number. A number for a
+// file the person can't see (it failed, or it isn't in the binder) is skipped: no credit and no penalty.
+function exhibitsCheck(ps: Pair[], found: Candidate[], readable: ReadonlySet<number>): number {
   let numbered = 0;
   let unnumbered = 0;
   for (const p of ps) {
-    const askedAboutExhibit = p.question ? countMatches(p.question.text, EXHIBIT_NUMBER) > 0 : false;
+    const asked = p.question ? exhibitNumbers(p.question.text) : [];
+    const askedAboutExhibit = asked.some((n) => readable.has(n));
     for (const s of sentences(p.answer.text)) {
-      const n = countMatches(s, EXHIBIT_NUMBER);
-      if (n) numbered += n;
+      const mentioned = exhibitNumbers(s);
+      if (mentioned.length) numbered += mentioned.filter((n) => readable.has(n)).length;
       else if (EVIDENCE_WORD.test(s)) {
         // "Who took this photo?" about Exhibit 3: the answer's "photo" is already clear.
         if (askedAboutExhibit) numbered += 1;
-        else {
+        // A question about a file that can't be counted: skipped too.
+        else if (!asked.length) {
           unnumbered += 1;
           found.push({
             kind: "exhibit",
@@ -212,7 +217,7 @@ const PROBLEM =
  * Used when the model is off or fails: dates for "when", exhibit numbers for "which exhibit", the
  * problem for the opening, else yes.
  */
-function ruleVerdict(question: string, answer: string, opening = false): Answered {
+function ruleVerdict(question: string, answer: string, opening: boolean, readable: ReadonlySet<number>): Answered {
   const said = sentences(answer).filter((s) => !OPENER.test(s));
   if (opening) {
     // A problem-first story counts ("On November 3 I texted them that the heat was off.").
@@ -225,7 +230,7 @@ function ruleVerdict(question: string, answer: string, opening = false): Answere
     return dateCount(first) ? "yes" : "no";
   }
   const first = said[0] ?? "";
-  if (/\bwhich exhibit\b/i.test(questionPart(question))) return countMatches(first, EXHIBIT_NUMBER) ? "yes" : "partly";
+  if (asksWhichExhibit(question)) return exhibitNumbers(first).some((n) => readable.has(n)) ? "yes" : "partly";
   return first ? "yes" : "no";
 }
 
@@ -234,7 +239,7 @@ function ruleVerdict(question: string, answer: string, opening = false): Answere
 const JUDGED_PHASES = new Set(["roll_call", "procedure", "applicant_case", "questions", "any"]);
 
 // Answers: the adjudicator's questions in the tenant's side, the questions phase and followups.
-async function answersCheck(ps: Pair[], found: Candidate[], deps?: ScoreDeps): Promise<number> {
+async function answersCheck(ps: Pair[], found: Candidate[], readable: ReadonlySet<number>, deps?: ScoreDeps): Promise<number> {
   const judged = ps.filter(
     (p) =>
       p.asked?.speaker === "adjudicator" &&
@@ -246,7 +251,7 @@ async function answersCheck(ps: Pair[], found: Candidate[], deps?: ScoreDeps): P
   if (!judged.length) return 25;
 
   const isOpening = (p: Pair) => p.questionItem?.expects === "opening";
-  const rules = new Map(judged.map((p) => [p.index, ruleVerdict(p.question!.text, p.answer.text, isOpening(p))]));
+  const rules = new Map(judged.map((p) => [p.index, ruleVerdict(p.question!.text, p.answer.text, isOpening(p), readable)]));
   let verdicts = rules;
   if (deps) {
     const { value, ok } = await callModelJson({
@@ -329,10 +334,11 @@ export async function scoreRound(input: ScoreInput, deps?: ScoreDeps): Promise<S
   if (!ps.length) return { checks: { dates: 0, exhibits: 0, answers: 0, time: 0 }, highlights: [] };
 
   const found: Candidate[] = [];
-  const answers = await answersCheck(ps, found, deps);
+  const readable = new Set(input.exhibits.map(({ number }) => number));
+  const answers = await answersCheck(ps, found, readable, deps);
   const checks: ClarityChecks = {
     dates: datesCheck(ps, found),
-    exhibits: exhibitsCheck(ps, found),
+    exhibits: exhibitsCheck(ps, found, readable),
     answers,
     time: timeCheck(ps, found),
   };
