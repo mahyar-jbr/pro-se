@@ -147,8 +147,9 @@ export function authClientOver(auth: Gen3Auth): AuthClient {
       await auth.signOut();
     },
     async getToken() {
-      // This tab holds no session, so this is a guest: no request at all, and a guest's calls wait on nothing.
-      if (auth.$store.get().likelySignedIn === false) return null;
+      // Gen 3's client answers from this tab's own session, so a guest's calls make no request. Don't ask
+      // its likelySignedIn flag first: when Sign in is pressed before the client has loaded, the flag
+      // still says false just after the sign-in, and the first call would go out with no token.
       const { data } = await auth.getSession();
       return data.session?.access_token ?? null;
     },
