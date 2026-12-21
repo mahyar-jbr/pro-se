@@ -2,7 +2,7 @@
 
 Shared data-layer helpers used before Pro Se stores user text.
 
-`mask.ts` exports `maskNumbers(text)`, a pure TypeScript function that replaces sensitive-number candidates with `[hidden]`. It has no dependencies and never logs its input. The API routes will call it before saving exhibit text, events, turns and feedback; the evidence reader already uses the same function as a second layer after Nova.
+`mask.ts` exports `maskNumbers(text)`, a pure TypeScript function that replaces sensitive-number candidates with `[hidden]`. A Small Claims claim number, like `SC-26-00001234-0000`, stays readable even when its digits add up like a card's or a SIN's. It has no dependencies and never logs its input. The API routes will call it before saving exhibit text, events, turns and feedback; the evidence reader already uses the same function as a second layer after Nova.
 
 The unit tests live in `ai/test/mask.test.ts` so they run in the repository's existing TypeScript and Vitest setup.
 

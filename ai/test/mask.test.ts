@@ -104,6 +104,27 @@ describe("maskNumbers", () => {
     expect(maskNumbers(text)).toBe(text);
   });
 
+  // Without the rule for claim numbers, the digits of these three pass for a card's or a SIN's
+  it.each([
+    "This is claim SC-25-00012345-0000, against Example Renovations Inc.",
+    "Claim number: SC-17-12345-00.",
+    "sc-25-00012345-0000 2026-11-03",
+  ])("keeps a Small Claims claim number in %j", (text) => {
+    expect(maskNumbers(text)).toBe(text);
+  });
+
+  it.each([
+    ["Claim SC-25-00012345-0000 4111 1111 1111 1111", "Claim SC-25-00012345-0000 [hidden]"],
+    ["Claim SC-25-00012345-0000, SIN 046 454 286", "Claim SC-25-00012345-0000, SIN [hidden]"],
+    ["SC-4111-1111-1111-1111", "SC-[hidden]"],
+    ["SC-3782-822463-10005", "SC-[hidden]"],
+    ["SC-046-454-286", "SC-[hidden]"],
+    ["Number 25-00012345-0000", "Number [hidden]"],
+    ["MISC-25-00012345-0000", "MISC-[hidden]"],
+  ])("still hides a card or a SIN next to a claim number or its prefix in %j", (text, expected) => {
+    expect(maskNumbers(text)).toBe(expected);
+  });
+
   it.each(["", "No numbers here.", "SIN [hidden], card [hidden], account [hidden]."])(
     "handles empty and already-masked text in %j",
     (text) => {
