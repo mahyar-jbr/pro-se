@@ -117,6 +117,45 @@ it("shows two replies in one turn and says who the user is talking to", async ()
   expect(screen.getByLabelText("Your question for the landlord's representative")).toBeTruthy();
 });
 
+it("on a phone, keeps a new part's card clear of the lines since your answer, and of the answer box", async () => {
+  // jsdom has no layout, so this stands in for it: the cover scrolled away, the card 110px tall (60px with only its name),
+  // your answer at 20px and each line after it where `starts` says
+  const starts = { first: 130, newest: 300, dock: 560 };
+  const style = document.head.appendChild(document.createElement("style"));
+  style.textContent = ".sb-partcard { top: 0px }";
+  vi.stubGlobal("scrollBy", vi.fn());
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+    return this.dataset.size === "name" ? 60 : 110;
+  });
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    const fromEnd = this.parentElement?.matches(".sb-transcript") ? this.parentElement.children.length - Array.from(this.parentElement.children).indexOf(this) : 0;
+    const top = this.matches(".round__dock") ? starts.dock : ([-300, starts.newest, starts.first][fromEnd] ?? 20);
+    return { top, bottom: top + 40 } as DOMRect;
+  });
+  try {
+    await approveTimeline();
+    await startRound();
+    await say("I'm here.");
+    await screen.findByText(/When did you first tell the landlord/);
+    await say("On November 3.");
+    await screen.findByText("Do you have any questions for the landlord's representative?");
+    const card = document.querySelector<HTMLElement>(".sb-partcard")!;
+    expect(card.textContent).toContain("Landlord's side");
+    await vi.waitFor(() => expect(card.dataset.size).toBe("whole")); // clear of both replies; your own answer may go under it
+    const move = (to: Partial<typeof starts>) => {
+      Object.assign(starts, to);
+      window.dispatchEvent(new Event("scroll"));
+      return card.dataset.size;
+    };
+    expect(move({ first: 100 })).toBe("name"); // the first reply counts, not only the newest
+    expect(move({ dock: 60 })).toBe("none"); // and so does the answer box
+  } finally {
+    style.remove();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  }
+});
+
 it("answers advice with the referral card, word for word", async () => {
   await approveTimeline();
   await startRound();
