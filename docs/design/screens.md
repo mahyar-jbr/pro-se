@@ -55,7 +55,7 @@ ready ──tap mic──► listening ──tap stop──► waiting ──►
 
 - **Ready:** "Tap the mic and answer out loud." The timer shows the limit for this answer: 3 minutes for the opening, 1 minute after that.
 - **Listening:** the mic is a stop button now, with a ring that moves with the voice. Words appear in the person's turn as they're heard; dates get the highlighter and exhibit numbers the sticker. The turn comes into view as the mic opens, and its newest words stay above the answer box as it grows. Someone who scrolls up to reread is left there until they scroll back down to their words.
-- **Waiting:** "Getting the reply…". The mic can't be tapped; **Type instead** waits too.
+- **Waiting:** "Getting the reply…", from the tap on Stop until the reply comes. The person's words stay in the record while the browser settles the last of them, and the timer holds. The mic can't be tapped; **Type instead** waits too.
 - **Speaking:** the reply arrives as a new turn and is read aloud, if that setting is on. The mic stays off so it never hears the reply. **Skip** stops the voice.
 - **Over time:** the timer reads "+0:12 over" in ink and keeps counting. Nothing flashes or stops the person.
 - **Who's speaking:** the hearing table lights the speaker's placard on every turn, and a polite live region says it in words.
@@ -81,7 +81,7 @@ ready ──tap mic──► listening ──tap stop──► waiting ──►
 
 - **End the round** (in More): the round ends and BetweenRounds opens. Parts that weren't reached are named under the score.
 - **Back, the back gesture, or Android's Back** during a round: a dialog asks "Leave this round?" with **End the round** (scores what was said so far) and **Keep practising**.
-- **The page goes to the background** (another app, the screen locking): listening stops and the round pauses. Coming back shows it paused, with **Resume**. During a round the screen is kept awake, so this only happens when the person leaves.
+- **The page goes to the background** (another app, the screen locking): listening stops and the round pauses. Coming back shows it paused, with **Resume**. An answer that was already on its way still goes, and the round stays paused when its reply comes: the reply is read aloud once the round goes on. During a round the screen is kept awake, so this only happens when the person leaves.
 
 ## 8. Between rounds, and the day itself
 
@@ -92,7 +92,7 @@ ready ──tap mic──► listening ──tap stop──► waiting ──►
 ## 9. Slow moments and errors
 
 - **A reply is slow:** "Getting the reply…" stays; after 10 seconds a line adds "Still working on it." Nothing is lost by waiting.
-- **An answer didn't send:** an error notice in the transcript, "Your answer didn't send. Check your connection, then try again.", with **Try again**. The words are kept; trying again can't send them twice.
+- **An answer didn't send:** an error notice in the transcript, "Your answer didn't send. Check your connection, then try again.", with **Try again**. The words are kept, a spoken answer's in the record above the notice; trying again can't send them twice.
 - **A file can't be read:** its row says why and offers the right fix: **Choose another file** when the file is the problem, **Try again** when the network was.
 - **Offline:** a quiet line under the app bar, "You're offline. Your case is safe; practice needs a connection.", and actions that need the network wait, labelled, instead of failing.
 - Errors never clear what the person typed, and never use red for anything but the error itself.
