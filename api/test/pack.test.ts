@@ -238,6 +238,8 @@ describe("hearing pack PDF", () => {
     for (const value of [snapshot.title, snapshot.notes!, HEARING_DAY_TITLE, ...HEARING_DAY_CHECKLIST, SCORE_CAPTION, "Your rounds", "Clarity 78 out of 100"]) {
       expect(text).toContain(flat(value));
     }
+    expect(text).toContain("Hearing January 20, 2027 Application LTB Form T6, repairs Tenant Sam Rivera " +
+      "Landlord Example Property Management Ltd. Address Unit 4, 88 Example Avenue, Toronto File number SAMPLE-T6-0001 Practice so far 1 round");
     for (const { url, name, by } of LEGAL_HELP) {
       expect(text).toContain(`${name} (${by})`);
       expect(text.replaceAll(" ", "")).toContain(url);
@@ -266,6 +268,29 @@ describe("hearing pack PDF", () => {
     expect(text.indexOf(earlier.what)).toBeLessThan(text.indexOf(approved.what));
     expect(flat((await pdfText({ ...single, exhibits: [{ ...failed, status: "read", title: "Readable replacement" }] })).join(" ")))
       .toContain("Exhibit 2 Readable replacement");
+  });
+
+  it("gives a Small Claims case its own facts and free legal help, and nothing from the LTB", async () => {
+    const text = flat((await pdfText({ ...snapshot, type: "SMALL_CLAIMS", title: "Unpaid kitchen invoice", hearingDate: "2027-02-04",
+      notes: undefined, exhibits: [], timeline: [], details: {
+        fileNumber: "SC-26-00001234-0000", plaintiffName: "Sam Rivera Design", defendantName: "Example Renovations Inc." } })).join(" "));
+    expect(text).toContain("Trial February 4, 2027 Court Small Claims Court Plaintiff Sam Rivera Design " +
+      "Defendant Example Renovations Inc. Claim number SC-26-00001234-0000 Practice so far 1 round");
+    const help = text.slice(text.indexOf("Free legal help")).replaceAll(" ", "");
+    let last = -1;
+    for (const service of [
+      "Free Legal Advice Hotline (Pro Bono Ontario) https://www.probonoontario.org/",
+      "Go to your trial (CLEO (Steps to Justice)) https://stepstojustice.ca/steps/tribunals-and-courts/4-go-your-trial/",
+      "Small Claims Court guided pathways (CLEO (Steps to Justice)) https://stepstojustice.ca/guided-pathways/small-claims-court/",
+      "Small Claims Court (Superior Court of Justice) https://www.ontariocourts.ca/scj/small-claims-court/",
+      "Law Society Referral Service (Law Society of Ontario) https://lso.ca/public-resources/finding-a-lawyer-or-paralegal/law-society-referral-service",
+    ]) {
+      const at = help.indexOf(service.replaceAll(" ", ""));
+      expect(at).toBeGreaterThan(last);
+      last = at;
+    }
+    expect(help.match(/https:/g)).toHaveLength(5);
+    expect(text).not.toMatch(/LTB|Landlord|Tenant|Application|Address|File number|Hearing-day/);
   });
 
   it("renders a single-page empty case with the LTB checklist omitted for Small Claims", async () => {
