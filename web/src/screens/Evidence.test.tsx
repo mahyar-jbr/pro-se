@@ -1,5 +1,5 @@
 /** Tests for the Evidence tab: the files as exhibits, Add a file, limits, two at a time, and retries. */
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { api, configureApi, type UploadFn } from "../api/client";
@@ -26,6 +26,14 @@ let readCalls: number;
 let maxAtOnce: number;
 let loseUploadReply: boolean;
 let rejectReplacement: boolean;
+let held: { name: string; until: Promise<void> } | undefined;
+
+/** Holds the uploads of files whose name has this in it, until the returned function is called. */
+function holdUploads(name: string) {
+  let release!: () => void;
+  held = { name, until: new Promise<void>((resolve) => (release = resolve)) };
+  return release;
+}
 
 beforeEach(async () => {
   localStorage.clear();
@@ -34,12 +42,14 @@ beforeEach(async () => {
   maxAtOnce = 0;
   loseUploadReply = false;
   rejectReplacement = false;
+  held = undefined;
   mock = createMockFetch({ delayMs: 20 });
   let active = 0;
   const countingUpload: UploadFn = async (...args) => {
     active++;
     maxAtOnce = Math.max(maxAtOnce, active);
     try {
+      if (held && args[2].includes(held.name)) await held.until;
       await mock.upload(...args);
     } finally {
       active--;
@@ -295,6 +305,62 @@ it.each(newFileFailures)("shows the $reason reason again when the server refuses
   await userEvent.upload(replacement(), pdf("second-try.pdf"));
   await evidence().findByRole("button", { name: "Choose another file for second-try.pdf" });
   expect(evidence().getByText(message, { exact: true })).toBeTruthy();
+});
+
+describe("While a file is worked on, its row keeps its place and focus", () => {
+  const rowOf = (text: string) => evidence().getByText(text).closest("li");
+
+  it("keeps focus on the row after Choose another file", async () => {
+    await saveFailedPdf("fail-pages.pdf");
+    const { replacement } = renderEvidence();
+    await userEvent.click(await screen.findByRole("button", { name: "Choose another file for exhibit 1" }));
+    const row = rowOf("Exhibit 1");
+    // A browser opens the picker from the button and only sends the change; user-event's upload would focus the input
+    fireEvent.change(replacement(), { target: { files: [pdf("updated-document.pdf")] } });
+    expect(document.activeElement).toBe(row);
+    await evidence().findByText("Updated document");
+    expect(rowOf("Exhibit 1")).toBe(row);
+    expect(document.activeElement).toBe(row);
+  });
+
+  it("keeps focus on the row after Try again", async () => {
+    const { input } = renderEvidence();
+    await screen.findByRole("heading", { name: "No files yet" });
+    await userEvent.upload(input(), pdf("fail-read.pdf"));
+    const again = await evidence().findByRole("button", { name: "Try again for fail-read.pdf" });
+    const row = again.closest("li");
+    await userEvent.click(again);
+    expect(document.activeElement).toBe(row);
+    await evidence().findByText("Read");
+    expect(document.activeElement).toBe(row);
+  });
+
+  it("keeps focus on a saved file's row after Try again", async () => {
+    await saveFailedPdf("fail-read-photo.pdf");
+    renderEvidence();
+    const again = await screen.findByRole("button", { name: "Try again for exhibit 1" });
+    const row = again.closest("li");
+    await userEvent.click(again);
+    expect(document.activeElement).toBe(row);
+    await evidence().findByText("Read");
+    expect(document.activeElement).toBe(row);
+  });
+
+  it("keeps a replaced file in its place while another file is still on its way", async () => {
+    const release = holdUploads("slow");
+    const { input, replacement } = renderEvidence();
+    await screen.findByRole("heading", { name: "No files yet" });
+    await userEvent.upload(input(), [pdf("fail-pages.pdf"), pdf("slow.pdf")]);
+    await userEvent.click(await evidence().findByRole("button", { name: "Choose another file for fail-pages.pdf" }));
+    await userEvent.upload(replacement(), pdf("new-scan.pdf"));
+    const rows = () => evidence().getAllByRole("listitem").map((li) => li.textContent ?? "");
+    expect(rows()[0]).toContain("new-scan.pdf");
+    expect(rows()[1]).toContain("slow.pdf");
+    release();
+    await evidence().findByText("New scan");
+    await evidence().findByText("Slow");
+    expect(rows()[0]).toContain("New scan");
+  });
 });
 
 it("counts the same files on the Evidence tab and in the panel, files on their way included", async () => {
