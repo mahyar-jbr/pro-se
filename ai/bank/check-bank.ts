@@ -1,6 +1,6 @@
 // Checks a question bank file's format. Run from the repo root:
-//   node ai/bank/check-bank.ts            (checks ai/bank/t6.json)
-//   node ai/bank/check-bank.ts <file>     (checks another bank)
+//   node ai/bank/check-bank.ts                         (checks ai/bank/t6.json)
+//   node ai/bank/check-bank.ts ai/bank/small-claims.json  (checks another bank)
 // Node 22.18 or later runs TypeScript directly.
 import { readFileSync } from "node:fs";
 import type { CaseType, Phase } from "../../api/contract.ts";
@@ -29,6 +29,12 @@ type Bank = {
 };
 
 const PHASES: Phase[] = ["roll_call", "procedure", "applicant_case", "respondent_case", "questions", "closing"];
+// The order each case type's lines run in. In a Small Claims trial the defendant questions the
+// plaintiff during the plaintiff's side, before the defendant's own side (docs/small-claims.md).
+const PHASE_ORDER: Record<CaseType, Phase[]> = {
+  LTB_T6: PHASES,
+  SMALL_CLAIMS: ["roll_call", "procedure", "applicant_case", "questions", "respondent_case", "closing"],
+};
 const KINDS: Kind[] = ["question", "statement", "position", "answer", "followup"];
 const EXPECTS: Expects[] = ["opening", "answer", "question", "none"];
 const SEQUENCE_KINDS: Kind[] = ["question", "statement"];
@@ -91,18 +97,19 @@ for (const item of bank.items) {
   if (item.fallback && placeholders(item.fallback).length) fail(`${at}: the fallback can't have placeholders`);
 }
 
-// The hearing runs in order: every phase has lines, the tenant's side opens, the tenant
-// gets to question the landlord, and the round ends on a closing line that expects nothing.
+// The hearing runs in order: every phase has lines, the user's side opens, the user gets
+// to question the other side, and the round ends on a closing line that expects nothing.
 const sequence = bank.items.filter((i) => SEQUENCE_KINDS.includes(i.kind));
-const phaseOrder = sequence.map((i) => PHASES.indexOf(i.phase as Phase));
+const order = PHASE_ORDER[bank.caseType] ?? PHASES;
+const phaseOrder = sequence.map((i) => order.indexOf(i.phase as Phase));
 if (phaseOrder.some((p, i) => i > 0 && p < phaseOrder[i - 1]))
   fail("question and statement lines must be listed in hearing order");
 for (const phase of PHASES)
   if (!sequence.some((i) => i.phase === phase)) fail(`phase ${phase} has no question or statement lines`);
 const firstApplicant = sequence.find((i) => i.phase === "applicant_case");
-if (firstApplicant && firstApplicant.expects !== "opening") fail("the tenant's side must start with an opening");
+if (firstApplicant && firstApplicant.expects !== "opening") fail("the user's side (applicant_case) must start with an opening");
 if (!sequence.some((i) => i.phase === "respondent_case" && i.expects === "question"))
-  fail("the landlord's side needs a line that lets the tenant ask a question");
+  fail("the other side's part (respondent_case) needs a line that lets the user ask a question");
 const last = sequence.at(-1);
 if (!last || last.phase !== "closing" || last.expects !== "none")
   fail("the last line must be a closing line that expects nothing, so the round ends");

@@ -35,13 +35,17 @@ function sharedLines(): { speaker: VoicedSpeaker; text: string }[] {
     const spoken = maskNumbers(text);
     if (spoken.trim()) lines.set(voiceKey(speaker, spoken), { speaker, text: spoken });
   };
-  for (const item of getBank("LTB_T6").items) {
-    if (item.speaker !== "adjudicator" && item.speaker !== "other_side") continue;
-    const speaker = item.speaker;
-    add(speaker, fillLine(item, noFacts, []));      // no slots: the line itself; else its fallback
-    add(speaker, fillLine(item, sample, []));        // the sample case
-    if (Object.values(item.slots ?? {}).includes("exhibit.number")) {
-      for (let n = 1; n <= 10; n++) add(speaker, fillLine(item, { ...noFacts, exhibits: [{ number: n, title: "" }] }, []));
+  // Every case type's bank (SB-104 adds Small Claims). The sample case is T6, so only T6 lines get its values.
+  for (const caseType of ["LTB_T6", "SMALL_CLAIMS"] as const) {
+    const none: CaseFacts = { ...noFacts, caseType };
+    for (const item of getBank(caseType).items) {
+      if (item.speaker !== "adjudicator" && item.speaker !== "other_side") continue;
+      const speaker = item.speaker;
+      add(speaker, fillLine(item, none, []));        // no slots: the line itself; else its fallback
+      if (caseType === "LTB_T6") add(speaker, fillLine(item, sample, [])); // the sample case
+      if (Object.values(item.slots ?? {}).includes("exhibit.number")) {
+        for (let n = 1; n <= 10; n++) add(speaker, fillLine(item, { ...none, exhibits: [{ number: n, title: "" }] }, []));
+      }
     }
   }
   return [...lines.values()];
