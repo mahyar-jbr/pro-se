@@ -50,6 +50,22 @@ const calmMotion = () => typeof window.matchMedia !== "function" || window.match
 /** A short laptop window, as rehearsal.css sets it: the room is a letterbox and the record's help card is set tighter. */
 const SHORT_WINDOW = "(min-width: 960px) and (max-height: 1000px)";
 
+/** The record's own page where it scrolls by itself (a laptop), or null where the whole window scrolls. */
+function recordPage(log: HTMLElement | null) {
+  const page = log?.closest<HTMLElement>(".round__page");
+  return page && page.scrollHeight > page.clientHeight && getComputedStyle(page).overflowY === "auto" ? page : null;
+}
+
+/** How far to scroll so the record's last line ends clear of the answer box, in pixels: 0 or less when it already does. */
+function behindDock(log: HTMLElement | null, dock: HTMLElement | null) {
+  const last = log?.lastElementChild;
+  const box = dock?.getBoundingClientRect();
+  return last && box && box.height > 0 ? last.getBoundingClientRect().bottom + 12 - box.top : 0;
+}
+
+/** Your newest words still show above the answer box while your line ends less than this past its place. A line of words is 28px. */
+const WORDS_SHOW = 24;
+
 /** Each entry in the record, with when it started in the round. An AI line also says what kind of line it is, for the cast. */
 type Item = ({ key: string; turn: Turn; cast?: CastLine } | { key: string; referral: Referral }) & { at?: number };
 type Spoken = { key: string; turn: Turn };
@@ -393,10 +409,10 @@ export function Rehearsal() {
   const seenItems = useRef(new WeakSet<Element>());
   useEffect(() => {
     const log = logRef.current;
-    const page = log?.closest<HTMLElement>(".round__page");
+    const page = recordPage(log);
     const fresh = log ? [...log.querySelectorAll(".sb-turn, .sb-notice--help")].filter((item) => !seenItems.current.has(item)) : [];
     for (const item of fresh) seenItems.current.add(item);
-    if (page && page.scrollHeight > page.clientHeight && getComputedStyle(page).overflowY === "auto") {
+    if (page) {
       // Your own answer arrives with the reply to it: the reply is what's new to read
       const start = fresh.find((item) => item.classList.contains("sb-turn") && !item.classList.contains("sb-turn--user"));
       if (!start) {
@@ -410,16 +426,40 @@ export function Rehearsal() {
       if (help && cut > 0 && help.height <= page.clientHeight - fade && window.matchMedia?.(SHORT_WINDOW).matches) page.scrollTop += cut;
       return;
     }
-    const last = log?.lastElementChild;
-    last?.scrollIntoView?.({ block: "nearest" });
+    log?.lastElementChild?.scrollIntoView?.({ block: "nearest" });
     // The pinned dock can be taller than the scroll margin (a two-line label, the typing box): move
     // the rest of the way so it never covers the newest line.
-    const dock = dockRef.current?.getBoundingClientRect();
-    if (last && dock && dock.height > 0) {
-      const covered = last.getBoundingClientRect().bottom - dock.top + 12;
-      if (covered > 0) window.scrollBy(0, covered);
-    }
+    const covered = behindDock(log, dockRef.current);
+    if (covered > 0) window.scrollBy(0, covered);
   }, [items.length, status]);
+
+  // Your own line goes in at the end of the record as the mic opens, and grows as your words are
+  // heard: keep its newest words in view above the answer box. Someone who scrolls them out of view
+  // to reread something is left there, until they scroll back down to them.
+  const following = useRef(true);
+  const followWords = useCallback(() => {
+    const behind = behindDock(logRef.current, dockRef.current);
+    if (!following.current || behind < WORDS_SHOW) return;
+    const page = recordPage(logRef.current);
+    if (page) page.scrollTop += behind;
+    else window.scrollBy(0, behind);
+  }, []);
+  useLayoutEffect(() => {
+    if (!listening) return;
+    following.current = true;
+    const onScroll = () => {
+      following.current = behindDock(logRef.current, dockRef.current) < WORDS_SHOW;
+    };
+    window.addEventListener("scroll", onScroll, { capture: true, passive: true }); // the record's own scroll doesn't bubble
+    window.addEventListener("resize", followWords);
+    return () => {
+      window.removeEventListener("scroll", onScroll, { capture: true });
+      window.removeEventListener("resize", followWords);
+    };
+  }, [listening, wide, followWords]);
+  useLayoutEffect(() => {
+    if (listening) followWords();
+  }, [listening, caption, wide, followWords]);
 
   /**
    * For a new part's card on a phone: where the lines since your last answer start in the window,
