@@ -344,7 +344,7 @@ it("gives the cast the moment's faces: the adjudicator talks while a reply plays
   speech.finish();
   await vi.waitFor(() => expect(cast("adjudicator")!.dataset.expression).toBe("attentive")); // your turn
   expect(cast("adjudicator")!.hasAttribute("data-talking")).toBe(false);
-  expect(cast("adjudicator")!.dataset.mouth).toBe("closed");
+  await vi.waitFor(() => expect(cast("adjudicator")!.dataset.mouth).toBe("closed")); // a beat after the face
 
   await userEvent.click(screen.getByRole("button", { name: "Pause the round" }));
   expect(cast("adjudicator")!.dataset.eyes).toBe("eyesClosed");
