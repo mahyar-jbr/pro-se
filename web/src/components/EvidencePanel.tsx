@@ -5,7 +5,7 @@
  */
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { Camera, EyeOff, FileText, Image, Info, Lock, Plus, RotateCcw, Upload } from "lucide-react";
-import type { CaseRes, Exhibit, ExhibitFailReason } from "../../../api/contract";
+import type { CaseRes, Exhibit, ExhibitFailReason, UploadUrlReq } from "../../../api/contract";
 import { LIMITS, UPLOAD_TYPES } from "../../../api/contract";
 import { ApiRequestError, MESSAGES, api, uploadFile } from "../api/client";
 import { mediumDay } from "../lib/dates";
@@ -32,7 +32,13 @@ type Item = {
   prepared?: Awaited<ReturnType<typeof prepareFile>> & { sha256: string };
   exhibitNumber?: number;
   title?: string;
+  replace?: UploadUrlReq["replace"];
+  /** Why the exhibit this file replaces failed, shown again if the server refuses the replacement. */
+  replacing?: ExhibitFailReason;
+  chooseAnotherFile?: boolean;
 };
+
+type ReplacementTarget = { id: string; number: number; reason?: ExhibitFailReason };
 
 const messageOf = (e: unknown) => (e instanceof FileProblem || e instanceof ApiRequestError ? e.message : MESSAGES.server);
 
@@ -76,6 +82,8 @@ export function EvidencePanel(props: {
   const cameraRef = useRef<HTMLInputElement>(null);
   const photoRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const replacementRef = useRef<HTMLInputElement>(null);
+  const replacementTarget = useRef<ReplacementTarget | null>(null);
   const running = useRef(0);
   const queue = useRef<string[]>([]);
   const itemsRef = useRef<Item[]>([]);
@@ -99,7 +107,8 @@ export function EvidencePanel(props: {
           patch(key, { prepared });
         }
         const link = await api("POST /evidence/upload-url", {
-          body: { caseId, fileName: prepared.name, contentType: prepared.type, sizeBytes: prepared.blob.size, sha256: prepared.sha256 },
+          body: { caseId, fileName: prepared.name, contentType: prepared.type, sizeBytes: prepared.blob.size, sha256: prepared.sha256,
+            ...(item.replace ? { replace: item.replace } : {}) },
         });
         exhibitId = link.exhibitId;
         patch(key, { step: "uploading", exhibitId, exhibitNumber: link.exhibitNumber });
@@ -108,7 +117,8 @@ export function EvidencePanel(props: {
         patch(key, { uploaded });
       }
       patch(key, { step: "reading", message: undefined, failReason: undefined });
-      const read = await api("POST /evidence/:exhibitId/read", { params: { exhibitId } });
+      const read = await api("POST /evidence/:exhibitId/read", { params: { exhibitId },
+        ...(item.replace ? { body: { replacementRequestId: item.replace.requestId } } : {}) });
       if (read.exhibit.status === "failed") {
         const reason = read.exhibit.failReason;
         patch(key, { step: "failed", failReason: reason, message: readFailure(reason) });
@@ -118,7 +128,13 @@ export function EvidencePanel(props: {
       patch(key, { step: "done", prepared: undefined, exhibitNumber: read.exhibit.number, title: read.exhibit.title });
       setAnnouncement(`${item.name} added as Exhibit ${read.exhibit.number}.`);
     } catch (e) {
-      patch(key, { step: "failed", message: messageOf(e) });
+      const chooseAnotherFile = Boolean(item.replace && !uploaded && (e instanceof FileProblem ||
+        (e instanceof ApiRequestError && (e.status === 400 || e.status === 409 || e.status === 413))));
+      // A refused replacement, most often the same file picked again, shows the exhibit's own reason again.
+      const refused = chooseAnotherFile && e instanceof ApiRequestError && e.status === 409;
+      patch(key, refused
+        ? { step: "failed", message: readFailure(item.replacing), failReason: item.replacing, chooseAnotherFile }
+        : { step: "failed", message: messageOf(e), chooseAnotherFile });
       setAnnouncement(uploaded ? `${item.name} couldn't be read.` : `${item.name} didn't upload.`);
     }
   }
@@ -177,6 +193,21 @@ export function EvidencePanel(props: {
     input?.click();
   }
 
+  function replaceFile(e: ChangeEvent<HTMLInputElement>) {
+    const target = replacementTarget.current;
+    const file = e.target.files?.[0];
+    replacementTarget.current = null;
+    e.target.value = "";
+    if (!target || !file) return;
+    const item: Item = { key: crypto.randomUUID(), file, name: file.name, step: "waiting", progress: 0,
+      exhibitId: target.id, exhibitNumber: target.number, replacing: target.reason,
+      replace: { exhibitId: target.id, requestId: crypto.randomUUID() } };
+    itemsRef.current = [...itemsRef.current.filter((item) => item.exhibitId !== target.id), item];
+    setItems(itemsRef.current);
+    setLimitError(null);
+    enqueue([item.key]);
+  }
+
   async function retryStuck(exhibit: Exhibit) {
     setSavedReads((reads) => ({ ...reads, [exhibit.id]: "reading" }));
     try {
@@ -196,17 +227,20 @@ export function EvidencePanel(props: {
   const readyForTimeline = items.some((it) => it.step === "done") &&
     items.every((it) => it.step === "done" || (it.step === "failed" && needsAnotherFile(it.failReason)));
 
-  function failureAction(file: string, retry: () => void, reason?: ExhibitFailReason, reading = false) {
-    const choose = needsAnotherFile(reason);
+  function failureAction(file: string, retry: () => void, choose: boolean, target?: ReplacementTarget, reading = false) {
     const label = choose ? "Choose another file" : "Try again";
     const Icon = choose ? FileText : RotateCcw;
     return (
       <Button
         variant="secondary"
         icon={<Icon className="sb-icon" />}
-        onClick={choose ? () => pick(fileRef.current) : retry}
+        onClick={choose ? () => {
+          if (!target) return;
+          replacementTarget.current = target;
+          replacementRef.current?.click();
+        } : retry}
         aria-label={`${label} for ${file}`}
-        disabled={reading || (choose && room <= 0)}
+        disabled={reading || (choose && !target)}
       >
         {label}
       </Button>
@@ -239,7 +273,8 @@ export function EvidencePanel(props: {
             ? undefined
             : {
                 text: reading ? undefined : attempt?.message ?? (reason ? readFailure(reason) : failed ? undefined : "Not read yet"),
-                action: failureAction(`exhibit ${x.number}`, () => void retryStuck(x), reason, reading),
+                action: failureAction(`exhibit ${x.number}`, () => void retryStuck(x), needsAnotherFile(reason),
+                  { id: x.id, number: x.number, reason }, reading),
               }
         }
       />
@@ -258,7 +293,8 @@ export function EvidencePanel(props: {
         fresh
         failed={it.step === "failed" ? {
           text: it.message ?? MESSAGES.server,
-          action: failureAction(it.name, () => enqueue([it.key]), it.failReason),
+          action: failureAction(it.name, () => enqueue([it.key]), needsAnotherFile(it.failReason) || Boolean(it.chooseAnotherFile),
+            it.exhibitId && number ? { id: it.exhibitId, number, reason: it.failReason ?? it.replacing } : undefined),
         } : undefined}
       >
         {it.step === "uploading" && <progress className="sb-file__bar" max={1} value={it.progress} aria-label={`Uploading ${it.name}`} />}
@@ -351,6 +387,8 @@ export function EvidencePanel(props: {
           </Sheet>
           <input ref={cameraRef} className="sb-visually-hidden" type="file" accept="image/*" capture="environment" onChange={onPick} tabIndex={-1} aria-hidden="true" />
           <input ref={photoRef} className="sb-visually-hidden" type="file" accept="image/*" multiple onChange={onPick} tabIndex={-1} aria-hidden="true" />
+          <input ref={replacementRef} id="evidence-replacement-file" className="sb-visually-hidden" type="file"
+            accept={UPLOAD_TYPES.join(",")} onChange={replaceFile} tabIndex={-1} aria-hidden="true" />
           <input
             ref={fileRef}
             id="evidence-files"

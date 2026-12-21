@@ -14,6 +14,7 @@ const missing = { error: { code: "not_found", message: "We couldn't find that ca
 const failed = { error: { code: "server_error", message: "Something went wrong on our side. Try again in a minute." } } satisfies ApiError;
 const guestBatchLimit = 20;
 const personalBatchLimit = 5;
+const retiredBatchLimit = 5;
 
 type Deletion = { status: "ready" | "deleted" } | { status: "waiting"; retryAfter: number };
 
@@ -61,16 +62,24 @@ export function registerRetention(app: Hono, env: AppEnv, access: ReturnType<typ
     try {
       const deadline = AbortSignal.any([c.req.raw.signal, AbortSignal.timeout(18_000)]);
       let deletedCases = await serviceRpc<number>("purge_expired_guests", {}, deadline);
-      const due = await serviceRpc<CaseStorageScope[]>("take_due_case_deletions", {}, deadline);
+      const [due, retired] = await Promise.all([
+        serviceRpc<CaseStorageScope[]>("take_due_case_deletions", {}, deadline),
+        serviceRpc<string[]>("take_retired_evidence_objects", {}, deadline),
+      ]);
       // The aggregate may be small even when one class filled its entire batch.
-      c.header("X-Purge-More", String(deletedCases === guestBatchLimit || due.length === personalBatchLimit));
+      c.header("X-Purge-More", String(deletedCases === guestBatchLimit || due.length === personalBatchLimit || retired.length === retiredBatchLimit));
       const sweepDeadline = AbortSignal.any([deadline, AbortSignal.timeout(8_000)]);
-      const outcomes = await Promise.allSettled(due.map(async (scope) => {
+      const caseDeletion = due.map(async (scope) => {
         await storage.clear(scope, sweepDeadline);
         return serviceRpc<boolean>("finish_due_case_deletion", { p_case_id: scope.caseId, p_user_id: scope.userId }, deadline);
-      }));
-      if (outcomes.some((outcome) => outcome.status === "rejected")) return c.json(failed, 503);
-      deletedCases += outcomes.filter((outcome) => outcome.status === "fulfilled" && outcome.value).length;
+      });
+      const retiredDeletion = retired.map(async (key) => {
+        await storage.deleteObject(key);
+        await serviceRpc("finish_retired_evidence_object", { p_key: key }, deadline);
+      });
+      const [cases, objects] = await Promise.all([Promise.allSettled(caseDeletion), Promise.allSettled(retiredDeletion)]);
+      if ([...cases, ...objects].some((outcome) => outcome.status === "rejected")) return c.json(failed, 503);
+      deletedCases += cases.filter((outcome) => outcome.status === "fulfilled" && outcome.value).length;
       return c.json({ deletedCases } satisfies PurgeRes);
     } catch {
       return c.json(failed, 503);
@@ -94,7 +103,8 @@ export async function clearLateCaseObject(event: unknown, bucket: string | undef
   try {
     if (!storage) throw new Error();
     const serviceRpc = createServiceRpc(env);
-    const active = await serviceRpc<boolean>("case_accepts_storage", { p_case_id: scope.caseId, p_user_id: scope.userId });
+    const active = await serviceRpc<boolean>("case_accepts_storage_object",
+      { p_case_id: scope.caseId, p_user_id: scope.userId, p_key: key });
     if (active === false) await storage.deleteObject(key);
     else if (active !== true) throw new Error();
   } catch {

@@ -87,6 +87,18 @@ before(async () => {
 });
 after(() => pool.end());
 
+test("score claims include only read exhibits for signed-in users and guests", async () => {
+  for (const actor of [alice, guest()]) {
+    const { round, caseId } = await fixture(actor);
+    await as({ role: "service_role" }, `insert into public.exhibits (case_id, title, status) values
+      ($1,'First readable','read'), ($1,'Unreadable','failed'), ($1,'Still uploading','uploaded'),
+      ($1,'Too many pages','failed'), ($1,'Network failure','failed'), ($1,'Second readable','read')`, [caseId]);
+    assert.deepEqual((await claim(actor, round)).input.exhibits, [
+      { number: 1, title: "First readable" }, { number: 6, title: "Second readable" },
+    ]);
+  }
+});
+
 test("guest and signed-in scoring persists all checks, ends open rounds, and replays the exact snapshot", async () => {
   for (const actor of [alice, guest()]) {
     const { round, caseId } = await fixture(actor, actor === alice);

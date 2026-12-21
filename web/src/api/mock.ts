@@ -196,6 +196,9 @@ export function createMockFetch({ delayMs = 400, deleteWaitMs = 6 * 60_000 }: Mo
     }
     return null;
   };
+  const replacements = new Map<string, { requestId: string; objectId: string; sha256: string }>();
+  const replacementOwners = new Map<string, string>();
+  const spentRequests = new Set<string>();
 
   function uploadUrl(req: UploadUrlReq): Response {
     if (req.caseId === SAMPLE_ID) return fail(403, "forbidden", "The sample case already has its evidence.");
@@ -203,6 +206,31 @@ export function createMockFetch({ delayMs = 400, deleteWaitMs = 6 * 60_000 }: Mo
     if (!c) return fail(404, "not_found", "We couldn't find that case.");
     if (!(UPLOAD_TYPES as readonly string[]).includes(req.contentType)) return fail(400, "invalid_input", `${PRODUCT_NAME} takes photos, screenshots and PDFs.`);
     if (req.sizeBytes > LIMITS.maxFileBytes) return fail(413, "too_large", "This file is over 10 MB.");
+    if (req.replace) {
+      const { exhibitId, requestId } = req.replace;
+      const exhibit = c.exhibits.find((file) => file.id === exhibitId);
+      if (!exhibit) return fail(404, "not_found", "We couldn't find that file.");
+      let attempt = replacements.get(exhibitId);
+      if (attempt?.requestId !== requestId) {
+        if (spentRequests.has(requestId) || exhibit.status !== "failed" ||
+          (exhibit.failReason !== "too_many_pages" && exhibit.failReason !== "unreadable")) {
+          return fail(409, "invalid_input", "This exhibit changed. Refresh the case and try again.");
+        }
+        attempt = { requestId, objectId: crypto.randomUUID(), sha256: req.sha256 };
+        replacements.set(exhibitId, attempt);
+        replacementOwners.set(attempt.objectId, exhibitId);
+        spentRequests.add(requestId);
+        readAttempts.delete(exhibitId);
+        exhibit.contentType = req.contentType;
+        exhibit.title = "Untitled";
+      }
+      if (attempt.sha256 !== req.sha256) return fail(409, "invalid_input", "This exhibit changed. Refresh the case and try again.");
+      lastUploadLink.set(c.id, Date.now());
+      return json(200, { exhibitId, exhibitNumber: exhibit.number,
+        upload: { url: `/mock-storage/${attempt.objectId}`, fields: { key: `cases/user/${c.id}/exhibits/${attempt.objectId}`, "Content-Type": req.contentType } },
+        expiresAt: new Date(Date.now() + LIMITS.linkSeconds * 1000).toISOString(),
+      } satisfies UploadUrlRes);
+    }
     const retryKey = `${req.caseId}:${req.sha256}`;
     const existing = req.sha256 && c.exhibits.find((exhibit) => exhibit.id === reserved.get(retryKey));
     if (!existing && c.exhibits.length >= LIMITS.filesPerCase) return fail(400, "invalid_input", "This case already has 10 files.");
@@ -222,10 +250,15 @@ export function createMockFetch({ delayMs = 400, deleteWaitMs = 6 * 60_000 }: Mo
     return json(200, res);
   }
 
-  function readEvidence(exhibitId: string): Response {
+  const uploadedObjects = new Map<string, MockUpload>();
+  function readEvidence(exhibitId: string, replacementRequestId?: string): Response {
     const found = findExhibit(exhibitId);
     if (!found) return fail(404, "not_found", "We couldn't find that file.");
-    const stored = uploads.find((u) => u.exhibitId === exhibitId);
+    const replacement = replacements.get(exhibitId);
+    if (replacementRequestId && replacement?.requestId !== replacementRequestId) {
+      return fail(409, "invalid_input", "This exhibit changed. Refresh the case and try again.");
+    }
+    const stored = uploadedObjects.get(replacement?.objectId ?? exhibitId);
     if (!stored) return fail(400, "invalid_input", "That file didn't finish uploading. Add it again.");
     const attempts = (readAttempts.get(exhibitId) ?? 0) + 1;
     readAttempts.set(exhibitId, attempts);
@@ -374,11 +407,14 @@ export function createMockFetch({ delayMs = 400, deleteWaitMs = 6 * 60_000 }: Mo
 
   const upload: UploadFn = async (target, blob, fileName, onProgress) => {
     if (fileName.includes("fail-upload")) throw new TypeError("Failed to fetch");
-    const exhibitId = target.url.split("/").pop() ?? "";
+    const objectId = target.url.split("/").pop() ?? "";
+    const exhibitId = replacementOwners.get(objectId) ?? objectId;
     onProgress(0.5);
     await new Promise((resolve) => setTimeout(resolve, delayMs / 2));
     onProgress(1);
-    uploads.push({ exhibitId, fileName, fields: target.fields, blob });
+    const entry = { exhibitId, fileName, fields: target.fields, blob };
+    uploads.push(entry);
+    uploadedObjects.set(objectId, entry);
   };
 
   const mockFetch = async function mockFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
@@ -439,7 +475,7 @@ export function createMockFetch({ delayMs = 400, deleteWaitMs = 6 * 60_000 }: Mo
     if (route === "POST /rounds") return startRound(body as StartRoundReq);
     if (route === "POST /evidence/upload-url") return uploadUrl(body as UploadUrlReq);
     const read = /^POST \/evidence\/([\w-]+)\/read$/.exec(route);
-    if (read?.[1]) return readEvidence(read[1]);
+    if (read?.[1]) return readEvidence(read[1], (body as { replacementRequestId?: string } | undefined)?.replacementRequestId);
     if (route === "POST /turn") return takeTurn(body as TurnReq);
     // No voice service here, as on a server without one: the browser's own voice reads the line
     if (route === "POST /speech") return fail(503, "server_error", "The voice isn't available right now.");

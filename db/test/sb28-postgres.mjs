@@ -223,7 +223,8 @@ test("all migrations apply as a non-superuser, reject invalid legacy data and re
   const grants = await serviceGrants();
   const replayGrants = grants.filter((p) => p.table_name === "turns" && p.column_name === "bank_item_id");
   assert.deepEqual(replayGrants.map((p) => p.privilege_type), ["INSERT", "SELECT"]);
-  const evidenceColumns = ["content_type", "fail_reason", "read_claim", "read_claim_until", "read_summary", "upload_bytes", "upload_sha256"];
+  const evidenceColumns = ["content_type", "fail_reason", "read_claim", "read_claim_until", "read_summary",
+    "replacement_object_id", "replacement_request_id", "replacement_until", "upload_bytes", "upload_sha256"];
   const evidenceGrants = grants.filter((p) => p.table_name === "exhibits" && evidenceColumns.includes(p.column_name));
   assert.deepEqual(evidenceGrants.map(({ column_name, privilege_type }) => [column_name, privilege_type]),
     evidenceColumns.map((column) => [column, "SELECT"]));

@@ -108,6 +108,8 @@ export type ApiError = { error: { code: ApiErrorCode; message: string } };
 
 /**
  * Optional facts for the roll call ("This is file ..., for ..."). All optional.
+ * An LTB T6 case uses fileNumber, unitAddress, tenantName and landlordName. A Small Claims case uses
+ * fileNumber (the claim number), plaintiffName and defendantName, as on the claim (docs/small-claims.md).
  * They are the user's own details: private to them, never masked, deleted with the case.
  */
 export type CaseDetails = {
@@ -115,6 +117,10 @@ export type CaseDetails = {
   unitAddress?: string;
   tenantName?: string;
   landlordName?: string;
+  /** Small Claims: the user's name, or their company's, as on the claim. */
+  plaintiffName?: string;
+  /** Small Claims: the person or company sued, as on the claim. */
+  defendantName?: string;
 };
 
 export type ExhibitFailReason = "too_many_pages" | "unreadable" | "network";
@@ -235,6 +241,8 @@ export type UploadUrlReq = {
   sizeBytes: number;
   /** Base64 SHA-256 of the prepared bytes. Also makes retrying the same file idempotent per case. */
   sha256: string;
+  /** Replace this failed exhibit in place. Reuse requestId when retrying the same replacement. */
+  replace?: { exhibitId: string; requestId: string };
 };
 
 /**
@@ -249,6 +257,8 @@ export type UploadUrlRes = {
 };
 
 // POST /evidence/:exhibitId/read (session)
+/** Bind the read to the replacement that the client just uploaded. */
+export type ReadEvidenceReq = { replacementRequestId: string };
 export type ReadRes = { exhibit: Exhibit; summary: string; events: TimelineEvent[] };
 
 // POST /rounds (session or guest)
@@ -336,7 +346,7 @@ export interface Routes {
   "DELETE /cases/:id": { req: void; res: DeleteCaseRes };
   "PUT /cases/:id/timeline": { req: TimelineReq; res: TimelineRes };
   "POST /evidence/upload-url": { req: UploadUrlReq; res: UploadUrlRes };
-  "POST /evidence/:exhibitId/read": { req: void; res: ReadRes };
+  "POST /evidence/:exhibitId/read": { req: ReadEvidenceReq | void; res: ReadRes };
   "POST /rounds": { req: StartRoundReq; res: RoundStepRes };
   "POST /turn": { req: TurnReq; res: RoundStepRes };
   "POST /score": { req: ScoreReq; res: ScoreRes };

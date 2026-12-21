@@ -1,0 +1,44 @@
+# The nightly live check (SB-108). Every night until Feb 28, 2027, one guest walks the sample case on
+# the live site with the live smoke test (smoke.yml), so a broken key, an expired credential or a
+# model change is caught within a day while the judges look at Pro Se. The walk is guest only and
+# marks its score and survey calls as a check, so it never counts as real use. A failure turns the
+# run red, and GitHub emails the person who last changed this schedule. It runs at 3:10 AM Toronto,
+# just after the 3 AM nightly Lambda, so the backend wakes once a night, not twice.
+name: Nightly live check
+
+on:
+  schedule:
+    - cron: "10 8 * * *" # 08:10 UTC, 3:10 AM in Toronto (EST)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-live-check
+  cancel-in-progress: false
+
+jobs:
+  window:
+    name: Still in the judging window?
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.date.outputs.run }}
+    steps:
+      # Scheduled runs stop after Feb 28, 2027. "Run workflow" always runs.
+      - id: date
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] || [ "$(date -u +%Y%m%d)" -le 20270228 ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "The nightly live check ended on Feb 28, 2027 (SB-108)."
+          fi
+
+  smoke:
+    name: Live smoke test
+    needs: window
+    if: needs.window.outputs.run == 'true'
+    uses: ./.github/workflows/smoke.yml
+    with:
+      report_only: false

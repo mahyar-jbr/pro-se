@@ -93,7 +93,7 @@ The adjudicator's questions come from a fixed bank built on public LTB guides (T
 | **Clarity, not case strength** | The score checks only dates, exhibit numbers, answers and time, and every score card says *How clearly you spoke, not how strong your case is.* |
 | **Private by default** | You agree to how we handle your files before any upload, your files are private to you, account and card numbers are hidden, and everything is deleted after 30 days or as soon as you tap **Delete my case**. |
 
-A guard checks every message in both directions. A set of 68 test prompts runs on every change, and a single failure stops that change from going live.
+A guard checks every message in both directions. A set of 80 test prompts runs on every change, and a single failure stops that change from going live.
 
 ## How it's built
 
@@ -122,7 +122,7 @@ Your browser turns speech into text, so each turn of a practice hearing is one H
 | AWS Lambda, deployed with AWS SAM | Runs our Hono API and the AI module, the way the Amplify guide documents server logic |
 | AWS Systems Manager Parameter Store | Holds the AI model's API key as an encrypted SecureString that only the API can read |
 | Amazon S3 | Private storage for evidence and hearing packs, one folder per user |
-| Amazon Polly | The voices of the adjudicator and the landlord's representative: generative Matthew and Danielle, in us-east-1. The 57 lines that are the same for everyone are made once and served as files; the API speaks the rest, up to a daily cap |
+| Amazon Polly | The voices of the adjudicator and the landlord's representative: generative Matthew and Danielle, in us-east-1. The 96 lines that are the same for everyone (57 for the LTB, 39 for Small Claims) are made once and served as files; the API speaks the rest, up to a daily cap |
 | Amazon EventBridge | Every night: starts a Lambda that checks the app is healthy and within the free plan's limits, emails us if not, and deletes expired cases |
 | AWS Budgets and Cost Anomaly Detection | Email alerts at $25, $50 and $100 a month after our AWS credit, and at $60, $120 and $160 of gross cost before it, so we hear long before the credit runs out; plus an alert for any unusual spend from $5 |
 | AWS Agent Toolkit, Amplify skill | Installed and used to build the app: its tested steps set up the Gen 3 app, sign-in, migrations and deploys. Proof of the install and each step it guided: [docs/proof/](docs/proof/) |
@@ -153,24 +153,33 @@ Gen 3 is new, so we checked every detail we rely on against the official docs on
 
 | Item | Monthly (estimate) |
 |---|---|
-| Claude Haiku 5.5, 240 to 900 practice rounds and their files | $0.30 to $1.30 |
-| Claude Haiku 5.5, the live guard set on every push to `main`, while we build (to Jan 14) | $3 to $9 |
+| Claude Haiku 5.5, 240 to 900 practice rounds and their files | $0.30 to $1.80 |
+| Claude Haiku 5.5, the live guard set on every push to `main`, while we build (to Jan 14) | About $1 |
 | Amazon Polly, the two voices for those rounds and our testing (daily caps keep it under $15) | $1 to $15 |
-| S3 storage and uploads | $1 to $4 |
+| S3 storage and uploads | $0 to $1 |
 | Lambda and EventBridge (the API and one nightly call fit the free tier) | $0 |
 | Amplify Gen 3, Basic plan | $0 |
-| **Total** | **$5 to $30 while we build, $2.50 to $21 after** |
+| **Total** | **$2.30 to $18.80 while we build, $1.30 to $17.80 after** |
 
-That is about 0.13 cents of AI per 15-minute practice round with its score (0.09 cents for the 20 turns, 0.04 cents for scoring), plus about 0.2 cents to read a case's files, measured from our own token logs on Dec 10 at Claude Haiku 5.5's price with US-only inference ($0.11 per million input tokens and $0.55 per million output tokens). Every push to `main` first plays the 68 guard prompts against the live model, for about 0.7 cents, and only then can CI deploy. If guests hit our daily cap of 200 rounds every day, guest rounds would cost about 26 cents a day, and our Anthropic workspace has a $50 monthly spend limit. The voices cost $30 per million characters. The 57 shared lines were made once, for about 10 cents; after that, a sample round uses about 0.3 to 1 cent of voice and a round of your own case about 1 to 2 cents. A daily cap of 14,000 characters in production and 2,000 on dev keeps the voices under $15 a month, all paid from our AWS credit; past it, your device's own voice reads.
+We measured the costs below from our own logs, which hold token counts, timings and characters, never what anyone says. From Dec 12 to Dec 20, before any outside tester practised, the live app scored 22 practice rounds. At Claude Haiku 5.5's price with US-only inference ($0.11 per million input tokens and $0.55 per million output tokens), their AI cost 0.11 cents a round on average, score included. A turn that asks Claude costs about 0.008 cents and a score about 0.03 cents, so even a full round of 20 answers that all ask Claude costs at most about 0.19 cents. Reading one file into events costs about 0.035 cents (20 fictional files on dev), so a full case of 10 files costs about 0.35 cents. At 240 to 900 rounds a month, that's about $0.26 to $1.71, plus a few cents for reading files. Every push to `main` first plays the 68 guard prompts against the live model, 3 times each, for about 0.7 cents, and only then can CI deploy; at our 4 to 7 pushes a day, that's about $1 a month. If guests hit our daily cap of 200 rounds every day, guest rounds would cost at most about 38 cents a day, and our Anthropic workspace has a $50 monthly spend limit.
+
+The voices cost $30 per million characters. The 96 shared lines (57 for the LTB, 39 for Small Claims) were made once, for about 19 cents. In a sample round, almost every line is one of those sound files on the site. Polly reads only the lines made for your round: mostly the landlord's representative's answers to your questions, which Claude words. On the live app those answers averaged 178 characters, about half a cent each (19 lines, Dec 12 to 20), so a sample round uses about half a cent of voice for each question you ask. A round of your own case also has Polly read the up to 4 lines with your file number, address, landlord's name or dates, about 300 characters, so it uses about 1 to 2 cents in all. We worked that one out from the question bank, because the live app has no test accounts. A daily cap of 14,000 characters in production and 2,000 on dev keeps the voices under $15 a month, all paid from our AWS credit; past it, your device's own voice reads.
+
+A practice round stores only text, in Postgres, which the Basic plan includes. Files sit in S3 at $0.023 per GB a month, so even a full case (10 files at the 10 MB limit) costs about a quarter of a cent a month until it's deleted.
 
 ## Results
 
-| Measure | Target | Result |
+Measured from the same logs, before any outside tester practised.
+
+| Measure | Result | Measured from |
 |---|---|---|
-| Practice rounds by real testers | 30 by Jan 10 | *Coming Jan 10* |
-| Average Clarity, round 1 vs round 3 | Goes up | *Coming Jan 10* |
-| "Did anything feel like legal advice?" | Nobody says yes | *Coming Jan 10* |
-| "Do you feel more prepared?" (1 to 5) | 4 or higher on average | *Coming Jan 10* |
+| AI cost of a practice round, score included | 0.11 cents on average; at most about 0.19 cents for a full round of 20 answers | Token counts for the 22 rounds scored on the live app, Dec 12 to 20 |
+| Voice cost of a sample round | About half a cent for each question you ask the landlord's representative | Polly's character counts for the same days (19 lines) |
+| Time to a reply | Half took under 0.7 seconds on our server, and 95% under 2 seconds | Server timings for the 231 turns that asked Claude, Dec 12 to 20 |
+| Time to the Clarity score | Half took under 1.8 seconds | The same 22 rounds |
+| Guard set on the live model | 68 of 68 prompts passed, each played 3 times, on Dec 17 | CI logs; it has passed every time it ran on `main` since Dec 12 (32 runs) |
+
+If volunteers practise with the app before Jan 10, their rounds go here too.
 
 ## For judges
 
@@ -178,7 +187,7 @@ That is about 0.13 cents of AI per 15-minute practice round with its score (0.09
 |---|---|
 | Technical innovation and originality | [Try it in a minute](#try-it-in-a-minute): a real tribunal's hearing, rehearsed out loud from your own files, scored on clarity instead of case strength |
 | Craft and execution | [How it's built](#how-its-built), [Built on AWS](#built-on-aws), [ARCHITECTURE.md](ARCHITECTURE.md): the guard and its tests, privacy, staying within the free plan |
-| Usefulness and impact | [The problem](#the-problem), [Results](#results) from real testers, [Free legal help](#free-legal-help) |
+| Usefulness and impact | [The problem](#the-problem), [Results](#results) (cost, speed and the guard set, from our logs), [Free legal help](#free-legal-help) |
 | Creativity and storytelling | The demo video, the article and this page |
 
 ## Run it yourself
