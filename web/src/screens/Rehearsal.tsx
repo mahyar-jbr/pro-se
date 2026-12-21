@@ -35,6 +35,7 @@ import {
   speak,
   stopSpeaking,
   unlockSpeech,
+  type Answer,
   type OnDevice,
   type Voicing,
 } from "../voice/voice";
@@ -72,6 +73,10 @@ type Spoken = { key: string; turn: Turn };
 type Status = "failed" | "starting" | "active" | "sending" | "paused" | "conflict" | "ended" | "done";
 type Problem = { message: string; canRetry: boolean };
 
+const NO_ANSWER: Answer = { text: "", openMs: 0 };
+/** The longest speaking time the server takes: 15 minutes, far past any answer's time limit. */
+const MAX_SPOKEN_MS = 900_000;
+
 const errorMessage = (e: unknown) => (e instanceof ApiRequestError ? e.message : MESSAGES.server);
 
 export function Rehearsal() {
@@ -92,8 +97,10 @@ export function Rehearsal() {
   const [items, setItems] = useState<Item[]>([]);
   const [phase, setPhase] = useState<Phase>("roll_call");
   const [next, setNext] = useState<NextTurnInfo | null>(null);
-  const [draft, setDraft] = useState("");
-  const [pending, setPending] = useState<{ clientTurnId: string; text: string; spokenMs?: number } | null>(null);
+  // The answer you haven't sent: in the box, or in the record while you answer by voice. The mic goes
+  // on from it, unless it's whole: you tapped Stop and it didn't send, so the mic starts it again.
+  const [draft, setDraft] = useState<Answer & { whole?: boolean }>(NO_ANSWER);
+  const [pending, setPending] = useState<{ clientTurnId: string; text: string } | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [conflict, setConflict] = useState<string | null>(null);
   const [startProblem, setStartProblem] = useState<{ message: string; timelineFirst: boolean } | null>(null);
@@ -121,11 +128,11 @@ export function Rehearsal() {
   const [micBlocked, setMicBlocked] = useState(false);
   const [typing, setTyping] = useState(() => (chosen ?? savedMode()) === "typed");
   const [listening, setListening] = useState(false);
-  // Your line in the record, from the tap to talk until the reply saves it (or it's dropped)
-  const [lineId, setLineId] = useState<string | null>(null);
-  const [caption, setCaption] = useState({ settled: "", guessing: "" });
-  const [listenSince, setListenSince] = useState(0);
-  const [clockNow, setClockNow] = useState(0);
+  // Your line in the record until the reply saves it: its key, and when you began it
+  const [line, setLine] = useState({ key: "", since: 0 });
+  // The whole answer as the mic hears it, until the browser has settled the last words. Then it's the draft.
+  const [caption, setCaption] = useState<{ settled: string; guessing: string } | null>(null);
+  const [openMs, setOpenMs] = useState(0);
   const [voiceProblem, setVoiceProblem] = useState<string | null>(null);
   const [onDevice, setOnDevice] = useState<OnDevice>("unsupported");
   const [readAloud, setReadAloud] = useState(() => {
@@ -141,6 +148,7 @@ export function Rehearsal() {
   const [mouth, setMouth] = useState<MouthSource | null>(null);
   const [impatient, setImpatient] = useState(false);
   const listenerRef = useRef<Listener | null>(null);
+  const following = useRef(true); // your newest words are kept in view
   const micRef = useRef<HTMLButtonElement>(null);
   // The device's own voices: not looked for yet, none (null), or the two picked
   const voicesRef = useRef<Record<AiSpeaker, Voicing> | null | undefined>(undefined);
@@ -157,6 +165,7 @@ export function Rehearsal() {
     readAloudRef.current = readAloud;
   }, [readAloud]);
   const micOn = voiceIn && !micBlocked;
+  const mode = micOn && !typing ? "voice" : "typed";
 
   useEffect(() => {
     if (voiceIn) void onDeviceStatus().then(setOnDevice);
@@ -186,13 +195,13 @@ export function Rehearsal() {
   }, []);
   const voiceOut = naturalVoicesOn() || (canSpeak() && deviceVoices !== null);
 
-  // The listening clock, so the user sees time against the limit. It counts from the tap to talk.
+  // The listening clock, so the user sees time against the limit. It counts while the mic is open.
   useEffect(() => {
     if (!listening) return;
-    const timer = setInterval(() => setClockNow(nowMs()), 250);
+    const timer = setInterval(() => listenerRef.current && setOpenMs(listenerRef.current.openMs), 250);
     return () => clearInterval(timer);
   }, [listening]);
-  const elapsed = Math.max(0, (clockNow - listenSince) / 1000);
+  const elapsed = (caption ? openMs : draft.openMs) / 1000;
 
   /** The device's own voices, looked for once: null when none is on the device. */
   async function deviceVoicings() {
@@ -285,14 +294,21 @@ export function Rehearsal() {
     if (!on) skipSpeech();
   }
 
+  /** A new line of yours in the record. */
+  const beginLine = () => setLine({ key: crypto.randomUUID(), since: nowMs() });
+
   function startListening() {
     skipSpeech(); // the mic never listens over a reply
     setVoiceProblem(null);
     setProblem(null);
-    setCaption({ settled: "", guessing: "" });
+    const before = draft.whole || !draft.text.trim() ? NO_ANSWER : draft;
     const listener = new Listener({
       onDevice: onDevice === "available",
-      onText: (settled, guessing) => setCaption({ settled, guessing }),
+      before,
+      onText: (settled, guessing) => {
+        // The browser may still settle the last words after the round has ended: they go nowhere
+        if (submissionRef.current?.roundId === roundId) setCaption({ settled, guessing });
+      },
       onProblem: (code) => {
         const found = listenProblem(code);
         if (!found) return;
@@ -309,10 +325,10 @@ export function Rehearsal() {
       return;
     }
     listenerRef.current = listener;
-    const now = nowMs();
-    setListenSince(now);
-    setClockNow(now);
-    setLineId(crypto.randomUUID());
+    if (!before.text) beginLine(); // else your line goes on where it is
+    following.current = true;
+    setCaption({ settled: before.text, guessing: "" });
+    setOpenMs(before.openMs);
     setListening(true);
   }
 
@@ -326,34 +342,35 @@ export function Rehearsal() {
     listenerRef.current = null;
     setListening(false);
     setProgress("sending");
-    const { text, spokenMs } = await listener.stop();
+    const stopped = listener.stop();
+    setOpenMs(listener.openMs); // the clock holds here
+    const answer = await stopped;
     if (submissionRef.current?.roundId !== roundId) return;
-    if (!text) {
-      setLineId(null);
+    setCaption(null);
+    if (!answer) {
       setProgress("active");
       setVoiceProblem("We didn't catch that. Try again, or type your answer.");
       // Turned off for a moment, the mic lost its place on the keyboard
       if (document.activeElement === document.body) setFocusTarget("mic");
       return;
     }
-    setCaption({ settled: text, guessing: "" });
-    setDraft(text); // stays in the box if sending fails
-    await send({ text, spokenMs });
+    setDraft({ ...answer, whole: true }); // stays if sending fails
+    await send(answer);
   }
 
-  /** Closes the mic, takes words that weren't sent out of the record, and quiets any reply. */
+  /** Closes the mic and quiets any reply. */
   function stopVoice() {
     listenerRef.current?.abort();
     listenerRef.current = null;
     setListening(false);
-    setLineId(null);
+    setCaption(null);
     skipSpeech();
   }
 
-  /** The mic closes without Stop. The words already heard go in the box, after anything typed there. */
+  /** The mic closes without Stop. The words already heard stay, to go on from by voice or to type on after. */
   function keepWords() {
     const heard = listenerRef.current?.heard;
-    if (heard) setDraft((d) => (d.trim() ? `${d.trimEnd()} ${heard}` : heard));
+    if (heard) setDraft(heard);
     stopVoice();
   }
 
@@ -455,10 +472,17 @@ export function Rehearsal() {
     if (covered > 0) window.scrollBy(0, covered);
   }, [items.length, status, crisisOpen]);
 
+  // While you answer by voice, your words show in the record from the first one until they're saved
+  const yourWords = caption ?? { settled: draft.text.trim(), guessing: "" };
+  const yourLine: Item | null =
+    mode === "voice" && (caption || yourWords.settled)
+      ? { key: line.key, turn: { seq: -1, speaker: "user", text: yourWords.settled }, at: (line.since - startedAt) / 1000 }
+      : null;
+  const lineShown = yourLine !== null;
+
   // Your own line goes in at the end of the record as the mic opens, and grows as your words are
   // heard: keep its newest words in view above the answer box. Someone who scrolls them out of view
-  // to reread something is left there, until they scroll back down to them.
-  const following = useRef(true);
+  // to reread something is left there, until they scroll back down to them or open the mic again.
   const followWords = useCallback(() => {
     const behind = behindDock(logRef.current, dockRef.current);
     if (!following.current || behind < WORDS_SHOW) return;
@@ -467,7 +491,7 @@ export function Rehearsal() {
     else window.scrollBy(0, behind);
   }, []);
   useLayoutEffect(() => {
-    if (!lineId) return;
+    if (!lineShown) return;
     following.current = true;
     const onScroll = () => {
       following.current = behindDock(logRef.current, dockRef.current) < WORDS_SHOW;
@@ -478,10 +502,10 @@ export function Rehearsal() {
       window.removeEventListener("scroll", onScroll, { capture: true });
       window.removeEventListener("resize", followWords);
     };
-  }, [lineId, wide, followWords]);
+  }, [lineShown, wide, followWords]);
   useLayoutEffect(() => {
-    if (lineId) followWords();
-  }, [lineId, caption, wide, followWords]);
+    if (lineShown) followWords();
+  }, [lineShown, caption, wide, followWords]);
 
   /**
    * For a new part's card on a phone: where the lines since your last answer start in the window,
@@ -625,10 +649,10 @@ export function Rehearsal() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on arrival
   }, []);
 
-  async function send(spoken?: { text: string; spokenMs: number }) {
+  async function send(answer: Answer = draft) {
     const submission = submissionRef.current;
     if (status !== "active" || !roundId || submission?.roundId !== roundId || submission.sending) return;
-    const text = (spoken?.text ?? draft).trim();
+    const text = answer.text.trim();
     if (!text) {
       setEmptyError(true);
       answerRef.current?.focus();
@@ -640,23 +664,23 @@ export function Rehearsal() {
     setEmptyError(false);
     setProblem(null);
     setVoiceProblem(null);
-    // Same text after a failure: reuse the id (and the spoken time), so the server never saves the turn twice.
+    // Same text after a failure: reuse the id, so the server never saves the turn twice.
     const same = pending?.text === text ? pending : null;
     const clientTurnId = same?.clientTurnId ?? crypto.randomUUID();
-    const spokenMs = spoken?.spokenMs ?? same?.spokenMs;
-    setPending({ clientTurnId, text, ...(spokenMs != null ? { spokenMs } : {}) });
-    // Your line keeps its time, from the tap to talk; a typed answer takes the time it goes
-    const at = ((lineId ? listenSince : nowMs()) - roundStart.current) / 1000;
+    const spokenMs = answer.typed ? undefined : Math.min(answer.openMs, MAX_SPOKEN_MS);
+    setPending({ clientTurnId, text });
+    // Your line in the record becomes the saved one, in its place, with the time you began it. A typed
+    // answer takes the time it goes.
+    const { key, since } = yourLine ? line : { key: clientTurnId, since: nowMs() };
+    const at = (since - roundStart.current) / 1000;
     setSlow(false);
     setProgress("sending");
     try {
       const step = await api("POST /turn", { body: { roundId, clientTurnId, text, ...(spokenMs != null ? { spokenMs } : {}) } });
       if (submissionRef.current !== submission) return;
-      setDraft("");
+      setDraft(NO_ANSWER);
       setPending(null);
-      setLineId(null);
-      // Your line in the record becomes the saved one, in its place
-      const userTurn: Item = { key: lineId ?? clientTurnId, turn: { seq: -1, speaker: "user", text, ...(spokenMs != null ? { spokenMs } : {}) }, at };
+      const userTurn: Item = { key, turn: { seq: -1, speaker: "user", text, ...(spokenMs != null ? { spokenMs } : {}) }, at };
       addStep(step, userTurn, clientTurnId);
     } catch (e) {
       if (submissionRef.current !== submission) return;
@@ -665,7 +689,7 @@ export function Rehearsal() {
         submissionRef.current = null;
         stopVoice();
         setPending(null);
-        setDraft("");
+        setDraft(NO_ANSWER);
         setConflict(e.message);
         setProgress("conflict");
         return;
@@ -683,6 +707,7 @@ export function Rehearsal() {
     setLeaveOpen(false);
     submissionRef.current = null;
     stopVoice();
+    setDraft(NO_ANSWER); // an answer that wasn't sent ends with its round
     setProgress("ended");
     setProblem(null);
     setFocusTarget("end");
@@ -717,7 +742,7 @@ export function Rehearsal() {
   const inRound = status === "active" || status === "sending" || status === "paused";
   // The case page and the exhibits sheet leave out a file that couldn't be read until it's replaced
   const exhibits = caseState.status === "ready" ? usableExhibits(caseState.data.exhibits) : [];
-  const words = wordCount(draft);
+  const words = wordCount(draft.text);
 
   const firstAdjudicatorKey = items.find((it) => "turn" in it && it.turn.speaker === "adjudicator")?.key;
   const lastUserItem = [...items].reverse().find((it) => "turn" in it && it.turn.speaker === "user");
@@ -725,10 +750,6 @@ export function Rehearsal() {
   // Who spoke last, so an answer is labelled for whoever asked
   const lastLine = [...items].reverse().find((it) => "turn" in it && it.turn.speaker !== "user");
   const askedBy = lastLine && "turn" in lastLine ? lastLine.turn.speaker : undefined;
-
-  const yourLine: Item | null = lineId
-    ? { key: lineId, turn: { seq: -1, speaker: "user", text: caption.settled }, at: (listenSince - startedAt) / 1000 }
-    : null;
 
   const crisis = status === "paused" && crisisOpen;
   // The cast's faces come from the part of the hearing and who is saying what, never from what was said (lib/cast.ts)
@@ -750,7 +771,6 @@ export function Rehearsal() {
     window.setTimeout(() => mounted.current && setImpatient(false), 3200);
   }, [explaining]);
 
-  const mode = micOn && !typing ? "voice" : "typed";
   // On an iPhone set to silent, a typed round that reads its replies aloud plays like a media app,
   // so the voices are heard. Back to the browser's own choice when the round ends, replies are
   // muted, or the mic takes over (recording needs that choice).
@@ -902,7 +922,7 @@ export function Rehearsal() {
                         speaker={turn.speaker}
                         seconds={item.at}
                         text={turn.text}
-                        interim={item === yourLine ? caption.guessing : undefined}
+                        interim={item === yourLine ? yourWords.guessing : undefined}
                         role={item.key === firstAdjudicatorKey ? "the Board member who decides" : undefined}
                         status={speakingKey === item.key ? "speaking" : item === yourLine && listening ? "listening" : undefined}
                         fresh={item === yourLine || item === lastUserItem}
@@ -967,13 +987,13 @@ export function Rehearsal() {
                 mode={mode}
                 answering={answerLabel(next.turn, undefined, askedBy)}
                 timeLimitSec={next.timeLimitSec}
-                timeLeftSec={next.timeLimitSec - (listening || (status === "sending" && lineId) ? elapsed : 0)}
+                timeLeftSec={next.timeLimitSec - elapsed}
                 budget={<span className={words > wordBudget(next) ? "rehearsal__over" : undefined}>{budgetLine(words, next)}</span>}
                 hint={voiceProblem ?? (status === "sending" && slow ? "Getting the reply… Still working on it." : null)}
                 canUseMic={micOn}
-                value={draft}
+                value={draft.text}
                 onChange={(value) => {
-                  setDraft(value);
+                  setDraft(value.trim() ? { text: value, openMs: draft.openMs, typed: true } : { ...NO_ANSWER, text: value });
                   if (emptyError) setEmptyError(false);
                 }}
                 onSend={() => void send()}
@@ -982,7 +1002,7 @@ export function Rehearsal() {
                 onSkip={skipSpeech}
                 onToggleMode={() => {
                   if (listening) keepWords();
-                  setLineId(null); // an answer that didn't send is in the box now
+                  else if (typing) beginLine(); // for any words in the box: they show in the record now
                   setTyping((t) => !t);
                   setFocusTarget("answer");
                 }}

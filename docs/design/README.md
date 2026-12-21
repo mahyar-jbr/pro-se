@@ -200,7 +200,7 @@ Most people will practise on a phone, often in bed the night before. The phone i
 - **Scrolling:** `overscroll-behavior: none` on the page, so a pull can't reload the page in the middle of an answer. Sheets and the transcript keep their scroll to themselves.
 - **Gestures:** the browser's back gesture and Android's Back do exactly what the back button does. During a round, Back opens "Leave the round?" instead of leaving; push a history entry when the round starts so the gesture has something to undo. Sheets close with a downward swipe.
 - **Staying awake:** hold a screen wake lock for the length of a round (the Screen Wake Lock API), so the phone doesn't lock in the middle of a long answer.
-- **Interruptions:** when the page goes to the background (a call, the app switcher, the screen locking), stop listening, pause the round and keep any words already heard as a draft. Coming back shows the paused round with **Resume**.
+- **Interruptions:** when the page goes to the background (a call, the app switcher, the screen locking), stop listening, pause the round and keep any words already heard. Coming back shows the paused round with **Keep practising**; the words are still in the record, and the mic goes on from them.
 - **Speech out loud:** iPhone only lets a page speak after a tap. Speak an empty utterance inside the **Start round** tap, so every reply after it can be read aloud.
 - **Theme color:** two `<meta name="theme-color">` tags, one per `prefers-color-scheme`, set to each theme's `desk`; the theme switch repaints both when the person picks a theme, so the status bar matches the page.
 - **No vibration.** iPhone browsers can't do it, and a buzz on only some phones would make the same moment feel different for different people.
