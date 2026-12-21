@@ -26,7 +26,9 @@ const params = {
   finish_due_case_deletion: ["p_case_id", "p_user_id"],
   take_due_guest_pack_deletions: [],
   finish_guest_pack_deletion: ["p_case_id"],
-  case_accepts_storage: ["p_case_id", "p_user_id"],
+  take_retired_evidence_objects: [],
+  finish_retired_evidence_object: ["p_key"],
+  case_accepts_storage_object: ["p_case_id", "p_user_id", "p_key"],
   guest_pack_storage_active: ["p_case_id"],
 };
 

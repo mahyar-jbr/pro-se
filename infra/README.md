@@ -162,7 +162,11 @@ aws lambda update-alias --function-name <ApiFunction name> --name live --functio
 
 The Function URL serves the `live` alias, so this takes effect at once. The next `sam deploy` moves the alias forward again.
 
-**Hearing packs (SB-57):** once a guest has downloaded a pack PDF, don't go back to a version from before SB-57. Those versions don't delete guest PDFs when the guest case ends, so the files would stay until the bucket's 61-day lifecycle rule. Follow the [pack's rollback steps](../db/hearing-pack.md#deploy-and-roll-back) instead. The check in `deploy-api-code.sh` that moves the alias back after a failed `/health` goes back one version only, so on SB-57's first deploy it lands on an older version, which is safe because no guest pack exists yet.
+**Hearing packs (SB-57).** The first successful guest PDF object write is the rollback boundary, even if nobody downloads the file. `VITE_PACK_PDF` controls the web button. `deploy-api-code.sh` switches the `live` alias before the health probe, so an authorized pack request can write to S3 during that check.
+
+For the first rollout, apply migration 19 after migration 18, then stage a reviewed cleanup-only API and nightly bundle. That API leaves generation unavailable while keeping the guest-pack purge and SQS consumer active. Verify the cleanup-only version is live before promoting a bundle that serves packs. A failed health check then restores a version that can clean up objects written during the promotion.
+
+After a guest PDF write, restore a cleanup-capable revision or complete a verified drain of guest objects, cleanup receipts and queued notifications before reverting to a pre-SB-57 API. Follow the [hearing pack deployment and rollback procedure](../db/hearing-pack.md#deploy-and-roll-back) for the staging and drain checks.
 
 ## Auth email limits
 
