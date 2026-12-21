@@ -518,12 +518,14 @@
   line-height: 1.25rem;
 }
 
-/* The PDF is ready: a slip on top of the binder */
+/* The PDF is ready: a slip by the button, in the bar on a phone and beside the buttons on a laptop */
 .pack__ready {
   display: flex;
   gap: 10px;
   align-items: flex-start;
-  margin: 6px 0 4px;
+  min-height: 0;
+  margin: 2px 0 4px;
+  padding: 14px 16px 12px;
   font-size: 0.9375rem;
   font-weight: 400;
   line-height: 1.5;
@@ -540,6 +542,12 @@
 .pack__ready a {
   color: var(--you);
   font-weight: var(--weight-strong);
+}
+
+.pack .sb-actionbar .sb-notice {
+  max-width: none;
+  margin: 0;
+  padding: var(--space-3);
 }
 
 /* With reduced motion the page changes at once, and the edges hold still */
@@ -660,7 +668,21 @@
   .pack__acts {
     display: flex;
     gap: var(--space-3);
+    align-items: flex-start;
     margin-top: 26px;
+  }
+
+  .pack__acts > .sb-btn {
+    flex: none;
+  }
+
+  .pack__ready {
+    align-self: center;
+  }
+
+  .pack__acts > .pack__ready,
+  .pack__acts > .sb-notice {
+    margin: 0 0 0 var(--space-3);
   }
 }
 
@@ -671,7 +693,6 @@
   .pack .sb-actionbar,
   .pack__acts,
   .pack__notes-form,
-  .pack__ready,
   .pack-binder__tabs,
   .pack-binder__spine,
   .pack-binder__edges {

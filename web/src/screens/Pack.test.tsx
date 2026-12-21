@@ -10,17 +10,21 @@ import { Pack } from "./Pack";
 let mock: ReturnType<typeof createMockFetch>;
 let patches: unknown[];
 let failPack: boolean;
+/** The PDF waits for this. */
+let packMade: Promise<void>;
 
 beforeEach(() => {
   localStorage.clear();
   patches = [];
   failPack = false;
+  packMade = Promise.resolve();
   mock = createMockFetch({ delayMs: 0 });
   configureApi({
     baseUrl: "/api",
     getAuthToken: async () => "user-token",
     fetch: async (input, init) => {
       if (init?.method === "PATCH") patches.push(JSON.parse(String(init.body)));
+      if (String(input).includes("/pack/")) await packMade;
       if (failPack && String(input).includes("/pack/")) throw new TypeError("Failed to fetch");
       return mock(input, init);
     },
@@ -40,10 +44,12 @@ const APPROVED_CHECKLIST = [
 function renderPack(id: string) {
   render(
     <MemoryRouter initialEntries={[`/cases/${id}/pack`]}>
-      <Routes>
-        <Route path="cases/:id/pack" element={<Pack />} />
-        <Route path="cases/:id" element={<p>Case page</p>} />
-      </Routes>
+      <main tabIndex={-1}>
+        <Routes>
+          <Route path="cases/:id/pack" element={<Pack />} />
+          <Route path="cases/:id" element={<p>Case page</p>} />
+        </Routes>
+      </main>
     </MemoryRouter>,
   );
 }
@@ -127,21 +133,75 @@ it("offers Print, and keeps Download PDF hidden until the PDF route is live", as
 
 describe("where the PDF route is live (VITE_PACK_PDF=1)", () => {
   beforeEach(() => vi.stubEnv("VITE_PACK_PDF", "1"));
-  afterEach(() => vi.unstubAllEnvs());
-
-  it("makes the PDF and links to it, saying how long the link lasts", async () => {
-    renderPack(await sampleWithTimelineChecked());
-    await userEvent.click(await screen.findByRole("button", { name: "Download PDF" }));
-    const link = await screen.findByRole("link", { name: "Open the PDF" });
-    expect(link.getAttribute("href")).toMatch(/^data:application\/pdf;base64,/);
-    expect(screen.getByText(/The link works for 5 minutes\./)).toBeTruthy();
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
   });
 
-  it("says plainly when the PDF can't be made", async () => {
+  const LIVE = '[role="status"], [role="alert"], [aria-live]';
+
+  /** Holds the PDF back, as a real one takes a few seconds, until the test calls what this returns. */
+  function holdPdf() {
+    let made = () => {};
+    packMade = new Promise((resolve) => (made = resolve));
+    return made;
+  }
+
+  it.each([
+    { on: "a phone", wide: false, actions: ".sb-actionbar" },
+    { on: "a laptop", wide: true, actions: ".pack__acts" },
+  ])("on $on, puts the PDF's link by the button and moves focus to it, so it's read out once", async ({ wide, actions }) => {
+    if (wide) vi.stubGlobal("matchMedia", (query: string) => ({ matches: true, media: query, addEventListener() {}, removeEventListener() {} }));
+    renderPack(await sampleWithTimelineChecked());
+    const button = await screen.findByRole("button", { name: "Download PDF" });
+    await userEvent.click(button);
+    const link = await screen.findByRole("link", { name: "Open the PDF", description: "Your PDF is ready. The link works for up to 5 minutes." });
+    expect(link.getAttribute("href")).toMatch(/^data:application\/pdf;base64,/);
+    expect(document.activeElement).toBe(link);
+    expect(link.closest(LIVE)).toBeNull(); // taking focus reads it out, so a live region doesn't say it again
+    expect(link.closest(actions)?.contains(button)).toBe(true);
+  });
+
+  it("moves focus to the link after a tap in Safari too, which leaves focus on the page around the button", async () => {
+    renderPack(await sampleWithTimelineChecked());
+    const made = holdPdf();
+    await userEvent.click(await screen.findByRole("button", { name: "Download PDF" }));
+    screen.getByRole("main").focus();
+    made();
+    const link = await screen.findByRole("link", { name: "Open the PDF" });
+    expect(document.activeElement).toBe(link);
+  });
+
+  it("says plainly when the PDF can't be made, by the button, with focus on it; trying again makes it", async () => {
     renderPack(await sampleWithTimelineChecked());
     failPack = true;
+    const button = await screen.findByRole("button", { name: "Download PDF" });
+    await userEvent.click(button);
+    const problem = await screen.findByRole("group", { name: "The PDF wasn't made", description: /Check your connection/ });
+    expect(document.activeElement).toBe(problem);
+    expect(problem.closest(LIVE)).toBeNull();
+    expect(problem.closest(".sb-actionbar")?.contains(button)).toBe(true);
+
+    failPack = false;
+    await userEvent.click(button);
+    const link = await screen.findByRole("link", { name: "Open the PDF" });
+    expect(document.activeElement).toBe(link);
+    expect(screen.queryByText("The PDF wasn't made")).toBeNull();
+  });
+
+  it.each([
+    { how: "it's ready", fails: false, role: "status", words: "Your PDF is ready." },
+    { how: "it wasn't made", fails: true, role: "alert", words: "The PDF wasn't made" },
+  ])("leaves focus with someone who has gone on to something else, and tells them $how", async ({ fails, role, words }) => {
+    renderPack(await sampleWithTimelineChecked());
+    failPack = fails;
+    const made = holdPdf();
     await userEvent.click(await screen.findByRole("button", { name: "Download PDF" }));
-    expect((await screen.findByRole("alert")).textContent).toContain("Check your connection");
+    const tab = screen.getByRole("tab", { name: "2 Your exhibits" });
+    tab.focus();
+    made();
+    expect((await screen.findByText(words)).closest(LIVE)?.getAttribute("role")).toBe(role);
+    expect(document.activeElement).toBe(tab);
   });
 });
 
