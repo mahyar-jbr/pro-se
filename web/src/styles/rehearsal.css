@@ -262,6 +262,31 @@
     padding: var(--space-5) var(--space-6) var(--space-3);
   }
 
+  /* A new part's card covers the list whole and grows with its words. The page's colour behind its
+     round corners hides what's under them. */
+  .round__top .sb-partcard {
+    bottom: auto;
+    min-height: 100%;
+    box-shadow: var(--shadow-pop), 0 0 0 8px var(--desk);
+  }
+
+  /* Where the list is too short for the words, the part's name shows alone, its icon beside it */
+  .round__top .sb-partcard[data-size="name"] {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-content: space-between;
+    align-items: center;
+    column-gap: 10px;
+  }
+
+  .round__top .sb-partcard[data-size="name"] .sb-partcard__name {
+    font-size: 1.125rem;
+  }
+
+  .round__top .sb-partcard[data-size="name"] .sb-partcard__time {
+    grid-column: 1 / -1;
+  }
+
   /* The page is wide, so three lines of answer box are plenty and the record keeps its room. */
   .round__dock textarea.sb-field__input {
     min-height: 5.75rem;
