@@ -1,11 +1,12 @@
 /**
- * Each new page says where you are. The tab's title names the screen ("Hearing pack | Pro Se"),
- * and after a move from another page, focus goes to the page's heading unless the page has already
- * put it somewhere (the answer box, a saved note). A screen reader then reads the new page's name,
- * and Tab carries on from the top of it. The first page you open leaves focus to the browser.
+ * Each new page says where you are. It opens at its top, the tab's title names the screen
+ * ("Hearing pack | Pro Se"), and after a move from another page, focus goes to the page's heading
+ * unless the page has already put it somewhere (the answer box, a saved note). A screen reader then
+ * reads the new page's name, and Tab carries on from the top of it. The first page you open leaves
+ * focus to the browser.
  */
-import { useEffect, useRef } from "react";
-import { useLocation } from "react-router";
+import { useEffect, useLayoutEffect, useRef } from "react";
+import { useLocation, useNavigationType } from "react-router";
 
 /** The landing's title, as in index.html, and the title of any page that doesn't name itself. */
 export const HOME_TITLE = "Pro Se: rehearse your hearing out loud";
@@ -25,10 +26,29 @@ export function usePageTitle(name: string | null) {
   }, [name]);
 }
 
-/** After a move from another page, focus goes to the new page's heading when it's free. */
+/** The case whose tabs this address shows: /cases/7, /cases/7/evidence, /cases/7/timeline or /cases/7/practice. */
+const caseTabs = (pathname: string) => /^\/cases\/([^/]+)(?:\/(?:evidence|timeline|practice))?$/.exec(pathname)?.[1];
+
+/** After a move from another page, the new page opens at its top, and focus goes to its heading when it's free. */
 export function useNewPage() {
-  const { pathname } = useLocation();
+  const { pathname, key } = useLocation();
+  // Back, forward and a reload go to the place the browser remembers
+  const byHistory = useNavigationType() === "POP";
   const last = useRef<string | null>(null);
+
+  // The window keeps its scroll from page to page, so a button at the foot of one would open the next
+  // part-way down. This runs before the new page is drawn, so the slide between the two shows its top.
+  useLayoutEffect(() => {
+    if (byHistory) return;
+    const page = document.documentElement;
+    const id = caseTabs(pathname);
+    const sameCase = id !== undefined && caseTabs(last.current ?? "") === id;
+    const tabs = sameCase ? document.querySelector('[role="tablist"]') : null;
+    // Another tab of the same case: the tabs stay where they are, or come back into the window if you were below them
+    if (tabs) page.scrollTop += Math.min(0, tabs.getBoundingClientRect().top);
+    else page.scrollTop = 0;
+  }, [key, pathname, byHistory]);
+
   useEffect(() => {
     // A real move, not a second run of the same page's effect
     const moved = last.current !== null && last.current !== pathname;

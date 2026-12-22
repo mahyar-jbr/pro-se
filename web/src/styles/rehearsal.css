@@ -55,11 +55,6 @@
   margin-inline: max(var(--space-4), env(safe-area-inset-left));
 }
 
-/* New turns scroll into view above the pinned dock, never under it */
-.round__page .sb-transcript > * {
-  scroll-margin-bottom: 15rem;
-}
-
 /* While the care card is up, the record (and a laptop's case page) rests under opaque paper, kept
    in place for Keep practising. Nothing is faded, so nothing reads at low contrast. */
 .round__record {
@@ -271,10 +266,6 @@
   .round__page .sb-turn__main {
     max-width: 46rem;
   }
-
-  .round__page .sb-transcript > * {
-    scroll-margin-bottom: 0;
-  }
 }
 
 /* A short laptop window (a 1440×900 screen leaves the browser about 790px): the room becomes a
@@ -286,8 +277,14 @@
     padding-bottom: var(--space-3);
   }
 
+  /* Under 45rem of height the room gets smaller with the window, so the question keeps its place */
   .round__top {
+    grid-template-columns: minmax(0, clamp(18rem, 120dvh - 19rem, 35rem)) minmax(12rem, 1fr);
     padding-top: var(--space-3);
+    padding-bottom: var(--space-2);
+  }
+
+  .round__page {
     padding-bottom: var(--space-2);
   }
 
@@ -437,6 +434,14 @@
   .round__dock .sb-dock {
     max-width: none;
     border-radius: 0 0 6px 0;
+  }
+}
+
+/* Shorter still (a 1366×768 screen leaves the browser about 650px): the answer box stops at three
+   lines and scrolls, so the question stays above it however much you write */
+@media (min-width: 960px) and (max-height: 700px) {
+  .round__dock textarea.sb-field__input {
+    max-height: calc(3lh + var(--sb-answer-edge));
   }
 }
 
