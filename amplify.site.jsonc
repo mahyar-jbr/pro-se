@@ -1,0 +1,13 @@
+// The Pro Se address, https://pro-se.amplify.app (SB-101): a second Amplify app that serves
+// the same site as production and has no backend of its own. Its pages use production's
+// backend and API, so every account, case and file stays in one place.
+// infra/deploy-site-copy.sh builds the site with production's settings and uploads web/dist,
+// so there are no build commands here.
+{
+  "name": "pro-se",
+  "deploy": { "output_directory": "web/dist" },
+  // Deep links and refreshes serve index.html, as in amplify.jsonc.
+  "spa_fallback": "/index.html"
+  // Never add a "backend" block: Basic allows two backends per account, and production and
+  // dev use both.
+}

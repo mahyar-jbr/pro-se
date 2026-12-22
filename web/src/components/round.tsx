@@ -578,8 +578,9 @@ export function AnswerDock(props: {
   onExhibits?: () => void;
   emptyError?: boolean;
   answerRef?: Ref<HTMLTextAreaElement>;
+  micRef?: Ref<HTMLButtonElement>;
 }) {
-  const { state, answerRef } = props;
+  const { state, answerRef, micRef } = props;
   if (props.mode === "typed") {
     const sendKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
       // The return key says Send, so it sends; Shift and return adds a line.
@@ -627,6 +628,9 @@ export function AnswerDock(props: {
     );
   }
   const mic = MIC[state];
+  // The mic is only marked off, never disabled: browsers take focus from a disabled button, and then
+  // Space wouldn't open the mic for the next answer
+  const micOff = state === "waiting" || state === "speaking";
   return (
     <section className="sb-dock" aria-label="Your answer">
       <div className="sb-dock__status">
@@ -640,13 +644,14 @@ export function AnswerDock(props: {
           <span>Type instead</span>
         </button>
         <button
+          ref={micRef}
           type="button"
           className="sb-mic"
           data-state={state}
           aria-label={mic.label}
           aria-pressed={state === "listening"}
-          disabled={state === "waiting" || state === "speaking"}
-          onClick={props.onMic}
+          aria-disabled={micOff || undefined}
+          onClick={micOff ? undefined : props.onMic}
         >
           {mic.icon}
         </button>

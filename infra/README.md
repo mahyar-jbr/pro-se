@@ -7,6 +7,7 @@ AWS resources Pro Se runs in its own account, in us-east-1, as CloudFormation an
 | `template.yaml` (+ `samconfig.toml`) | The API stack, once per Amplify app: the Hono API on Lambda, the evidence bucket and the nightly check |
 | `ci-role.yaml` | GitHub's OIDC provider and the role CI's guard-live job assumes to run the guard test set against the live model before every deploy (D91). It trusts only this repository's `guard-live` environment, which accepts `main` only, and may only read the Anthropic key's one SSM parameter and call Nova 2 Lite through the `us.` profile |
 | `deploy-role.yaml` | The role CI's "Deploy production" job assumes to run `aws amplifygen3 deploy -e production`. Only this repository's `production` environment can assume it |
+| `deploy-site-copy.sh` (a script, no template) | Builds the site with production's settings and uploads it to `pro-se`, the app behind the public address. See [The Pro Se address](#the-pro-se-address) |
 | `api-deploy-role.yaml` (+ `deploy-api-code.sh`) | The role CI's "Deploy the API" job assumes to put new code on the API stacks' Lambdas: update the code, publish a version, move the `live` alias. Nothing else. Only this repository's `api-production` environment can assume it |
 
 ## Signing in to AWS
@@ -48,7 +49,7 @@ aws amplifygen3 backend info -e production --app shadowbox --output json
 cd infra
 sam deploy --config-env prod --parameter-overrides \
   AppName=shadowbox \
-  AllowedOrigins=https://<the production web address> \
+  AllowedOrigins=https://pro-se.amplify.app,https://shadowbox.amplify.app \
   BackendUrl=<BackendUrl> PublishableKey=<PublishableKey> \
   PurgeSecret=<32+ random characters> WriteProof=<64 hex characters> \
   AlertEmail=<alert address> AppVersion=$(git -C .. rev-parse --short HEAD) DeployId=$(date +%s)
@@ -162,7 +163,38 @@ aws lambda update-alias --function-name <ApiFunction name> --name live --functio
 
 The Function URL serves the `live` alias, so this takes effect at once. The next `sam deploy` moves the alias forward again.
 
-**Hearing packs (SB-57):** once a guest has downloaded a pack PDF, don't go back to a version from before SB-57. Those versions don't delete guest PDFs when the guest case ends, so the files would stay until the bucket's 61-day lifecycle rule. Follow the [pack's rollback steps](../db/hearing-pack.md#deploy-and-roll-back) instead. The check in `deploy-api-code.sh` that moves the alias back after a failed `/health` goes back one version only, so on SB-57's first deploy it lands on an older version, which is safe because no guest pack exists yet.
+**Hearing packs (SB-57).** The first successful guest PDF object write is the rollback boundary, even if nobody downloads the file. `VITE_PACK_PDF` controls the web button. `deploy-api-code.sh` switches the `live` alias before the health probe, so an authorized pack request can write to S3 during that check.
+
+For the first rollout, apply migration 19 after migration 18, then stage a reviewed cleanup-only API and nightly bundle. That API leaves generation unavailable while keeping the guest-pack purge and SQS consumer active. Verify the cleanup-only version is live before promoting a bundle that serves packs. A failed health check then restores a version that can clean up objects written during the promotion.
+
+After a guest PDF write, restore a cleanup-capable revision or complete a verified drain of guest objects, cleanup receipts and queued notifications before reverting to a pre-SB-57 API. Follow the [hearing pack deployment and rollback procedure](../db/hearing-pack.md#deploy-and-roll-back) for the staging and drain checks.
+
+## The Pro Se address
+
+https://pro-se.amplify.app is a second Amplify app, `pro-se`, with no backend: Basic allows two per account, and production and dev use both. It serves the same site as https://shadowbox.amplify.app, on production's backend and API. After each production deploy, CI runs `infra/deploy-site-copy.sh shadowbox production pro-se production`, which reads production's plain variables, backend URL and publishable key, builds the site in GitHub Actions and uploads it. If one of those addresses is missing from the built site, it stops before the upload. So `pro-se` needs no variables of its own: change a switch on `shadowbox`, then "Run workflow" puts it on both addresses.
+
+Two lists must name an address before its pages can sign in, call the API or upload:
+
+- **Sign-in:** `trustedOrigins` in `amplify.jsonc`, under `env.production.backend.auth`. It takes effect with the next production deploy. Password-reset links go back to the address that asked for them.
+- **The API and the upload bucket:** the API stack's `AllowedOrigins`, comma-separated. To change only that on a stack that is already running, make a change set, check that it lists nothing but `ApiFunctionUrl` and `EvidenceBucket`, then run it (without `--include-property-values` it also lists everything that only refers to those two):
+
+```bash
+STACK=shadowbox-api
+ORIGINS='https://pro-se.amplify.app\,https://shadowbox.amplify.app'   # the backslash keeps it one value
+KEEP=$(aws cloudformation describe-stacks --stack-name "$STACK" \
+  --query "Stacks[0].Parameters[?ParameterKey!='AllowedOrigins'].ParameterKey" --output text \
+  | tr '\t' '\n' | sed 's/.*/ParameterKey=&,UsePreviousValue=true/')
+aws cloudformation create-change-set --stack-name "$STACK" --change-set-name allowed-origins \
+  --use-previous-template --capabilities CAPABILITY_IAM CAPABILITY_AUTO_EXPAND \
+  --parameters $(echo $KEEP) "ParameterKey=AllowedOrigins,ParameterValue=$ORIGINS" --query Id --output text
+aws cloudformation wait change-set-create-complete --stack-name "$STACK" --change-set-name allowed-origins
+aws cloudformation describe-change-set --stack-name "$STACK" --change-set-name allowed-origins \
+  --include-property-values \
+  --query 'Changes[].ResourceChange.[Action,LogicalResourceId,Replacement]' --output text
+aws cloudformation execute-change-set --stack-name "$STACK" --change-set-name allowed-origins
+```
+
+The first upload to a new app is run by hand from a clean checkout, because it creates the app and its IAM roles and CI's role can't.
 
 ## Auth email limits
 

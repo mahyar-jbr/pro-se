@@ -128,8 +128,13 @@ export function listenProblem(code: string): { message: string; blocksMic: boole
   }
 }
 
+/** An answer that hasn't been sent: its words, how long the mic was open for it, and whether any of it was typed. */
+export type Answer = { text: string; openMs: number; typed?: boolean };
+
 type ListenOptions = {
   onDevice: boolean;
+  /** What the answer already has, from before it was interrupted: the new words go after these. */
+  before?: Answer;
   /** Everything heard so far: what's settled, then what's still being guessed. */
   onText: (settled: string, guessing: string) => void;
   onProblem: (code: string) => void;
@@ -141,26 +146,41 @@ type ListenOptions = {
 };
 
 /**
- * One answer. Browsers end a session after a pause, or after about a minute on
- * Safari, so while the user hasn't tapped stop we quietly start a new one.
- * `spokenMs` is how long the mic was open, from the tap to talk to the tap to stop.
+ * One answer, or the rest of one that was interrupted (`before`). Browsers end a session after a
+ * pause, or after about a minute on Safari, so while the user hasn't tapped stop we quietly start a
+ * new one. `openMs` is how long the mic was open, from the tap to talk to the tap to stop.
  */
 export class Listener {
   private rec: RecognitionLike | null = null;
   private settled = "";
   private sessionSettled = "";
+  private guessing = "";
   private listening = false;
   private startedAt = 0;
+  private stoppedAt: number | null = null;
   private ended: (() => void) | null = null;
 
   constructor(private readonly opts: ListenOptions) {}
+
+  /** How long the mic has been open for this answer, up to the tap to stop. */
+  get openMs(): number {
+    const now = this.stoppedAt ?? getEnv().now();
+    return (this.opts.before?.openMs ?? 0) + Math.max(0, Math.round(now - this.startedAt));
+  }
+
+  /** The whole answer so far, as the record shows it, or null while nothing new has been heard. */
+  get heard(): Answer | null {
+    const text = join(join(this.settled, this.sessionSettled), this.guessing);
+    if (text === tidy(this.opts.before?.text ?? "")) return null;
+    return { ...this.opts.before, text, openMs: this.openMs };
+  }
 
   start(): void {
     const { Recognition, now } = getEnv();
     if (!Recognition) throw new Error("No speech recognition");
     this.listening = true;
     this.startedAt = now();
-    this.settled = "";
+    this.settled = tidy(this.opts.before?.text ?? "");
     this.openSession(Recognition);
   }
 
@@ -181,7 +201,8 @@ export class Listener {
         else if (i >= e.resultIndex) guessing.push(r[0]!.transcript);
       }
       this.sessionSettled = tidy(settled.join(" "));
-      this.opts.onText(join(this.settled, this.sessionSettled), tidy(guessing.join(" ")));
+      this.guessing = tidy(guessing.join(" "));
+      this.opts.onText(join(this.settled, this.sessionSettled), this.guessing);
     };
     const sound = this.opts.onSound;
     if (sound) {
@@ -190,47 +211,50 @@ export class Listener {
       rec.onspeechend = rec.onsoundend = () => sound("end");
     }
     rec.onerror = (e) => {
-      if (listenProblem(e.error)) {
+      if (this.listening && listenProblem(e.error)) {
         this.listening = false;
         this.opts.onProblem(e.error);
       }
     };
     rec.onend = () => {
-      this.settled = join(this.settled, this.sessionSettled);
-      this.sessionSettled = "";
+      // Words the browser was still guessing count too: a new session won't hear them again
+      this.settled = join(join(this.settled, this.sessionSettled), this.guessing);
+      this.sessionSettled = this.guessing = "";
       if (this.listening) this.openSession(Recognition);
-      else {
-        this.ended?.();
-        this.ended = null;
-      }
+      else this.ended?.();
     };
     this.rec = rec;
     rec.start();
   }
 
-  /** Stops and gives back the whole answer and how long the mic was open. */
-  stop(): Promise<{ text: string; spokenMs: number }> {
-    const spokenMs = Math.max(0, Math.round(getEnv().now() - this.startedAt));
+  /**
+   * Stops and gives back the whole answer, or null when nothing new was heard. The browser gets a
+   * moment to settle the last words. Then the mic is let go for good, so nothing it hears later can
+   * turn up in the next answer.
+   */
+  stop(): Promise<Answer | null> {
+    this.stoppedAt = getEnv().now();
     this.listening = false;
     return new Promise((resolve) => {
-      const finish = () => resolve({ text: join(this.settled, this.sessionSettled).trim(), spokenMs });
-      if (!this.rec) return finish();
+      const finish = () => {
+        clearTimeout(limit);
+        this.abort();
+        resolve(this.heard);
+      };
+      const limit = setTimeout(finish, 1500); // some browsers never fire `end` after stop(); don't wait forever
       this.ended = finish;
+      if (!this.rec) return finish();
       this.rec.stop();
-      // Some browsers never fire `end` after stop(); don't wait forever.
-      setTimeout(() => {
-        if (this.ended) {
-          this.ended = null;
-          finish();
-        }
-      }, 1500);
     });
   }
 
+  /** Lets the mic go at once. Whatever the browser still sends goes nowhere. */
   abort(): void {
     this.listening = false;
     this.ended = null;
-    this.rec?.abort();
+    if (!this.rec) return;
+    this.rec.onresult = this.rec.onerror = this.rec.onend = null;
+    this.rec.abort();
   }
 }
 

@@ -85,7 +85,9 @@ function useModal(ref: RefObject<HTMLElement | null>, active: boolean, onEscape:
     return () => {
       document.removeEventListener("keydown", onKey);
       document.body.style.overflow = overflow;
-      if (returnTo?.focus && document.contains(returnTo)) returnTo.focus({ preventScroll: true });
+      if (returnTo && returnTo !== document.body && document.contains(returnTo)) returnTo.focus({ preventScroll: true });
+      // It came from nowhere: don't leave it in a sheet that's on its way out
+      else if (node.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
     };
   }, [active, ref, focus]);
 }

@@ -4,7 +4,7 @@
  * an account; the guest's copy of the sample deletes itself after 24 hours. Each step names itself
  * when it fails.
  *
- *   BASE_URL=https://shadowbox.amplify.app npm run smoke
+ *   BASE_URL=https://pro-se.amplify.app npm run smoke
  */
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -87,7 +87,7 @@ async function tagAsCheck(page: Page) {
 
 test.beforeAll(() => {
   if (!process.env.BASE_URL) {
-    throw new Error("Set BASE_URL to the site to test, for example BASE_URL=https://shadowbox.amplify.app npm run smoke");
+    throw new Error("Set BASE_URL to the site to test, for example BASE_URL=https://pro-se.amplify.app npm run smoke");
   }
 });
 
