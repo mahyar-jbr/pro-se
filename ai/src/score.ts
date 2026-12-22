@@ -42,8 +42,9 @@ import {
 
 export type ScoreDeps = { converse: ConverseFn; log?: Logger };
 
+// "I've lived there for a long time" has no day to give, so it isn't one of them.
 const VAGUE_TIME =
-  /\b(a while (?:ago|back)|some time ago|recently|the other day|a (?:few|couple of) (?:days|weeks|months) (?:ago|later)|last (?:week|month|year|winter|fall|autumn|spring|summer)|(?:this|that) (?:winter|fall|autumn|spring|summer)|around then|soon after|for (?:a while|ages|a long time)|ages ago|way back)\b/gi;
+  /\b(a while (?:ago|back)|some time ago|recently|the other day|a (?:few|couple of) (?:days|weeks|months) (?:ago|later)|last (?:week|month|year|winter|fall|autumn|spring|summer)|(?:this|that) (?:winter|fall|autumn|spring|summer)|around then|soon after|(?<!\b(?:lived?|living|rent(?:ed|ing)?|worked|working|known)\b[^.!?]*)for (?:a while|ages|a long time)|ages ago|way back)\b/gi;
 const MAX_HIGHLIGHTS = 3;
 // A quote on the score card must not carry the user's own talk of winning or strength,
 // in any word order, so the card never reads as a judgment of the case.

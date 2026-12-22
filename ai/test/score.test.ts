@@ -528,6 +528,9 @@ describe("fair notes (SB-132)", () => {
     const dates = async (said: string) => (await score(transcript([["t6.applicant.told_landlord", said]]), fakeModel(() => 1).deps)).checks.dates;
     expect(await dates("I told them a while ago. It was November 3.")).toBe(25);
     expect(await dates("It was last winter, on November 3.")).toBe(25);
+    // How long they've lived there isn't an event with a date.
+    expect(await dates("I've lived there for a long time. I texted them on November 3.")).toBe(25);
+    expect(await dates("The heat was off for a long time. I texted them on November 3.")).toBe(13);
     // A date for something else doesn't help.
     expect(await dates("The heat went off last winter. I texted them on November 3.")).toBe(13);
   });
