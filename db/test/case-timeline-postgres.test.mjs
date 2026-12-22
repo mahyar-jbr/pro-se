@@ -831,3 +831,85 @@ test("guest creation prunes at most twenty expired guests and service purge only
   assert.equal(await finish(failed), true);
   assert.equal(await finish(failed), false);
 });
+
+test("hearing pack guards enforce owner RLS, D77 and active non-deleting cases", async () => {
+  const { id } = await createOwned(alice.jwt);
+  const read = (subject, supplied = proof) => rpc("authenticated",
+    "select public.owned_pack_deadline($1, $2) as result", [id, supplied], subject);
+  await assert.rejects(read(alice.jwt, ""), { code: "42501" });
+  await assert.rejects(read(alice.jwt, "wrong-proof"), { code: "42501" });
+  assert((await read(alice.jwt)) > new Date());
+  assert.equal(await read(blake.jwt), null);
+  for (const role of ["anon", "service_role"]) {
+    await assert.rejects(as(role, "select public.owned_pack_deadline($1, $2)", [id, proof]), { code: "42501" });
+  }
+  assert.equal((await rpc("authenticated", "select public.begin_owned_case_deletion($1, $2) as result",
+    [id, proof], alice.jwt)).status, "ready");
+  assert.equal(await read(alice.jwt), null);
+  assert.equal(await rpc("authenticated", "select public.finish_owned_case_deletion($1, $2) as result",
+    [id, proof], alice.jwt), true);
+});
+
+test("guest pack receipts isolate credentials and survive case deletion with bounded retryable claims", async () => {
+  const guest = await guestCase();
+  const reserve = (id, credentials) => rpc("service_role",
+    "select public.reserve_guest_pack($1, $2) as result", [id, digest(credentials)]);
+  const active = (id) => rpc("service_role", "select public.guest_pack_storage_active($1) as result", [id]);
+  const take = () => rpc("service_role", "select public.take_due_guest_pack_deletions() as result");
+  const finish = (id) => rpc("service_role", "select public.finish_guest_pack_deletion($1) as result", [id]);
+
+  assert.equal(await reserve(guest.id, guestAccess()), null);
+  assert.equal(await reserve(signedIn.id, guest.access), null);
+  assert.equal(await active(guest.id), false);
+  for (const role of ["anon", "authenticated", "service_role"]) {
+    await assert.rejects(as(role, "select * from private.guest_pack_cleanup"), { code: "42501" });
+    await assert.rejects(as(role, "delete from private.guest_pack_cleanup"), { code: "42501" });
+  }
+  for (const role of ["anon", "authenticated"]) {
+    await assert.rejects(as(role, "select public.reserve_guest_pack($1, $2)", [guest.id, digest(guest.access)]),
+      { code: "42501" });
+  }
+  const [deadline, retryDeadline] = await Promise.all([reserve(guest.id, guest.access), reserve(guest.id, guest.access)]);
+  assert.equal(+deadline, +retryDeadline);
+  assert((deadline - Date.now()) > 86_390_000);
+  assert.equal(await active(guest.id), true);
+  assert.equal(await finish(guest.id), false);
+  assert.deepEqual(await take(), []);
+
+  const expiredCredential = guestAccess();
+  const expired = await pool.query(`insert into public.cases (type, title, guest_token_hash, created_at)
+    values ('LTB_T6', 'Expired guest pack fixture', $1, now() - interval '25 hours') returning id`, [digest(expiredCredential)]);
+  const expiredId = expired.rows[0].id;
+  assert.equal(await reserve(expiredId, expiredCredential), null);
+
+  const { rows: receipts } = await pool.query(`insert into private.guest_pack_cleanup (case_id, delete_after, next_attempt_at)
+    select gen_random_uuid(), now() - interval '2 minutes', now() - interval '1 minute'
+    from generate_series(1, 10) returning case_id`);
+  await pool.query(`insert into private.guest_pack_cleanup values ($1, now() - interval '2 minutes', now() - interval '1 minute')`, [expiredId]);
+  assert(await rpc("service_role", "select public.purge_expired_guests() as result") > 0);
+  assert.equal((await pool.query("select 1 from public.cases where id = $1", [expiredId])).rowCount, 0);
+  assert.equal(await active(expiredId), false);
+
+  const batches = await Promise.all([take(), take()]);
+  assert.deepEqual(batches.map(({ length }) => length), [5, 5]);
+  const ids = [...batches.flat(), ...await take()];
+  assert.equal(ids.length, 11);
+  assert.equal(new Set(ids).size, 11);
+  assert(ids.includes(expiredId) && receipts.every(({ case_id }) => ids.includes(case_id)));
+  assert.deepEqual(await take(), []);
+  const [retry, ...successes] = ids;
+  for (const id of successes) assert.equal(await finish(id), true);
+  await pool.query("update private.guest_pack_cleanup set next_attempt_at = now() where case_id = $1", [retry]);
+  assert.deepEqual(await take(), [retry]);
+  assert.equal(await finish(retry), true);
+  assert.equal(await finish(retry), false);
+});
+
+test("hearing pack HTTP and S3 storage, owner deletion, guest purge and late object cleanup", {
+  skip: !process.env.SB57_S3_ENDPOINT,
+}, async () => {
+  const { verifyPackStorage } = await import("../../api/test/fixtures/sb57-native-storage.mjs");
+  const { id } = await createOwned(alice.jwt);
+  await verifyPackStorage({ rpc, pool, subject: alice.jwt, proof, caseId: id,
+    sample: await guestCase(), endpoint: process.env.SB57_S3_ENDPOINT });
+});

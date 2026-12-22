@@ -3,7 +3,7 @@ import type { Hono } from "hono";
 import { isCaseId, isRecord } from "../../db/case-input.ts";
 import type { ApiError, DeleteCaseRes, PurgeRes } from "../contract.ts";
 import type { AppEnv } from "./app.ts";
-import { caseObjectScope, type CaseStorage, type CaseStorageScope } from "./case-storage.ts";
+import { caseObjectScope, guestPackCaseId, type CaseStorage, type CaseStorageScope } from "./case-storage.ts";
 import { createUserRpc } from "./data-api.ts";
 import { createServiceRpc } from "./guest-data-api.ts";
 import type { createRequestAccess } from "./user-auth.ts";
@@ -15,6 +15,8 @@ const failed = { error: { code: "server_error", message: "Something went wrong o
 const guestBatchLimit = 20;
 const personalBatchLimit = 5;
 const retiredBatchLimit = 5;
+/** take_due_guest_pack_deletions claims at most 5 guest folders (migration 19). */
+const guestPackBatchLimit = 5;
 
 type Deletion = { status: "ready" | "deleted" } | { status: "waiting"; retryAfter: number };
 
@@ -62,12 +64,15 @@ export function registerRetention(app: Hono, env: AppEnv, access: ReturnType<typ
     try {
       const deadline = AbortSignal.any([c.req.raw.signal, AbortSignal.timeout(18_000)]);
       let deletedCases = await serviceRpc<number>("purge_expired_guests", {}, deadline);
-      const [due, retired] = await Promise.all([
+      const clearGuestPacks = storage.clearGuestPacks;
+      const [due, retired, duePacks] = await Promise.all([
         serviceRpc<CaseStorageScope[]>("take_due_case_deletions", {}, deadline),
         serviceRpc<string[]>("take_retired_evidence_objects", {}, deadline),
+        clearGuestPacks ? serviceRpc<string[]>("take_due_guest_pack_deletions", {}, deadline) : Promise.resolve<string[]>([]),
       ]);
       // The aggregate may be small even when one class filled its entire batch.
-      c.header("X-Purge-More", String(deletedCases === guestBatchLimit || due.length === personalBatchLimit || retired.length === retiredBatchLimit));
+      c.header("X-Purge-More", String(deletedCases === guestBatchLimit || due.length === personalBatchLimit
+        || retired.length === retiredBatchLimit || duePacks.length === guestPackBatchLimit));
       const sweepDeadline = AbortSignal.any([deadline, AbortSignal.timeout(8_000)]);
       const caseDeletion = due.map(async (scope) => {
         await storage.clear(scope, sweepDeadline);
@@ -77,8 +82,14 @@ export function registerRetention(app: Hono, env: AppEnv, access: ReturnType<typ
         await storage.deleteObject(key);
         await serviceRpc("finish_retired_evidence_object", { p_key: key }, deadline);
       });
-      const [cases, objects] = await Promise.all([Promise.allSettled(caseDeletion), Promise.allSettled(retiredDeletion)]);
-      if ([...cases, ...objects].some((outcome) => outcome.status === "rejected")) return c.json(failed, 503);
+      const guestPackDeletion = clearGuestPacks ? duePacks.map(async (caseId) => {
+        await clearGuestPacks(caseId, sweepDeadline);
+        await serviceRpc<boolean>("finish_guest_pack_deletion", { p_case_id: caseId }, deadline);
+      }) : [];
+      const [cases, objects, packs] = await Promise.all([
+        Promise.allSettled(caseDeletion), Promise.allSettled(retiredDeletion), Promise.allSettled(guestPackDeletion),
+      ]);
+      if ([...cases, ...objects, ...packs].some((outcome) => outcome.status === "rejected")) return c.json(failed, 503);
       deletedCases += cases.filter((outcome) => outcome.status === "fulfilled" && outcome.value).length;
       return c.json({ deletedCases } satisfies PurgeRes);
     } catch {
@@ -98,13 +109,15 @@ export async function clearLateCaseObject(event: unknown, bucket: string | undef
     !bucket || event.detail.bucket.name !== bucket || typeof event.detail.object.key !== "string") return;
   const key = event.detail.object.key;
   const scope = caseObjectScope(key);
-  if (!scope) return;
+  const guestId = guestPackCaseId(key);
+  if (!scope && !guestId) return;
 
   try {
     if (!storage) throw new Error();
     const serviceRpc = createServiceRpc(env);
-    const active = await serviceRpc<boolean>("case_accepts_storage_object",
-      { p_case_id: scope.caseId, p_user_id: scope.userId, p_key: key });
+    const active = scope
+      ? await serviceRpc<boolean>("case_accepts_storage_object", { p_case_id: scope.caseId, p_user_id: scope.userId, p_key: key })
+      : await serviceRpc<boolean>("guest_pack_storage_active", { p_case_id: guestId });
     if (active === false) await storage.deleteObject(key);
     else if (active !== true) throw new Error();
   } catch {
