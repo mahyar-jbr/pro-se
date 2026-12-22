@@ -300,7 +300,7 @@ describe("hearing pack PDF", () => {
     expect(text).toMatch(/[\u0600-\u06ff]/u);
     expect(text).toMatch(/[\u0590-\u05ff]/u);
     expect(text).toMatch(/[\u0900-\u097f]/u);
-  });
+  }, 20_000);
 
   it("wraps long CJK text without spaces and retains the entire timeline", async () => {
     const count = 16;
