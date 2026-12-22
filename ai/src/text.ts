@@ -113,6 +113,14 @@ function goesOn(answer: string): boolean | undefined {
 export const doesntKnow = (text: string): boolean =>
   /\b(?:i|we) (?:(?:really|honestly|just) )?(?:don[’']?t|do not|can[’']?t|cannot|couldn[’']?t) (?:(?:really|quite|exactly) )?(?:know|remember|recall)\b|\b(?:i[’']?m|i am) not (?:(?:really|quite) )?(?:sure|certain)\b|\bno idea\b|\bi(?:[’']?d| would) have to (?:check|look)\b|\bi forg[eo]t\b/i.test(text);
 
+// The words an "I don't know" is made of. Any other word may be part of an answer: "I don't know, maybe the city."
+const EMPTY_WORDS = new Set(
+  "a about all am an and any anymore at can cannot check date dates day do don't dont exact exactly for forget forgot from have head honestly honour i i'd i'm idea is it just know look made make my no not now of off on quite really recall remember right sent so sorry sure take that the them they this time to took top um uh was well when which who with would wrote year your yes can't couldn't certain".split(" "),
+);
+/** An honest "I don't know" and nothing more, so the question stays unanswered whatever a model would say. */
+export const onlyDoesntKnow = (text: string): boolean =>
+  doesntKnow(text) && (text.toLowerCase().replace(/’/g, "'").match(/[\p{L}\p{N}']+/gu) ?? []).every((w) => EMPTY_WORDS.has(w));
+
 // Time words that fall short of a date: "the same day", "in November", "two weeks later", "on the 3rd".
 const ROUGH_TIME = new RegExp(
   `\\b(?:(?:same|next|following|that) (?:day|night|morning|evening|week|month)|right away|immediately|today|yesterday|(?:days?|weeks?|months?|years?) (?:ago|later|earlier|before|after)|(?:mon|tues|wednes|thurs|fri|satur|sun)day|the \\d{1,2}(?:st|nd|rd|th)|(?:in|since|by|around|early|late|last) (?:${MONTH}|\\d{4}))\\b|^\\W*${MONTH}\\W*$`,

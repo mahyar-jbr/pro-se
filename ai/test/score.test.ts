@@ -6,7 +6,7 @@ import type { ScoreResult, Turn } from "../../api/contract.ts";
 import { getBank } from "../src/bank.ts";
 import { checkReply } from "../src/guard.ts";
 import { scoreRound, type ScoreDeps } from "../src/score.ts";
-import { dateCount, doesntKnow, sentences, withoutNumber } from "../src/text.ts";
+import { dateCount, doesntKnow, onlyDoesntKnow, sentences, withoutNumber } from "../src/text.ts";
 
 const bank = getBank("LTB_T6");
 const line = (id: string) => bank.items.find((i) => i.id === id)!;
@@ -383,6 +383,21 @@ describe("the opening statement", () => {
     expect(systems[0]).toContain("a sentence about what the claim is for is an answer");
   });
 
+  it("counts how it began as part of \"what happened\", and only there (SB-132)", async () => {
+    const what = getBank("SMALL_CLAIMS").items.find((i) => i.id === "sc.applicant.what_happened")!;
+    const part = getBank("SMALL_CLAIMS").items.find((i) => i.id === "sc.applicant.defendant_part")!;
+    const turns: Turn[] = [
+      { seq: 1, speaker: "adjudicator", text: what.text, questionId: what.id },
+      { seq: 2, speaker: "user", text: "The defendant is a contractor I hired." },
+      { seq: 3, speaker: "adjudicator", text: part.text, questionId: part.id },
+      { seq: 4, speaker: "user", text: "They never came." },
+    ];
+    const { deps, systems } = fakeModel(() => 1);
+    await scoreRound({ caseType: "SMALL_CLAIMS", transcript: turns, exhibits: [] }, deps);
+    expect(systems.map((s) => s.includes("how it began is part of it"))).toEqual([true, false]);
+    for (const system of systems) expect(system).toContain("speech-to-text");
+  });
+
   it("gives half when the problem comes only after the first sentence", async () => {
     const r = await score(transcript([["t6.applicant.why_filed", "I'm Sam Rivera. The heat in my unit was off for six weeks."]]));
     expect(r.checks.answers).toBe(13);
@@ -513,6 +528,18 @@ describe("fair notes (SB-132)", () => {
     }
   });
 
+  it("settles a bare \"I don't know\" by rule, and asks the model when there's more to it (SB-132)", async () => {
+    const asked = async (said: string) => {
+      const model = fakeModel(() => 1);
+      const r = await score(transcript([["t6.applicant.landlord_response", said]]), model.deps);
+      return [model.asked.length, r.checks.answers, r.highlights.length];
+    };
+    expect(await asked("I don't know.")).toEqual([0, 0, 0]);
+    expect(await asked("um sorry I don't remember")).toEqual([0, 0, 0]);
+    expect(await asked("I don't know, maybe they sent someone.")).toEqual([1, 25, 0]);
+    expect(await asked("I don't know who came. They fixed it in December.")).toEqual([1, 25, 0]);
+  });
+
   it("says when a date is missing, and only once", async () => {
     const started = async (said: string) => (await score(transcript([["t6.applicant.started", said]]), fakeModel(() => 0).deps)).highlights;
     expect(await started("They never fixed it.")).toEqual([{ quote: "They never fixed it.", note: WHEN_NOTE }]);
@@ -606,5 +633,10 @@ describe("dates in words, and honest answers (SB-132)", () => {
   it("knows an honest \"I don't know\" from an answer about someone else", () => {
     for (const said of ["I don't know who made it.", "I can't remember, Your Honour.", "I'm not sure, sorry.", "I'd have to look at it."]) expect(doesntKnow(said), said).toBe(true);
     for (const said of ["They didn't know.", "I know it was November 3.", "She can't remember it."]) expect(doesntKnow(said), said).toBe(false);
+  });
+
+  it("knows when \"I don't know\" is all they said", () => {
+    for (const said of ["I don't know.", "I don’t remember the exact date.", "I don't know who made it.", "I'm not sure, sorry.", "um I can't remember Your Honour", "No idea."]) expect(onlyDoesntKnow(said), said).toBe(true);
+    for (const said of ["I don't know, the city maybe.", "I don't remember, early November.", "I'm not sure what to say.", "I can't remember the last time we slept.", "They didn't know."]) expect(onlyDoesntKnow(said), said).toBe(false);
   });
 });
