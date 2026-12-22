@@ -39,9 +39,11 @@ beforeEach(async () => {
   caseId = (await ensureGuest()).sampleCaseId;
 });
 
-function renderRehearsal() {
+/** `arrived` is what Before you start hands the round, such as the kind of hearing. */
+function renderRehearsal(arrived?: Record<string, unknown>) {
+  const path = `/cases/${caseId}/rehearse`;
   return render(
-    <MemoryRouter initialEntries={[`/cases/${caseId}/rehearse`]}>
+    <MemoryRouter initialEntries={[arrived ? { pathname: path, state: arrived } : path]}>
       <Routes>
         <Route path="cases/:id/rehearse" element={<Rehearsal />} />
         <Route path="cases/:id/timeline" element={<p>Case page</p>} />
@@ -620,7 +622,7 @@ describe("the round begins", () => {
     motion(false);
     await approveTimeline();
     vi.useFakeTimers();
-    renderRehearsal();
+    renderRehearsal({ caseType: "LTB_T6" }); // from Before you start, which knows the kind of hearing
     // Small steps, so the start's promises and timers interleave as they would in a browser
     const advance = async (ms: number) => {
       for (let t = 0; t < ms; t += 50) await vi.advanceTimersByTimeAsync(Math.min(50, ms - t));
@@ -671,4 +673,49 @@ it("shows the bar whole from the first frame: the round, the case's name, and Pa
   await screen.findByText(/Who is here for the tenant\?/);
   expect((screen.getByRole("button", { name: "Pause the round" }) as HTMLButtonElement).disabled).toBe(false);
   expect((screen.getByRole("button", { name: "More" }) as HTMLButtonElement).disabled).toBe(false);
+});
+
+describe("a Small Claims round", () => {
+  beforeEach(async () => {
+    configureApi({ baseUrl: "/api", getAuthToken: async () => "user-token", fetch: mock });
+    const created = await api("POST /cases", {
+      body: {
+        type: "SMALL_CLAIMS",
+        title: "Unpaid invoice",
+        details: { plaintiffName: "Sam Rivera Design", defendantName: "Example Renovations Inc.", fileNumber: "SC-26-00001234-0000" },
+        consent: true,
+      },
+    });
+    caseId = created.id;
+    await api("PUT /cases/:id/timeline", {
+      params: { id: caseId },
+      body: { events: [{ date: "2026-10-01", what: "Invoice sent for the finished kitchen.", source: "user", approved: true }] },
+    });
+  });
+
+  it("calls the case, names the deputy judge and the defendant, and follows the trial's order", async () => {
+    renderRehearsal();
+    expect(
+      await screen.findByText(/This is claim SC-26-00001234-0000, Sam Rivera Design against Example Renovations Inc\. Who is here for the plaintiff\?/),
+    ).toBeTruthy();
+    const parts = () => screen.getByRole("navigation", { name: "Parts of the trial" }).textContent;
+    await vi.waitFor(() => expect(parts()).toContain("Part 1 of 6: Calling the case. Next: How the trial will run."));
+    expect(parts()).toContain("Parts of the trial"); // the list's own title, on a laptop
+    expect(screen.getByText("the judge who decides")).toBeTruthy();
+    expect(cards()).toEqual(["Deputy judge"]);
+    expect(screen.getByLabelText("Your answer to the deputy judge")).toBeTruthy();
+
+    await say("Sam Rivera Design, the plaintiff.");
+    expect(await screen.findByLabelText("Your opening, to the deputy judge")).toBeTruthy();
+    await say("I finished the kitchen and wasn't paid the last part of the invoice.");
+    expect(await screen.findByText(/When did you first send me the invoice\?/)).toBeTruthy();
+    expect(cards()).toContain("The defendant");
+    // Cross-examination: the answer goes to the defendant, who asked
+    expect(screen.getByLabelText("Your answer to the defendant")).toBeTruthy();
+    // The defendant's questions come before their side
+    await vi.waitFor(() => expect(parts()).toContain("Part 4 of 6: The defendant's questions. Next: The defendant's side."));
+    await say("On October 1. That's Exhibit 1.");
+    expect(await screen.findByLabelText("Your question for the defendant")).toBeTruthy();
+    await vi.waitFor(() => expect(parts()).toContain("Part 5 of 6: The defendant's side. Next: Closing."));
+  });
 });

@@ -23,7 +23,7 @@ import { useWide } from "../components/useWide";
 import { Loading, Notice } from "../components/notices";
 import { ActionList, Dialog, Sheet } from "../components/overlays";
 import { formatDay, todayInToronto } from "../lib/dates";
-import { PHASES, answerLabel, budgetLine, wordBudget, wordCount } from "../lib/hearing";
+import { answerLabel, budgetLine, deciderRole, partsFor, wordBudget, wordCount } from "../lib/hearing";
 import { markMove } from "../lib/nav";
 import {
   Listener,
@@ -142,6 +142,8 @@ export function Rehearsal() {
   const submissionRef = useRef<{ roundId: string; sending: boolean } | null>(null);
   const conflictRef = useRef<HTMLElement>(null);
   const { state: caseState } = useCase(caseId);
+  // The kind of hearing names the speakers and orders the parts: from the case, or from Before you start until it loads
+  const caseType = caseState.status === "ready" ? caseState.data.type : arrived?.caseType;
 
   useEffect(() => {
     if (conflict) conflictRef.current?.focus();
@@ -878,7 +880,8 @@ export function Rehearsal() {
   const held = moreOpen || exhibitsOpen || leaveOpen;
   // Under way: the parts show, and the current part's moment is drawn over the room
   const underway = status !== "starting" && status !== "failed" && !crisis;
-  const part = PHASES.find((p) => p.id === phase) ?? PHASES[0]!;
+  const parts = partsFor(caseType);
+  const part = parts.find((p) => p.id === phase) ?? parts[0]!;
   // The room and the parts of the hearing: in the cover on a phone, at the top of the right page on a laptop.
   const stage = (
     <>
@@ -891,8 +894,10 @@ export function Rehearsal() {
         moment={underway ? part.moment : undefined}
         begin={(status === "starting" || status === "failed") && arrival ? arrival : undefined}
         cast={{ faces, mouth }}
+        caseType={caseType}
       />
-      {status !== "failed" && !crisis && <PhaseTrack phase={phase} newLines={wide ? undefined : newLines} />}
+      {/* On a fresh load the parts wait for the case, so a Small Claims round never shows the LTB's order first */}
+      {status !== "failed" && !crisis && caseType && <PhaseTrack phase={phase} caseType={caseType} newLines={wide ? undefined : newLines} />}
     </>
   );
   const roundNumber = caseState.status === "ready" ? caseState.data.rounds.filter((r) => r.id !== roundId).length + 1 : (arrived?.round ?? 1);
@@ -999,9 +1004,10 @@ export function Rehearsal() {
                         seconds={item.at}
                         text={turn.text}
                         interim={item === yourLine ? yourWords.guessing : undefined}
-                        role={item.key === firstAdjudicatorKey ? "the Board member who decides" : undefined}
+                        role={item.key === firstAdjudicatorKey ? deciderRole(caseType) : undefined}
                         status={speakingKey === item.key ? "speaking" : item === yourLine && listening ? "listening" : undefined}
                         fresh={item === yourLine || item === lastUserItem}
+                        caseType={caseType}
                       />
                     </div>
                   );
@@ -1063,7 +1069,7 @@ export function Rehearsal() {
               <AnswerDock
                 state={dockState}
                 mode={mode}
-                answering={answerLabel(next.turn, undefined, askedBy)}
+                answering={answerLabel(next.turn, caseType, askedBy)}
                 timeLimitSec={next.timeLimitSec}
                 timeLeftSec={next.timeLimitSec - elapsed}
                 budget={<span className={words > wordBudget(next) ? "rehearsal__over" : undefined}>{budgetLine(words, next)}</span>}
@@ -1101,6 +1107,7 @@ export function Rehearsal() {
             events={caseState.data.timeline}
             exhibits={exhibits}
             held={crisis}
+            caseType={caseState.data.type}
           />
         )}
       </div>

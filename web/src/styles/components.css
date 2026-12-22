@@ -594,11 +594,13 @@ textarea.sb-field__input { min-height: 132px; resize: vertical; }
   cursor: pointer;
   transition: background-color var(--duration-state, 200ms) var(--ease-out, ease-out), border-color var(--duration-state, 200ms) var(--ease-out, ease-out), color var(--duration-state, 200ms) var(--ease-out, ease-out), transform var(--duration-press) var(--ease-move);
 }
-.sb-choice:not(.sb-choice--scale) .sb-choice__label { justify-content: flex-start; }
+.sb-choice:not(.sb-choice--scale) .sb-choice__label { justify-content: flex-start; padding-block: 10px; }
 @media (hover: hover) and (pointer: fine) { .sb-choice__label:hover { border-color: var(--ink); } }
 .sb-choice__label:active { transform: translateY(1px) scale(0.985); }
 .sb-choice__input:checked + .sb-choice__label { background: var(--action); border-color: var(--action); color: var(--on-action); box-shadow: var(--shadow-control); }
 .sb-choice__input:focus-visible + .sb-choice__label { outline: var(--focus-ring, 3px) solid var(--focus); outline-offset: var(--focus-gap, 2px); }
+/* Safari stops matching :focus-visible when the arrow keys move between radios, so while keys are in use the ring follows :focus */
+.sb-choice[data-keys] .sb-choice__input:focus + .sb-choice__label { outline: var(--focus-ring, 3px) solid var(--focus); outline-offset: var(--focus-gap, 2px); }
 .sb-choice__ends { display: flex; justify-content: space-between; margin: var(--space-2) 0 0; font-size: 1rem; line-height: 1.375rem; color: var(--ink-soft); }
 
 

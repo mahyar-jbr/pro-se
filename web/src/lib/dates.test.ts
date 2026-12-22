@@ -54,6 +54,13 @@ describe("hearingLine", () => {
     expect(hearingLine("2026-12-01", "2026-12-07")).toMatchObject({ text: "Hearing was on December 1, 2026", chip: null });
   });
 
+  it("calls a Small Claims case's day its trial", () => {
+    expect(hearingLine("2027-01-20", "2026-12-07", false, "SMALL_CLAIMS")).toMatchObject({ text: "Trial on January 20, 2027", chip: "in 44 days" });
+    expect(hearingLine("2026-12-07", "2026-12-07", true, "SMALL_CLAIMS")).toMatchObject({ text: "Trial today, Dec 7, 2026" });
+    expect(hearingLine("2026-12-01", "2026-12-07", false, "SMALL_CLAIMS").text).toBe("Trial was on December 1, 2026");
+    expect(hearingLine("2027-01-20", "2026-12-07", false, "LTB_T6").text).toBe("Hearing on January 20, 2027");
+  });
+
   it("draws a calendar leaf from the day itself", () => {
     expect(leafParts("2027-01-20")).toEqual({ month: "Jan", date: 20, weekday: "Wed" });
     expect(shortDay("2026-11-03")).toBe("Nov 3");

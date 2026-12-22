@@ -91,12 +91,60 @@ it("labels a fresh binder as you type, out of a screen reader's way", async () =
   expect(binder.querySelector(".sb-leafslot")).toBeNull();
 });
 
-it("names T6 as the hearing, and Small Claims as coming later", () => {
+it("offers T6 and Small Claims as a real choice, T6 picked first", () => {
   renderNewCase();
-  const hearing = screen.getByRole("region", { name: "What kind of hearing?" });
-  expect(hearing.textContent).toContain("Landlord and Tenant Board: repairs and maintenance (Form T6)");
-  expect(hearing.textContent).toContain("Small Claims Court (coming later)");
-  expect(screen.queryByRole("radio")).toBeNull();
+  const hearing = screen.getByRole("group", { name: "What kind of hearing?" });
+  const t6 = within(hearing).getByRole("radio", { name: "Landlord and Tenant Board: repairs and maintenance (Form T6)" }) as HTMLInputElement;
+  const claims = within(hearing).getByRole("radio", { name: "Small Claims Court: you sued someone (you're the plaintiff)" }) as HTMLInputElement;
+  expect(t6.checked).toBe(true);
+  expect(claims.checked).toBe(false);
+  expect(hearing.textContent).not.toContain("coming later");
+});
+
+it("creates a Small Claims case in its own words, with only its own details", async () => {
+  renderNewCase();
+  // A detail typed for T6 stays behind when the kind changes
+  await userEvent.click(screen.getByRole("button", { name: "Details for the roll call (optional)" }));
+  await userEvent.type(screen.getByLabelText("Tenant name"), "Sam Rivera");
+  await userEvent.click(screen.getByRole("radio", { name: /^Small Claims Court/ }));
+
+  expect(screen.getByText('Just for you, like "Unpaid invoice".')).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Details for when your case is called (optional)" }).getAttribute("aria-expanded")).toBe("true");
+  expect(screen.getByText("The practice deputy judge reads these out at the start, like a real trial.")).toBeTruthy();
+  expect(screen.queryByLabelText("Tenant name")).toBeNull();
+  await userEvent.type(screen.getByLabelText("Short title"), "Unpaid invoice");
+  await userEvent.type(screen.getByLabelText("Trial date, if you know it"), "2027-03-02");
+  await userEvent.type(screen.getByLabelText("Your name, as on your claim"), "Sam Rivera Design");
+  await userEvent.type(screen.getByLabelText("Who you sued, as on your claim"), "Example Renovations Inc.");
+  await userEvent.type(screen.getByLabelText("Claim number"), "SC-26-00001234-0000");
+  await tick();
+  await create();
+
+  expect(await screen.findByText(/^Case [0-9a-f-]{36}$/)).toBeTruthy();
+  expect(sent).toEqual([
+    {
+      type: "SMALL_CLAIMS",
+      title: "Unpaid invoice",
+      hearingDate: "2027-03-02",
+      details: { plaintiffName: "Sam Rivera Design", defendantName: "Example Renovations Inc.", fileNumber: "SC-26-00001234-0000" },
+      consent: true,
+    },
+  ]);
+});
+
+it("takes back the date's error once the date is real, or empty", async () => {
+  renderNewCase();
+  const date = screen.getByLabelText("Hearing date, if you know it");
+  const error = "Pick a real date, or leave it empty.";
+  for (const fixed of ["2027-03-02", ""]) {
+    fireEvent.change(date, { target: { value: "0002-03-02" } }); // a year half typed
+    await create();
+    expect(screen.getByText(error)).toBeTruthy();
+    fireEvent.change(date, { target: { value: "0020-03-02" } });
+    expect(screen.getByText(error)).toBeTruthy(); // not yet
+    fireEvent.change(date, { target: { value: fixed } });
+    expect(screen.queryByText(error)).toBeNull();
+  }
 });
 
 it("needs a title, then creates the case with consent and opens it", async () => {
@@ -106,7 +154,11 @@ it("needs a title, then creates the case with consent and opens it", async () =>
   expect(document.activeElement).toBe(screen.getByLabelText("Short title"));
   expect(sent).toHaveLength(0);
 
-  await userEvent.type(screen.getByLabelText("Short title"), "  No heat in winter ");
+  await userEvent.type(screen.getByLabelText("Short title"), "  ");
+  expect(screen.getByText("Give your case a short title.")).toBeTruthy(); // spaces aren't a title
+  await userEvent.type(screen.getByLabelText("Short title"), "No heat in winter ");
+  expect(screen.queryByText("Give your case a short title.")).toBeNull(); // fixed, so it goes
+  expect(screen.getByLabelText("Short title").getAttribute("aria-invalid")).toBeNull();
   await userEvent.type(screen.getByLabelText("Hearing date, if you know it"), "2027-02-10");
   const more = screen.getByRole("button", { name: "Details for the roll call (optional)" });
   expect(more.getAttribute("aria-expanded")).toBe("false");

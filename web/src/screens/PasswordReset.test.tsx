@@ -60,8 +60,8 @@ it("answers the same for any email, so it never says who has an account", async 
     expect(await screen.findByRole("heading", { level: 1, name: "Reset your password" })).toBeTruthy();
     await askForLink(email);
     const sent = await screen.findByRole("status", { name: "Check your email" });
-    // Focus moves to what happened, as the form is gone
-    expect(document.activeElement).toBe(sent);
+    // Focus moves to what happened, as the form is gone (in an effect, so wait for it)
+    await vi.waitFor(() => expect(document.activeElement).toBe(sent));
     expect(sent.textContent).toContain("Check your email");
     answers.push(sent.textContent!.replace(email, "[email]"));
     expect(screen.queryByRole("button", { name: "Send the link" })).toBeNull();

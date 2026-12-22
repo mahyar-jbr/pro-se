@@ -477,10 +477,10 @@ it("gives the cast the moment's faces: the adjudicator talks while a reply plays
   await startRound();
   await vi.waitFor(() => expect(cast("adjudicator")).not.toBeNull());
   await vi.waitFor(() => expect(speech.isSpeaking()).toBe(true));
+  // Without a way to ask about motion the round stays calm: a still open mouth for the length of the line
+  await vi.waitFor(() => expect(cast("adjudicator")!.dataset.mouth).toBe("open"));
   expect(cast("adjudicator")!.dataset.expression).toBe("speaking");
   expect(cast("adjudicator")!.hasAttribute("data-talking")).toBe(true);
-  // Without a way to ask about motion the round stays calm: a still open mouth for the length of the line
-  expect(cast("adjudicator")!.dataset.mouth).toBe("open");
   expect(cast("other")!.dataset.expression).toBe("neutral");
 
   speech.finish();
@@ -952,8 +952,9 @@ describe("from Stop to the reply", () => {
       [
         "Keep practising",
         "back from another app",
-        () => {
-          page("hidden");
+        async () => {
+          // The round starts watching for this in an effect, so go on leaving until it notices
+          await vi.waitFor(() => (page("hidden"), expect(paused()).toBe(true)));
           page("visible");
         },
       ],
@@ -972,6 +973,7 @@ describe("from Stop to the reply", () => {
       await startRound();
       (await screen.findByRole("button", { name: "Start answering" })).focus();
       await goThere();
+      await screen.findByRole("button", { name });
       await press(name);
       expect(document.activeElement).toBe(mic());
       const mics = FakeRecognition.instances.length;
@@ -1013,7 +1015,8 @@ describe("from Stop to the reply", () => {
           reply.open();
           if (ok) break;
           await notSent();
-          expect(document.activeElement).toBe(screen.getByRole("button", { name: "Try again" }));
+          // Focus moves in an effect just after the notice appears, so wait for it rather than race it
+          await vi.waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Try again" })));
         }
         await vi.waitFor(() => expect(document.activeElement).toBe(how === "voice" ? mic() : box()));
         expect(turns).toHaveLength(4);
@@ -1029,7 +1032,7 @@ describe("from Stop to the reply", () => {
         await press("Try again");
         const notice = await screen.findByText("You've practised a lot today. Come back tomorrow.");
         expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
-        expect(document.activeElement).toBe(notice.closest("section"));
+        await vi.waitFor(() => expect(document.activeElement).toBe(notice.closest("section")));
       });
 
       it("you stay where you were, or where you went meanwhile", async () => {
