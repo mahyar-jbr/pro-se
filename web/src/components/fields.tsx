@@ -3,7 +3,7 @@
  * a 24px ink checkbox with a full-row tap target; and Choice, one answer from a few as
  * large buttons over real radio inputs.
  */
-import { useId, type InputHTMLAttributes, type ReactNode, type Ref, type TextareaHTMLAttributes } from "react";
+import { useId, useState, type InputHTMLAttributes, type ReactNode, type Ref, type TextareaHTMLAttributes } from "react";
 import { CircleAlert } from "lucide-react";
 
 type FieldText = {
@@ -128,8 +128,15 @@ export function Choice<T extends string>(props: {
 }) {
   const name = useId();
   const scale = props.layout === "scale";
+  // Keys in use: Safari drops :focus-visible as the arrow keys move between radios, so the ring follows focus then (components.css)
+  const [keys, setKeys] = useState(false);
   return (
-    <fieldset className={["sb-choice", scale && "sb-choice--scale", props.className].filter(Boolean).join(" ")}>
+    <fieldset
+      className={["sb-choice", scale && "sb-choice--scale", props.className].filter(Boolean).join(" ")}
+      data-keys={keys || undefined}
+      onKeyDown={() => setKeys(true)}
+      onPointerDown={() => setKeys(false)}
+    >
       <legend className="sb-choice__legend">{props.legend}</legend>
       <div className="sb-choice__options">
         {props.options.map((o) => (

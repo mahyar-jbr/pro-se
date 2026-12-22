@@ -2,7 +2,7 @@
 
 What happens when, who owns it, and whether we're on track. For what Pro Se is, see [README.md](README.md). For how it's built, see [ARCHITECTURE.md](ARCHITECTURE.md).
 
-> **Status (Dec 22, 2026):** Phase 3, Small Claims and polish, started five days early. **Gate 1 passed on Dec 9**, five days early: a typed practice round of the sample case runs on the live URL from the timeline to the replies. Since Dec 10 the AI runs on Claude Haiku 5.5 through the Anthropic API, after AWS turned down our Nova requests twice. **The before-testers check passed on Dec 11**, four days early, on production with the natural voices on: the live guard set 58 of 58; a sample round ends with a Clarity card and the survey saves; rate limits answer with the plain message; the nightly check is on. **Phase 2 is built and live:** the voices, the Clarity score, uploads, replacing a failed file in place, the hearing pack PDF, Delete my case and the nightly purge, at the new address, pro-se.amplify.app. **Gate 2** moved from Dec 21 to Dec 23 for the PDF, which went live on Dec 22; what's left is one signed-in check on production. **Testers are optional now:** two people offered to try Pro Se this week, so no gate depends on tester numbers. The night theme and the nightly live check are live. Next: Small Claims practice as the person who sued (checked Dec 30). **On track.**
+> **Status (Dec 22, 2026):** Phase 3, Small Claims and polish, started five days early. **Gate 1 passed on Dec 9**, five days early: a typed practice round of the sample case runs on the live URL from the timeline to the replies. Since Dec 10 the AI runs on Claude Haiku 5.5 through the Anthropic API, after AWS turned down our Nova requests twice. **The before-testers check passed on Dec 11**, four days early, on production with the natural voices on: the live guard set 58 of 58; a sample round ends with a Clarity card and the survey saves; rate limits answer with the plain message; the nightly check is on. **Phase 2 is built and live:** the voices, the Clarity score, uploads, replacing a failed file in place, the hearing pack PDF, Delete my case and the nightly purge, at the new address, pro-se.amplify.app. **Gate 2** moved from Dec 21 to Dec 23 for the PDF, which went live on Dec 22; what's left is one signed-in check on production. **Testers are optional now:** two people offered to try Pro Se this week, so no gate depends on tester numbers. The night theme and the nightly live check are live. **Small Claims is live since Dec 22**, a week early: practise a trial as the person who sued. What's left is one signed-in round on production. Next: the fixes from a judge's walk of the live app, so a practice round is shorter, listens better and scores more fairly. **On track.**
 
 Everything we build holds to three rules: practice, never advice; clarity, not case strength; private by default. A milestone that breaks one of them isn't done.
 
@@ -127,7 +127,7 @@ These are the big deliverables. Day-to-day tickets are in [BACKLOG.md](BACKLOG.m
 - [ ] **Gate 2:** every Phase 2 feature live on production (due Dec 21, now Dec 23)
 
 **Phase 3: Small Claims and polish (Dec 17 to Jan 3)**
-- [ ] Small Claims practice as the person who sued, or a recorded decision to cut it (Dec 30)
+- [x] Small Claims practice as the person who sued (live Dec 22; one signed-in check left)
 - [x] Accessibility check: keyboard, labels, contrast, captions (Dec 12, repeated on every new screen)
 - [x] Night theme on production (Dec 17)
 - [x] The Pro Se web address, with the old one kept for rollback (Dec 21)
@@ -175,7 +175,7 @@ These are the big deliverables. Day-to-day tickets are in [BACKLOG.md](BACKLOG.m
 | Canada can't enter, or the team rules change | Closed | High | Read on Dec 7: Canada isn't excluded, and a team of up to 5 shares one entry and one prize | Mahyar |
 | The AI scorer can't read a page that needs JavaScript | Medium | High | The landing page's text is in the HTML itself, and nothing blocks bots (SB-67) | Mahyar |
 | Not enough testers | Closed | Low | Closed on Dec 17: testers are optional, so no gate depends on them. The README, article and video use numbers we measure ourselves | Kasra |
-| Small Claims isn't ready in time | Medium | Medium | Checked on production on Dec 30; if it doesn't run, we cut it and take "coming later" off the screens and the README | Mahyar |
+| Small Claims isn't ready in time | Closed | Medium | Live on Dec 22, a week early | Mahyar |
 | The AI key or a credential breaks during judging | Low | High | A nightly live run of the sample case emails us within a day of any failure, until Feb 28 | Mahyar |
 | The move to the Pro Se address breaks something | Low | Medium | Done before the freeze, while nobody relies on the app; the old address stays up as the fallback | Mahyar |
 | The guard lets advice through | Medium | High | Rules on both sides from the first build; the model check and the 58-prompt test set in CI before any tester; a new test for every failure; we ask every tester | Mahyar |

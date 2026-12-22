@@ -23,7 +23,7 @@ import { useWide } from "../components/useWide";
 import { Loading, Notice } from "../components/notices";
 import { ActionList, Dialog, Sheet } from "../components/overlays";
 import { formatDay, todayInToronto } from "../lib/dates";
-import { PHASES, answerLabel, budgetLine, wordBudget, wordCount } from "../lib/hearing";
+import { answerLabel, budgetLine, deciderRole, partsFor, wordBudget, wordCount } from "../lib/hearing";
 import { markMove } from "../lib/nav";
 import {
   Listener,
@@ -68,6 +68,12 @@ function linesSince(log: HTMLElement | null) {
   const lines: Element[] = [];
   for (let line = log?.lastElementChild; line && !(lines[0] && line.querySelector(".sb-turn--user")); line = line.previousElementSibling) lines.unshift(line);
   return lines;
+}
+
+/** Where the record's window starts: under the round's bar, which stays at the top on a phone, or 0 where it scrolls away. */
+function underBar(log: HTMLElement | null) {
+  const bar = log?.closest(".round")?.querySelector(".sb-appbar");
+  return bar && getComputedStyle(bar).position === "fixed" ? bar.getBoundingClientRect().bottom : 0;
 }
 
 /** How far to scroll so a line of the record ends clear of the answer box, in pixels: 0 or less when it already does. */
@@ -136,6 +142,8 @@ export function Rehearsal() {
   const submissionRef = useRef<{ roundId: string; sending: boolean } | null>(null);
   const conflictRef = useRef<HTMLElement>(null);
   const { state: caseState } = useCase(caseId);
+  // The kind of hearing names the speakers and orders the parts: from the case, or from Before you start until it loads
+  const caseType = caseState.status === "ready" ? caseState.data.type : arrived?.caseType;
 
   useEffect(() => {
     if (conflict) conflictRef.current?.focus();
@@ -503,7 +511,7 @@ export function Rehearsal() {
     // Only the voice dock has the mic: someone typing can answer while the reply is still being read
     const read = page && micRef.current ? log.querySelector(".sb-turn--speaking") : null;
     const first = card && page ? question.querySelector(".sb-turn__text")! : lines.includes(question) ? lines[0]! : question;
-    const top = page ? page.getBoundingClientRect().top + parseFloat(getComputedStyle(page).paddingTop) : 0; // a laptop's record fades over its padding
+    const top = page ? page.getBoundingClientRect().top + parseFloat(getComputedStyle(page).paddingTop) : underBar(log); // a laptop's record fades over its padding
     const behind = (line: Element) => behindDock(line, dockRef.current);
     goDown(Math.max(Math.min(behind(last), first.getBoundingClientRect().top - top), behind(read ?? (card ? question : last))));
   }, [goDown]);
@@ -553,15 +561,15 @@ export function Rehearsal() {
   }, [live, lineShown, showQuestion]);
 
   /**
-   * For a new part's card on a phone: where the lines since your last answer start in the window,
-   * and the newest of them, or the answer box where that's higher.
+   * For a new part's card on a phone: where the bar ends, where the lines since your last answer
+   * start in the window, and the newest of them, or the answer box where that's higher.
    */
   const newLines = useCallback((): NewLines | null => {
     const lines = linesSince(logRef.current);
     if (!lines.length) return null;
     const dock = dockRef.current?.getBoundingClientRect().top ?? window.innerHeight;
     const top = (line: Element) => Math.min(line.getBoundingClientRect().top, dock);
-    return { first: top(lines[0]!), newest: top(lines.at(-1)!) };
+    return { from: underBar(logRef.current), first: top(lines[0]!), newest: top(lines.at(-1)!) };
   }, []);
 
   useEffect(() => {
@@ -872,7 +880,8 @@ export function Rehearsal() {
   const held = moreOpen || exhibitsOpen || leaveOpen;
   // Under way: the parts show, and the current part's moment is drawn over the room
   const underway = status !== "starting" && status !== "failed" && !crisis;
-  const part = PHASES.find((p) => p.id === phase) ?? PHASES[0]!;
+  const parts = partsFor(caseType);
+  const part = parts.find((p) => p.id === phase) ?? parts[0]!;
   // The room and the parts of the hearing: in the cover on a phone, at the top of the right page on a laptop.
   const stage = (
     <>
@@ -885,8 +894,10 @@ export function Rehearsal() {
         moment={underway ? part.moment : undefined}
         begin={(status === "starting" || status === "failed") && arrival ? arrival : undefined}
         cast={{ faces, mouth }}
+        caseType={caseType}
       />
-      {status !== "failed" && !crisis && <PhaseTrack phase={phase} newLines={wide ? undefined : newLines} />}
+      {/* On a fresh load the parts wait for the case, so a Small Claims round never shows the LTB's order first */}
+      {status !== "failed" && !crisis && caseType && <PhaseTrack phase={phase} caseType={caseType} newLines={wide ? undefined : newLines} />}
     </>
   );
   const roundNumber = caseState.status === "ready" ? caseState.data.rounds.filter((r) => r.id !== roundId).length + 1 : (arrived?.round ?? 1);
@@ -902,9 +913,10 @@ export function Rehearsal() {
       <Masthead
         bar={
           <AppBar
-            back={{ label: "Leave the round", onClick: back }}
+            // Under way, the way out says what it does. It asks first, like the browser's own Back.
+            back={{ label: inRound || status === "starting" ? "End the round" : "Leave the round", onClick: back, inWords: inRound || status === "starting" }}
             title={`Round ${roundNumber}`}
-            subtitle={status === "paused" ? "Paused" : caseTitle}
+            subtitle={status === "paused" ? "Paused" : <span className="round__case">{caseTitle}</span>}
             actions={
               // Pause is the promise: one tap, in the same place in every state. While paused (and at the
               // crisis pause) it shows pressed and only Keep practising resumes; Back and More stay usable.
@@ -992,9 +1004,10 @@ export function Rehearsal() {
                         seconds={item.at}
                         text={turn.text}
                         interim={item === yourLine ? yourWords.guessing : undefined}
-                        role={item.key === firstAdjudicatorKey ? "the Board member who decides" : undefined}
+                        role={item.key === firstAdjudicatorKey ? deciderRole(caseType) : undefined}
                         status={speakingKey === item.key ? "speaking" : item === yourLine && listening ? "listening" : undefined}
                         fresh={item === yourLine || item === lastUserItem}
+                        caseType={caseType}
                       />
                     </div>
                   );
@@ -1056,7 +1069,7 @@ export function Rehearsal() {
               <AnswerDock
                 state={dockState}
                 mode={mode}
-                answering={answerLabel(next.turn, undefined, askedBy)}
+                answering={answerLabel(next.turn, caseType, askedBy)}
                 timeLimitSec={next.timeLimitSec}
                 timeLeftSec={next.timeLimitSec - elapsed}
                 budget={<span className={words > wordBudget(next) ? "rehearsal__over" : undefined}>{budgetLine(words, next)}</span>}
@@ -1094,6 +1107,7 @@ export function Rehearsal() {
             events={caseState.data.timeline}
             exhibits={exhibits}
             held={crisis}
+            caseType={caseState.data.type}
           />
         )}
       </div>

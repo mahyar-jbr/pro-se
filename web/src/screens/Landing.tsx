@@ -13,7 +13,7 @@ import { Notice } from "../components/notices";
 import { Turn as TurnEntry } from "../components/round";
 import { usePageTitle } from "../components/newPage";
 import { Plate } from "../components/Plate";
-import { PRODUCT_NAME } from "../copy";
+import { PRODUCT_NAME, WHO_FOR } from "../copy";
 import { nightPlate, useTheme } from "../lib/theme";
 
 /** The free services named on the landing page, at the addresses we've checked. */
@@ -21,11 +21,16 @@ const HELP_LINKS = [
   { label: "Tenant Duty Counsel on your hearing day", href: "https://tribunalsontario.ca/en/supports-and-services/getting-legal-help/" },
   { label: "Find your community legal clinic", href: "https://www.legalaid.on.ca/legal-clinics/" },
   { label: "Steps to Justice", href: "https://stepstojustice.ca/legal-topic/housing-law/" },
+  { label: "Free legal advice by phone, for Small Claims", href: "https://www.probonoontario.org/" },
 ];
 
 /** How it works: four steps, each a binder divider with its own drawing. No score number: it would read as a grade. */
 const STEPS = [
-  { art: "notice", title: "Pick your hearing", text: "Start with LTB Form T6, a tenant's application about repairs. Small Claims comes next." },
+  {
+    art: "notice",
+    title: "Pick your hearing",
+    text: "An LTB hearing about repairs (Form T6), or a Small Claims Court trial where you're the one who sued.",
+  },
   { art: "evidence", title: "Add your evidence", text: "Photos, screenshots of texts, emails and PDFs, up to 10. They're read into a timeline you check and fix." },
   { art: "rehearse", title: "Rehearse out loud", text: "One question at a time, in the real order. Speak, or type if you'd rather. Pause whenever you need to." },
   {
@@ -40,7 +45,7 @@ const LINES = [
   {
     art: "help",
     title: "Practice, never advice",
-    text: "The adjudicator never tells you what to argue or how it will go. Ask, and you get free legal help instead.",
+    text: "Nobody in your practice tells you what to argue or how it will go. Ask, and you get free legal help instead.",
   },
   { art: "ruler", title: "Clarity, not case strength", text: "Your score is about how clearly you spoke. It never judges your case." },
   { art: "private", title: "Private by default", text: "Your files are yours alone, and deleted after 30 days or the moment you tap Delete my case." },
@@ -201,9 +206,10 @@ export function Landing() {
         <div className="hero">
           <h1 className="hero__title">Rehearse your hearing out loud.</h1>
           <p className="hero__lead">
-            A practice Landlord and Tenant Board hearing, built from your own evidence. An AI adjudicator asks the questions, the other side
-            answers back, and you speak, in the same order as the real thing.
+            A practice Landlord and Tenant Board hearing or Small Claims Court trial, built from your own evidence. An AI adjudicator or
+            deputy judge asks the questions, the other side answers back, and you speak, in the same order as the real thing.
           </p>
+          <p className="hero__who">{WHO_FOR}</p>
           <div className="hero__ctas">
             <ButtonLink size="lg" full to="/sample" viewTransition>
               Try the sample case
