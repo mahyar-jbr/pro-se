@@ -14,7 +14,13 @@ const DATE_PATTERNS = [
 ];
 const DATE = `(?:${DATE_PATTERNS.map((re) => re.source).join("|")})`;
 const WHEN_QUESTION = /\b(when|what date|which date|exact date|how long)\b/i;
-const EXHIBIT_NUMBER = /\bexhibit\s*#?\s*(\d+)/gi;
+// Speech-to-text often writes a small number as a word: "exhibit two", "exhibit number two".
+const NUMBER_WORDS = "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty".split(" ");
+const NUMBER = `(?:\\d+|(?:${NUMBER_WORDS.join("|")})\\b)`;
+const EXHIBIT_NUMBER = new RegExp(
+  `\\bexhibit\\s*(?:#|no\\.?\\s|number\\s)?\\s*(${NUMBER})|\\bexhibits\\s+(${NUMBER}(?:(?:\\s*,\\s*(?:and\\s+)?|\\s+and\\s+)${NUMBER})*)`,
+  "gi",
+);
 
 // A sentence doesn't end after a common abbreviation, so "Nov. 3" and "Ms. Rivera" stay whole.
 const ABBREVIATION = /\b(?:mr|mrs|ms|dr|st|ave|rd|blvd|apt|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)\.$/i;
@@ -27,6 +33,15 @@ export function sentences(text: string): string[] {
     else out.push(s);
   }
   return out;
+}
+
+// Speech-to-text often leaves out the full stops, so a whole answer can come as one long sentence.
+const LONG_SENTENCE = 20;
+const NEXT_CLAUSE = /\s+(?=(?:and|but|so|then|because)\s+(?:then\s+)?(?:i|we|he|she|it|they|there|this|that|my|our|the|nobody|no one|nothing)\b)/i;
+
+/** Sentences, with a long one cut where a new clause starts: "...to december 14 | and i texted the manager". */
+export function clauses(text: string): string[] {
+  return sentences(text).flatMap((s) => (s.split(/\s+/).length > LONG_SENTENCE ? s.split(NEXT_CLAUSE) : [s]));
 }
 
 /**
@@ -46,8 +61,11 @@ export function dateCount(text: string): number {
   return spans.size;
 }
 
-/** The exhibit numbers a text names. */
-export const exhibitNumbers = (text: string) => Array.from(text.matchAll(EXHIBIT_NUMBER), (match) => Number(match[1]));
+/** The exhibit numbers a text names, in digits or in words: "Exhibit 1", "exhibit number two", "Exhibits 3 and 4". */
+export const exhibitNumbers = (text: string): number[] =>
+  Array.from(text.matchAll(EXHIBIT_NUMBER), (match) => match[1] ?? match[2]).flatMap((named) =>
+    Array.from(named.matchAll(new RegExp(NUMBER, "gi")), ([n]) => Number(n) || NUMBER_WORDS.indexOf(n.toLowerCase()) + 1),
+  );
 
 /** Asked about one exhibit, answered about another: "What is the date on Exhibit 2?", "It's in Exhibit 4." */
 export function namesAnotherExhibit(question: string, answer: string): boolean {
@@ -60,7 +78,9 @@ export function namesAnotherExhibit(question: string, answer: string): boolean {
 const GOES_ON =
   /\b(?:still|ongoing|on-going|continu(?:es|ing|ed)|never|nobody|no one|nothing(?: has|[’']s)? changed|on and off|off and on|comes and goes|not (?:yet|fixed|repaired|resolved|working|stopped)|(?:has|have|is|was|does|did)(?:n[’']?t| not) (?:(?:yet|been|really|even) )*(?:stop|end|fix|repair|resolv|work|chang)\w*)\b/i;
 const ENDED =
-  /\b(?:stopped(?! working)|ended|fixed|repaired|resolved|no longer|not any ?more|(?:works?|working|on|back|fine|okay|ok) (?:now|again)|back on)\b/i;
+  /\b(?:stopped(?! working)|ended|fixed|repaired|resolved|no longer|not any ?more|(?<!\bnot |n[’']t )(?:(?:works?|working|on|back|fine|okay|ok) (?:right )?(?:now|again)|back on))\b/i;
+// Weaker signs that it goes on, for when nothing says it ended: "It's off right now", "It's been off since May 2".
+const SO_FAR = /\bright now\b|\bto this day\b|(?:[’'](?:s|ve)|\bhas|\bhave) (?:been|had)\b.{0,60}?\bsince\b/i;
 // A stretch of time with an end: "from November 3 to December 14", "it lasted until December 14".
 const ENDED_ON = new RegExp(
   `(?:\\bfrom\\b.{1,40}?\\b(?:to|through)|\\bbetween\\s+${DATE}\\s+and|${DATE}\\s*(?:to|through|-|\\u2013)|\\b(?:until|till))\\s*(?:about\\s+|around\\s+)?${DATE}`,
@@ -76,7 +96,8 @@ function goesOn(answer: string): boolean | undefined {
   const yes = SAYS_YES.test(text);
   if (ENDED.test(text) || ENDED_ON.test(text)) return yes ? undefined : false;
   if (yes) return true;
-  return SAYS_NO.test(text) ? false : undefined;
+  if (SAYS_NO.test(text)) return false;
+  return SO_FAR.test(text) ? true : undefined;
 }
 
 /** The same rule in words, for the prompts that judge an answer. */
@@ -101,13 +122,25 @@ export function stillWants(question: string, answer: string): "date" | "nothing"
   return going || dated ? "nothing" : "date";
 }
 
+/** Whether the words give the date it ended. "It started on March 2 and it's fixed now" has a date, but not that one. */
+function saysWhenItEnded(said: string): boolean {
+  const parts = sentences(said).flatMap((s) => s.split(NEXT_CLAUSE));
+  return ENDED_ON.test(said) || parts.some((part) => ENDED.test(part) && dateCount(part) > 0);
+}
+
 const HOW_MUCH = /\bhow much\b/i;
 const AMOUNT = /\$\s?\d|\bdollars?\b/i;
+const GOODS_BACK = /\b(?:back|return(?:ed)?)\b/i;
+const ASKS_FOR_WHAT = /\bwhat are you asking\b/i;
+const A_REQUEST =
+  /\b(?:ask(?:ing|ed)?|want|would like|need|request(?:ing|ed)?|seek(?:ing)?|hop(?:e|ing)|claim(?:ing)?|order|abatement|refund|compensat\w+|(?:money|rent) back)\b|[’']d like\b/i;
+const MONEY = /\b(?:money|deposits?|payments?|refunds?|cash|loans?|funds)\b/i;
 
 /**
  * Whether these words can answer the question, going by what it asks for: a date for "when", an
- * amount for "how much", and for "Is the problem still happening today?", that it goes on or when
- * it stopped. The model says which words answer a question; this has the last say (SB-126).
+ * amount for "how much", a request for "What are you asking the Board to order?", and for "Is the
+ * problem still happening today?", that it goes on or when it stopped. The model says which words
+ * answer a question; this has the last say (SB-126).
  */
 export function holdsAnswer(question: string, said: string): boolean {
   if (!said.trim()) return false;
@@ -115,8 +148,13 @@ export function holdsAnswer(question: string, said: string): boolean {
   const asksWhen = sentences(asks).filter((s) => WHEN_QUESTION.test(s));
   const wants = stillWants(question, said);
   if (wants === "date") return false;
-  if (asksWhen.length && asksWhen.every((s) => /^if\b/i.test(s)) && wants !== "nothing") return false;
-  return !HOW_MUCH.test(asks) || AMOUNT.test(said);
+  if (asksWhen.length && asksWhen.every((s) => /^if\b/i.test(s))) {
+    if (wants !== "nothing" || (goesOn(said) === false && !saysWhenItEnded(said))) return false;
+  }
+  if (ASKS_FOR_WHAT.test(asks)) return A_REQUEST.test(said);
+  if (!HOW_MUCH.test(asks) || AMOUNT.test(said)) return true;
+  // "...or what goods do you want returned?" "I want my bike back." Money wanted back still needs the amount.
+  return /\bgoods\b/i.test(asks) && GOODS_BACK.test(said) && !MONEY.test(said);
 }
 
 // Ways of telling someone that leave something to show, by kind.

@@ -13,7 +13,7 @@ type Item = {
   speaker: "adjudicator" | "other_side";
   kind: Kind;
   expects: Expects;
-  canSkip?: boolean;
+  answeredBy?: string;
   insteadOf?: string;
   text: string;
   slots: Record<string, string>;
@@ -124,16 +124,16 @@ for (const kind of ["position", "answer", "followup"] as Kind[])
 const isAskedInUsersSide = (i?: Item) =>
   i?.kind === "question" && i.phase === "applicant_case" && i.speaker === "adjudicator" && i.expects === "answer";
 for (const item of bank.items) {
-  if (item.canSkip !== undefined && !(item.canSkip === true && !item.insteadOf && isAskedInUsersSide(item)))
-    fail(`${item.id}: only the adjudicator's questions in the user's side can be left out (canSkip)`);
+  if (item.answeredBy !== undefined && !(item.answeredBy.trim() && !item.insteadOf && isAskedInUsersSide(item)))
+    fail(`${item.id}: only the adjudicator's questions in the user's side can be left out (answeredBy)`);
   if (item.insteadOf === undefined) continue;
   const replaced = bank.items.find((i) => i.id === item.insteadOf);
-  if (!isAskedInUsersSide(item) || !replaced?.canSkip) fail(`${item.id}: insteadOf must name a question that can be left out`);
+  if (!isAskedInUsersSide(item) || !replaced?.answeredBy) fail(`${item.id}: insteadOf must name a question that can be left out`);
   if (bank.items.some((i) => i !== item && i.insteadOf === item.insteadOf)) fail(`${item.id}: another line is already asked instead of ${item.insteadOf}`);
 }
 const asides = bank.items.filter((i) => i.kind === "aside");
 if (asides.some((i) => i.speaker !== "adjudicator" || i.phase !== "applicant_case")) fail("an aside is the adjudicator's, in the user's side");
-if (asides.length !== (bank.items.some((i) => i.canSkip) ? 1 : 0)) fail("a bank with questions that can be left out needs exactly one aside");
+if (asides.length !== (bank.items.some((i) => i.answeredBy) ? 1 : 0)) fail("a bank with questions that can be left out needs exactly one aside");
 
 if (problems.length) {
   console.error(`${file}: ${problems.length} problem(s)\n- ${problems.join("\n- ")}`);

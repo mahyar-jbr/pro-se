@@ -185,7 +185,7 @@ describe("the model's prompts in a Small Claims round", () => {
   const kindOf = (input: ConverseCommandInput): Kind => {
     const system = input.system?.[0]?.text ?? "";
     if (system.includes("You check one thing")) return "judge";
-    if (system.includes("has already answered.")) return "already";
+    if (system.includes("has already answered, so they don't have to say the same thing twice.")) return "already";
     if (system.includes("Pick the one or two positions")) return "positions";
     if (system.includes("You screen one message")) return "screen";
     if (system.includes("You check one line")) return "lineCheck";
@@ -193,7 +193,7 @@ describe("the model's prompts in a Small Claims round", () => {
   };
   const replies: Record<Kind, unknown> = {
     judge: { answered: "yes", missing: "none" },
-    already: { already: [] },
+    already: { questions: [] },
     positions: { ids: ["sc.other.first_contact"] },
     answer: { text: "I'd have to check my records for that." },
     screen: { flag: "none" },

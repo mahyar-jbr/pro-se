@@ -62,15 +62,15 @@ function model(script: Script = {}) {
     converse: async (input) => {
       const system = input.system?.[0]?.text ?? "";
       const text = messageOf(input);
-      if (system.includes("has already answered.")) {
+      if (system.includes("has already answered, so they don't have to say the same thing twice.")) {
         sent.push(text);
         const reply = script.already
           ? script.already(text)
           : {
-              already: [...text.matchAll(/^Q(\d+): (.+)$/gm)].flatMap(([, q, question]) => {
+              questions: [...text.matchAll(/^Q(\d+): (.+)$/gm)].map(([, q, question]) => {
                 const said = Object.entries(script.hears ?? {}).find(([start]) => question.startsWith(start))?.[1];
                 const at = said ? [...text.matchAll(/^S(\d+): (.+)$/gm)].filter(([, , s]) => said.test(s)).map(([, n]) => Number(n)) : [];
-                return at.length ? [{ question: Number(q), sentences: at }] : [];
+                return { question: Number(q), sentences: at, answered: at.length > 0 };
               }),
             };
         if (reply instanceof Error) throw reply;
@@ -129,13 +129,13 @@ const says = (opening: string, more: Record<string, string> = {}) => (id: string
   more[id] ?? (id === "t6.applicant.why_filed" ? opening : T6_ANSWERS[id]) ?? "On November 3, that's Exhibit 1.";
 
 const HEARS = {
-  "What exactly is the problem": /no heat/,
-  "When did the problem start": /started on|from November 3/,
-  "When did you first tell the landlord": /texted the property manager/,
-  "What did the landlord do": /booked a technician/,
-  "Is the problem still happening": /to December 14|stopped on/,
-  "How did the problem affect": /slept in our coats/,
-  "What are you asking the Board": /asking the Board/,
+  "What exactly is the problem": /no heat/i,
+  "When did the problem start": /started on|from November 3/i,
+  "When did you first tell the landlord": /texted the property manager/i,
+  "What did the landlord do": /booked a technician/i,
+  "Is the problem still happening": /to December 14|stopped on/i,
+  "How did the problem affect": /slept in our coats/i,
+  "What are you asking the Board": /asking the Board/i,
 };
 
 describe("questions the person has already answered", () => {
@@ -197,9 +197,9 @@ describe("questions the person has already answered", () => {
 
   it("never reach past the user's own side", () => {
     for (const caseType of ["LTB_T6", "SMALL_CLAIMS"] as const) {
-      const canSkip = getBank(caseType).items.filter((i) => i.canSkip);
-      expect(canSkip.length).toBeGreaterThan(0);
-      expect(canSkip.every((i) => i.phase === "applicant_case" && i.speaker === "adjudicator" && i.expects === "answer")).toBe(true);
+      const leftOut = getBank(caseType).items.filter((i) => i.answeredBy);
+      expect(leftOut.length).toBeGreaterThan(0);
+      expect(leftOut.every((i) => i.phase === "applicant_case" && i.speaker === "adjudicator" && i.expects === "answer")).toBe(true);
     }
   });
 });
@@ -259,7 +259,7 @@ describe("the exhibit number is what's missing", () => {
 describe("code has the last word", () => {
   /** The model says these sentences answer every question still to come. */
   const claimsAll = (sentence: number) => (text: string) => ({
-    already: [...text.matchAll(/^Q(\d+): /gm)].map(([, q]) => ({ question: Number(q), sentences: [sentence] })),
+    questions: [...text.matchAll(/^Q(\d+): /gm)].map(([, q]) => ({ question: Number(q), sentences: [sentence], answered: true })),
   });
   const next = async (opening: string, script: Script, facts = heat) => {
     const turns: Turn[] = openRound(facts, { startPhase: "applicant_case" }).replies.map((r, i) => ({ seq: i + 1, ...r }));
@@ -276,9 +276,23 @@ describe("code has the last word", () => {
     expect(await next("There is no heat in my unit.", { already: claimsAll(1) })).toEqual(["t6.aside.already_answered", "t6.applicant.started"]);
   });
 
+  it("asks when the model isn't sure it's answered, whatever it points at", async () => {
+    const unsure = (text: string) => ({ questions: claimsAll(1)(text).questions.map((q) => ({ ...q, answered: false })) });
+    expect(await next(COMPLETE, { already: unsure })).toEqual(["t6.applicant.problem"]);
+  });
+
+  it("hears the same facts in speech without full stops or digits", async () => {
+    const speech = COMPLETE.replace(/Exhibit 1/g, "exhibit one").replace(/Exhibit 2/g, "exhibit number two").replace(/[.,]/g, "").toLowerCase();
+    const { deps, sent } = model({ hears: HEARS });
+    const { answers, asked } = await play(heat, deps, says(speech));
+    expect([answers, asked("which_exhibit"), asked("told_exhibit")]).toEqual([8, 0, 0]);
+    // Cut where a new clause starts, so the model can point at the part that answers a question.
+    expect(sent[0]).toContain("S1: there was no heat in my unit from november 3 to december 14 i texted the property manager on november 3 that's exhibit one on november 10 they booked a technician exhibit number two\nS2: but nobody came");
+  });
+
   it("asks anyway if the model points at nothing the person said", async () => {
     for (const at of [0, 9, -1]) expect(await next(COMPLETE, { already: claimsAll(at) })).toEqual(["t6.applicant.problem"]);
-    expect(await next(COMPLETE, { already: () => ({ already: [{ question: 1, sentences: [] }, { question: 12, sentences: [1] }] }) })).toEqual(["t6.applicant.problem"]);
+    expect(await next(COMPLETE, { already: () => ({ questions: [{ question: 1, sentences: [], answered: true }, { question: 12, sentences: [1], answered: true }] }) })).toEqual(["t6.applicant.problem"]);
   });
 
   it("knows what a question asks for", () => {
@@ -289,8 +303,16 @@ describe("code has the last word", () => {
     expect(holdsAnswer(still, "The heat went off on November 3.")).toBe(false);
     for (const said of ["It's still off today.", "There was no heat from Nov. 3 to Dec. 14.", "It lasted until December 14.", "It stopped on December 14."])
       expect(holdsAnswer(still, said), said).toBe(true);
+    // Ended, but on what date? The one given is the date it started.
+    for (const said of ["It started on March 2 and it's fixed now.", "It works right now.", "It's fixed."]) expect(holdsAnswer(still, said), said).toBe(false);
+    expect(holdsAnswer(still, "It broke on March 3 and it was repaired on April 20.")).toBe(true);
+    for (const said of ["It's off right now.", "It's been off since November 20.", "The heat isn't on right now."]) expect(holdsAnswer(still, said), said).toBe(true);
+    const remedy = "What are you asking the Board to order?";
+    for (const said of ["I'm asking for a rent abatement.", "I'd like my rent reduced.", "A rent abatement for six weeks.", "I want the leak fixed."]) expect(holdsAnswer(remedy, said), said).toBe(true);
+    for (const said of ["We couldn't use the room.", "There was no heat in my unit."]) expect(holdsAnswer(remedy, said), said).toBe(false);
     expect(holdsAnswer(amount, "I want my deposit back.")).toBe(false);
     expect(holdsAnswer(amount, "I'm claiming $2,400, the deposit.")).toBe(true);
+    expect(holdsAnswer(amount, "I want my bike back, it's mine.")).toBe(true);
     expect(holdsAnswer("What exactly is the problem in the unit?", "")).toBe(false);
   });
 
@@ -309,7 +331,8 @@ describe("code has the last word", () => {
     expect(last).toContain("(asked: Let's begin with the tenant. Please tell me why you filed this application.)\nS1: There was no heat in my unit from November 3 to December 14.");
     expect(last).toContain("(asked: When did the problem start?)\nS5: It started on November 3.");
     expect(last).not.toMatch(/Unit 4|No questions|rent abatement|Can you hear me|property management/i);
-    // Only what's still to come, in order.
+    // Only what's still to come, in order, each with what answers it.
+    expect(last).toContain("Q1: What did the landlord do after you told them?\n    Answered by: anything the landlord or their people did");
     expect(last.match(/^Q\d+: .+$/gm)).toEqual([
       "Q1: What did the landlord do after you told them?",
       "Q2: Is the problem still happening today? If it stopped, on what date?",
@@ -329,7 +352,7 @@ describe("a correction later in the round", () => {
   it("counts from the next question on: nothing is remembered as answered", async () => {
     // After the correction the model no longer hears an answer, so the question that was covered is asked.
     const already = (text: string) => ({
-      already: text.includes("I got that wrong") ? [] : [...text.matchAll(/^Q(\d+): When did you first tell/gm)].map(([, q]) => ({ question: Number(q), sentences: [2] })),
+      questions: text.includes("I got that wrong") ? [] : [...text.matchAll(/^Q(\d+): When did you first tell/gm)].map(([, q]) => ({ question: Number(q), sentences: [2], answered: true })),
     });
     const { asked } = await play(heat, model({ already }).deps, says(PHONE, { "t6.applicant.started": "It started on November 3. I got that wrong about the text, I'd have to look." }));
     expect(asked("told_landlord")).toBe(1);

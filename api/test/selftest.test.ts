@@ -19,8 +19,8 @@ const converse: ConverseFn = async (input) => {
   const system = input.system?.[0]?.text ?? "";
   const answer = system.includes("You check one thing")
     ? { answered: "yes", missing: "none" }
-    : system.includes("has already answered.")
-      ? { already: [] }
+    : system.includes("has already answered, so they don't have to say the same thing twice.")
+      ? { questions: [] }
       : system.includes("Pick the one or two positions")
         ? { ids: [] }
         : system.includes("You screen one message")

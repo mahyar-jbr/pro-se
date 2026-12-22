@@ -22,7 +22,7 @@ type Kind = "judge" | "already" | "positions" | "answer" | "screen" | "lineCheck
 const kindOf = (input: ConverseCommandInput): Kind => {
   const system = input.system?.[0]?.text ?? "";
   if (system.includes("You check one thing")) return "judge";
-  if (system.includes("has already answered.")) return "already";
+  if (system.includes("has already answered, so they don't have to say the same thing twice.")) return "already";
   if (system.includes("Pick the one or two positions")) return "positions";
   if (system.includes("You screen one message")) return "screen";
   if (system.includes("You check one line")) return "lineCheck";
@@ -30,7 +30,7 @@ const kindOf = (input: ConverseCommandInput): Kind => {
 };
 // The Nova guard lets everything through, and nothing is answered ahead of time, unless a test says otherwise.
 const guardDefaults: Partial<Record<Kind, (input: ConverseCommandInput) => unknown>> = {
-  already: () => ({ already: [] }),
+  already: () => ({ questions: [] }),
   screen: () => ({ flag: "none" }),
   lineCheck: () => ({ allow: true }),
 };
@@ -328,7 +328,7 @@ describe("50 turns", () => {
     };
     const nova = fakeNova({
       judge: brokenFirst(() => ({ answered: "yes", missing: "none" })),
-      already: brokenFirst(() => ({ already: [] })),
+      already: brokenFirst(() => ({ questions: [] })),
       positions: brokenFirst(() => ({ ids: ["t6.other.first_told"] })),
       answer: brokenFirst(() => ({ text: "We responded as soon as we could." })),
       screen: brokenFirst(() => ({ flag: "none" })),

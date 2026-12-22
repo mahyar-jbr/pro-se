@@ -13,8 +13,11 @@ export type BankItem = {
   speaker: "adjudicator" | "other_side";
   kind: BankKind;
   expects: BankExpects;
-  /** The adjudicator leaves this question out when the person has already answered it (SB-126). */
-  canSkip?: true;
+  /**
+   * What a person has to have said for this question to count as answered, in words for the model. The
+   * adjudicator then leaves it out (SB-126). A question without it is always asked.
+   */
+  answeredBy?: string;
   /** Asked in that question's place when all its answer leaves out is the exhibit number (SB-126). */
   insteadOf?: string;
   text: string;

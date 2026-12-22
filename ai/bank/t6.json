@@ -1,7 +1,7 @@
 {
   "version": 1,
   "caseType": "LTB_T6",
-  "about": "Practice hearing lines for a Form T6 (tenant application about maintenance), in the order of an LTB video hearing. Items of kind question and statement run in the order listed: a line that expects \"none\" runs straight into the next one, and a line that expects a user turn ends the step. Items of kind position, answer and followup are pools: the hearing logic picks a position or two for the landlord's side (after the handoff), an answer when the tenant asks the other side a question, and a followup when an answer misses the question. The adjudicator can leave out a question marked canSkip when the person has already answered it: the aside says so, once, and a line with insteadOf is asked in that question's place when all that's missing is the exhibit number. Code fills each slot from the approved case facts and uses the fallback when a slot has no value. Nothing here advises, judges or predicts.",
+  "about": "Practice hearing lines for a Form T6 (tenant application about maintenance), in the order of an LTB video hearing. Items of kind question and statement run in the order listed: a line that expects \"none\" runs straight into the next one, and a line that expects a user turn ends the step. Items of kind position, answer and followup are pools: the hearing logic picks a position or two for the landlord's side (after the handoff), an answer when the tenant asks the other side a question, and a followup when an answer misses the question. The adjudicator can leave out a question with answeredBy, which says what counts as an answer, when the person has already answered it: the aside says so, once, and a line with insteadOf is asked in that question's place when all that's missing is the exhibit number. Code fills each slot from the approved case facts and uses the fallback when a slot has no value. Nothing here advises, judges or predicts.",
   "slotFields": {
     "details.fileNumber": "The case's LTB file number, if the user gave one",
     "details.unitAddress": "The rental unit's address, if the user gave one",
@@ -107,7 +107,7 @@
       "speaker": "adjudicator",
       "kind": "question",
       "expects": "answer",
-      "canSkip": true,
+      "answeredBy": "any words that say what is wrong in the unit, such as no heat or a leak",
       "text": "What exactly is the problem in the unit?",
       "slots": {},
       "source": "t6-form"
@@ -118,7 +118,7 @@
       "speaker": "adjudicator",
       "kind": "question",
       "expects": "answer",
-      "canSkip": true,
+      "answeredBy": "the date the problem started, such as 'since May 1', 'from May 1 to May 9' or 'it broke on May 1'; the date they told someone, or of an inspection, isn't that",
       "text": "When did the problem start?",
       "slots": {},
       "source": "t6-form"
@@ -129,7 +129,7 @@
       "speaker": "adjudicator",
       "kind": "question",
       "expects": "answer",
-      "canSkip": true,
+      "answeredBy": "the date the tenant told the landlord, or someone who works for the landlord, and how, such as by text or phone; a message from the landlord to the tenant isn't that",
       "text": "When did you first tell the landlord about the problem, and how?",
       "slots": {},
       "source": "maintenance-brochure"
@@ -151,7 +151,7 @@
       "speaker": "adjudicator",
       "kind": "question",
       "expects": "answer",
-      "canSkip": true,
+      "answeredBy": "anything the landlord or their people did after hearing about it, or that they did nothing",
       "text": "What did the landlord do after you told them?",
       "slots": {},
       "source": "maintenance-brochure"
@@ -162,7 +162,7 @@
       "speaker": "adjudicator",
       "kind": "question",
       "expects": "answer",
-      "canSkip": true,
+      "answeredBy": "that it still goes on now, or the date it stopped; 'it's fixed now' isn't enough without the date",
       "text": "Is the problem still happening today? If it stopped, on what date?",
       "slots": {},
       "source": "t6-form"
@@ -173,7 +173,7 @@
       "speaker": "adjudicator",
       "kind": "question",
       "expects": "answer",
-      "canSkip": true,
+      "answeredBy": "how it changed what they did at home, such as a room they couldn't use or meals they couldn't cook; naming the problem isn't that",
       "text": "How did the problem affect your use of the unit?",
       "slots": {},
       "source": "t6-form"
@@ -184,7 +184,7 @@
       "speaker": "adjudicator",
       "kind": "question",
       "expects": "answer",
-      "canSkip": true,
+      "answeredBy": "anything they ask the Board to order, such as repairs or money back",
       "text": "What are you asking the Board to order?",
       "slots": {},
       "source": "t6-form"

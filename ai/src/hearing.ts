@@ -17,7 +17,7 @@ import {
 } from "../../api/contract.ts";
 import { getBank, poolOf, sequenceOf, type Bank, type BankItem } from "./bank.ts";
 import { checkInput, checkReply, GUARD_LINES, referralFor, safeLine } from "./guard.ts";
-import { exhibitNumbers, holdsAnswer, sentences } from "./text.ts";
+import { clauses, exhibitNumbers, holdsAnswer } from "./text.ts";
 
 type Reply = AiStep["replies"][number];
 
@@ -161,7 +161,7 @@ function stepFrom(
   let leftOut = false;
   let phase: Phase = sequence[Math.min(start, sequence.length - 1)].phase as Phase;
   for (let i = start; i < sequence.length; i++) {
-    const done = sequence[i].canSkip && answered.find((a) => a.id === sequence[i].id);
+    const done = sequence[i].answeredBy && answered.find((a) => a.id === sequence[i].id);
     if (done && !done.ask) {
       leftOut = true;
       continue;
@@ -209,7 +209,7 @@ export function lastAsked(bank: Bank, turns: Turn[]): { item: BankItem; said: Tu
 
 /** The questions still to come that can be left out once the person has answered them. */
 export function canLeaveOut(bank: Bank, turns: Turn[]): BankItem[] {
-  return sequenceOf(bank).slice(cursorFrom(bank, turns)).filter((i) => i.canSkip);
+  return sequenceOf(bank).slice(cursorFrom(bank, turns)).filter((i) => i.answeredBy);
 }
 
 /**
@@ -228,7 +228,7 @@ export function ownWords(bank: Bank, turns: Turn[]): { text: string; asked: stri
     if (item && item.expects !== "none") asked = t.text;
     const stopped = turns[i + 1] !== undefined && !turns[i + 1].questionId;
     if (t.speaker !== "user" || phase !== "applicant_case" || stopped) return;
-    for (const text of sentences(t.text)) if (!text.endsWith("?")) words.push({ text, asked });
+    for (const text of clauses(t.text)) if (!text.endsWith("?")) words.push({ text, asked });
   });
   return words;
 }
@@ -249,7 +249,7 @@ export function countLeftOut(bank: Bank, turns: Turn[]): number {
     if (place === undefined) return;
     const between = last === undefined ? [] : sequence.slice(last + 1, place);
     last = place;
-    if (!between.length || !between.every((q) => q.canSkip)) return;
+    if (!between.length || !between.every((q) => q.answeredBy)) return;
     const said = ownWords(bank, turns.slice(0, i)).map((w) => w.text);
     count += between.filter((q) => [said.join(" "), ...said].some((words) => holdsAnswer(q.text, words))).length;
   });
