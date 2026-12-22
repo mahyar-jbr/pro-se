@@ -77,6 +77,8 @@ type Problem = { message: string; canRetry: boolean };
 const NO_ANSWER: Answer = { text: "", openMs: 0 };
 /** The longest speaking time the server takes: 15 minutes, far past any answer's time limit. */
 const MAX_SPOKEN_MS = 900_000;
+/** The longest answer the server takes, in characters: about 700 words, or nearly five minutes of talking. */
+const MAX_ANSWER_CHARS = 4000;
 
 const errorMessage = (e: unknown) => (e instanceof ApiRequestError ? e.message : MESSAGES.server);
 
@@ -105,7 +107,8 @@ export function Rehearsal() {
   const [problem, setProblem] = useState<Problem | null>(null);
   const [conflict, setConflict] = useState<string | null>(null);
   const [startProblem, setStartProblem] = useState<{ message: string; timelineFirst: boolean } | null>(null);
-  const [emptyError, setEmptyError] = useState(false);
+  // Why Send did nothing: the box was empty, or held more than the server takes
+  const [refused, setRefused] = useState<"empty" | "long" | null>(null);
   const submissionRef = useRef<{ roundId: string; sending: boolean } | null>(null);
   const conflictRef = useRef<HTMLElement>(null);
   const { state: caseState } = useCase(caseId);
@@ -666,15 +669,22 @@ export function Rehearsal() {
     const submission = submissionRef.current;
     if (status !== "active" || !roundId || submission?.roundId !== roundId || submission.sending) return;
     const text = answer.text.trim();
-    if (!text) {
-      setEmptyError(true);
-      answerRef.current?.focus();
+    if (!text || text.length > MAX_ANSWER_CHARS) {
+      setRefused(text ? "long" : "empty");
+      setProblem(null);
+      setProgress("active");
+      if (mode === "typed") answerRef.current?.focus();
+      else {
+        // A spoken answer can only be shortened in the box, so the box opens with the words in it
+        setTyping(true);
+        setFocusTarget("answer");
+      }
       return;
     }
     submission.sending = true;
     skipSpeech(); // answering ends any reply still being read
     openSound(); // in the tap, so the replies can be heard even if this round opened without one
-    setEmptyError(false);
+    setRefused(null);
     setProblem(null);
     setVoiceProblem(null);
     // Same text after a failure: reuse the id, so the server never saves the turn twice.
@@ -796,6 +806,8 @@ export function Rehearsal() {
   const speakingTurn = items.find((it) => it.key === speakingKey);
   const lit = crisis ? null : listening ? "user" : speakingTurn && "turn" in speakingTurn ? speakingTurn.turn.speaker : null;
   const dockState = status === "sending" ? "waiting" : listening ? "listening" : speakingKey ? "speaking" : "ready";
+  // Your line is in the record with the mic off: it goes on from there, unless that answer is whole
+  const goesOn = dockState === "ready" && yourLine !== null && !draft.whole;
   // How the round feels, which the room shows in its light. An advice reply stays serious until the next question.
   const last = items.at(-1);
   const advising = last !== undefined && "referral" in last && last.referral.kind !== "crisis";
@@ -1006,12 +1018,15 @@ export function Rehearsal() {
                 timeLimitSec={next.timeLimitSec}
                 timeLeftSec={next.timeLimitSec - elapsed}
                 budget={<span className={words > wordBudget(next) ? "rehearsal__over" : undefined}>{budgetLine(words, next)}</span>}
-                hint={voiceProblem ?? (status === "sending" && slow ? "Getting the reply… Still working on it." : null)}
+                hint={
+                  voiceProblem ??
+                  (status === "sending" && slow ? "Getting the reply… Still working on it." : goesOn ? "Tap the mic to go on." : null)
+                }
                 canUseMic={micOn}
                 value={draft.text}
                 onChange={(value) => {
                   setDraft(value.trim() ? { text: value, openMs: draft.openMs, typed: true } : { ...NO_ANSWER, text: value });
-                  if (emptyError) setEmptyError(false);
+                  if (refused === "empty") setRefused(null);
                 }}
                 onSend={() => void send()}
                 onMic={() => void (listening ? stopListening() : startListening())}
@@ -1024,7 +1039,7 @@ export function Rehearsal() {
                   setFocusTarget("answer");
                 }}
                 onExhibits={exhibits.length > 0 ? () => setExhibitsOpen(true) : undefined}
-                emptyError={emptyError}
+                refused={refused === "long" && draft.text.trim().length <= MAX_ANSWER_CHARS ? null : refused}
                 answerRef={answerRef}
               />
             </form>

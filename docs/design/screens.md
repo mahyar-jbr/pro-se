@@ -55,7 +55,7 @@ ready ──tap mic──► listening ──tap stop──► waiting ──►
 
 - **Ready:** "Tap the mic and answer out loud." The timer shows the limit for this answer: 3 minutes for the opening, 1 minute after that.
 - **Listening:** the mic is a stop button now, with a ring that moves with the voice. Words appear in the person's turn as they're heard; dates get the highlighter and exhibit numbers the sticker. The turn comes into view as the mic opens, and its newest words stay above the answer box as it grows. Someone who scrolls up to reread is left there until they scroll back down to their words.
-- **Interrupted** (a pause, a call, the screen locking, a lost connection): the words so far stay in the record and the timer holds. The next tap on the mic goes on from them, in the same turn, and Stop sends all of it. If nothing new is heard, nothing is sent and the words stay.
+- **Interrupted** (a pause, a call, the screen locking, a lost connection): the words so far stay in the record and the timer holds. The line under the mic says "Tap the mic to go on.": the next tap goes on from those words, in the same turn, and Stop sends all of it. If nothing new is heard, nothing is sent and the words stay.
 - **Waiting:** "Getting the reply…", from the tap on Stop until the reply comes. The person's words stay in the record while the browser settles the last of them, and the timer holds. The mic is off; **Type instead** waits too.
 - **Speaking:** the reply arrives as a new turn and is read aloud, if that setting is on. The mic stays off so it never hears the reply. **Skip** stops the voice.
 - **A double tap** counts as one tap, anywhere in the round: a second one within half a second, in the same place, does nothing. Many people double-tap by habit or because a hand shakes, and the second tap would close the mic as it opens, open it again after Stop or under **Keep practising**, or close the pause as it comes up. A key held down is one press. A tap on the mic while it's off doesn't count, so it answers the first tap once it's back on.
@@ -96,6 +96,7 @@ ready ──tap mic──► listening ──tap stop──► waiting ──►
 
 - **A reply is slow:** "Getting the reply…" stays; after 10 seconds a line adds "Still working on it." Nothing is lost by waiting.
 - **An answer didn't send:** an error notice in the transcript, "Your answer wasn't sent", with what to do and **Try again**. The words are kept, a spoken answer's in the record above the notice; trying again can't send them twice. Tapping the mic instead says the answer again from the start.
+- **An answer is too long to send** (over 4,000 characters, or nearly five minutes of talking): nothing goes, and the answer box says "That answer is too long to send. Shorten it, then send it again." until it's short enough. A spoken answer opens in the box with all its words, because that's where it can be shortened. **Use the mic** says it again from the start instead.
 - **A file can't be read:** its row says why and offers the right fix: **Choose another file** when the file is the problem, **Try again** when the network was.
 - **Offline:** a quiet line under the app bar, "You're offline. Your case is safe; practice needs a connection.", and actions that need the network wait, labelled, instead of failing.
 - Errors never clear what the person typed, and never use red for anything but the error itself.

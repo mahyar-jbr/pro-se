@@ -375,8 +375,71 @@ it("asks for text before sending", async () => {
   await approveTimeline();
   await startRound();
   await userEvent.click(screen.getByRole("button", { name: "Send answer" }));
-  expect(screen.getByText("Type your answer first.")).toBeTruthy();
+  expect(screen.getByRole("alert").textContent).toBe("Type your answer first.");
   expect(turnCalls).toBe(0);
+  await userEvent.type(screen.getByRole("textbox"), "I");
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+describe("an answer that's too long to send", () => {
+  const box = () => screen.getByRole("textbox") as HTMLTextAreaElement;
+  const write = (value: string) => fireEvent.change(box(), { target: { value } });
+  const TOO_LONG = "That answer is too long to send. Shorten it, then send it again.";
+
+  beforeEach(async () => {
+    await approveTimeline();
+    await startRound();
+  });
+
+  it("stays in the box, which says so until it's short enough, and then it sends", async () => {
+    write("a".repeat(4_010));
+    box().focus();
+    box().setSelectionRange(5, 5);
+    await userEvent.keyboard("{Enter}");
+    expect(screen.getByRole("alert").textContent).toBe(TOO_LONG);
+    expect(box().getAttribute("aria-invalid")).toBe("true");
+    expect(document.getElementById(box().getAttribute("aria-describedby")!.split(" ")[0]!)?.textContent).toBe(TOO_LONG);
+    expect(turnCalls).toBe(0);
+    expect(box().value).toHaveLength(4_010);
+    expect(document.activeElement).toBe(box());
+    expect(box().selectionStart).toBe(5); // where they were typing
+
+    write("a".repeat(4_001));
+    expect(screen.getByRole("alert").textContent).toBe(TOO_LONG); // shorter, not short enough
+    write("a".repeat(4_000));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(box().getAttribute("aria-invalid")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Send answer" }));
+    await screen.findByText(/When did you first tell the landlord/);
+    expect(turnCalls).toBe(1);
+  });
+
+  it("doesn't count the spaces around it", async () => {
+    write(`  ${"a".repeat(4_000)}\n\n`);
+    await userEvent.click(screen.getByRole("button", { name: "Send answer" }));
+    await screen.findByText(/When did you first tell the landlord/);
+  });
+
+  it("takes the place of an earlier problem: one thing to fix at a time", async () => {
+    write("test offline");
+    await userEvent.click(screen.getByRole("button", { name: "Send answer" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Your answer wasn't sent");
+    write(`test offline ${"a".repeat(4_000)}`);
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(screen.getByRole("alert").textContent).toBe(TOO_LONG); // the only one
+    expect(document.activeElement).toBe(box());
+    expect(turnCalls).toBe(1);
+  });
+
+  it("doesn't follow you into the next round", async () => {
+    write("a".repeat(4_001));
+    await userEvent.click(screen.getByRole("button", { name: "Send answer" }));
+    await endRound();
+    await userEvent.click(screen.getByRole("button", { name: "Start a new round" }));
+    await screen.findByRole("textbox");
+    expect(box().value).toBe("");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
 });
 
 it("works with the keyboard alone", async () => {
