@@ -76,7 +76,7 @@ function pickExhibit(exhibits: number[], turns: Turn[], what: "date" | "maker"):
 }
 
 /** Whether the guard stopped the user's message at `i`: the line after one of those has no question ID. */
-const stopped = (turns: Turn[], i: number) => turns[i + 1]?.speaker === "adjudicator" && !turns[i + 1].questionId;
+export const stopped = (turns: Turn[], i: number) => turns[i + 1]?.speaker === "adjudicator" && !turns[i + 1].questionId;
 
 function slotValue(field: string, facts: CaseFacts, turns: Turn[]): string | undefined {
   const dates = facts.events.map((e) => e.date).sort();

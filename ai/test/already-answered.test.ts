@@ -607,10 +607,10 @@ describe("after 'Let me ask that again', the question itself comes back (SB-126)
     const seen: string[] = [];
     await scoreRound(
       { caseType: "SMALL_CLAIMS", transcript: turns, exhibits: claim.exhibits },
-      { converse: async (input) => (seen.push(messageOf(input)), answer({ verdicts: [] })), log: () => {} },
+      { converse: async (input) => (seen.push(messageOf(input)), answer({ first: 1 })), log: () => {} },
     );
-    expect(seen[0].split(`QUESTION: ${PART}`)).toHaveLength(3);
-    expect(seen[0]).not.toContain("QUESTION: Let me ask that again");
+    expect(seen.filter((text) => text.startsWith(`QUESTION: ${PART}`))).toHaveLength(2);
+    expect(seen.join()).not.toContain("QUESTION: Let me ask that again");
   });
 });
 

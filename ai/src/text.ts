@@ -6,9 +6,14 @@ import type { CaseType } from "../../api/contract.ts";
 
 const MONTH =
   "(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)";
+// Speech-to-text can write the day as a word: "november third", "the third of november".
+const DAY_WORD =
+  "(?:(?:(?:twenty|thirty)[- ])?(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth)|tenth|eleventh|twelfth|thirteenth|fourteenth|fifteenth|sixteenth|seventeenth|eighteenth|nineteenth|twentieth|thirtieth)";
 const DATE_PATTERNS = [
   new RegExp(`\\b${MONTH}\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?(?:,?\\s+\\d{4})?\\b`, "gi"),
   new RegExp(`\\b\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?${MONTH}\\b`, "gi"),
+  // Not the "may" in "you may first tell them".
+  new RegExp(`(?<!\\b(?:i|we|you|he|she|it|they) )\\b${MONTH}\\.?\\s+(?:the\\s+)?${DAY_WORD}\\b|\\b${DAY_WORD}\\s+of\\s+${MONTH}\\b`, "gi"),
   new RegExp(`\\b${MONTH}\\.?\\s+\\d{4}\\b`, "gi"),
   /\b\d{4}-\d{2}-\d{2}\b/g,
   /\b\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\b/g,
@@ -103,6 +108,18 @@ function goesOn(answer: string): boolean | undefined {
   if (SAYS_NO.test(text)) return false;
   return SO_FAR.test(text) ? true : undefined;
 }
+
+/** "I don't remember the exact date.": an honest answer, with nothing to fix in how it was said. */
+export const doesntKnow = (text: string): boolean =>
+  /\b(?:i|we) (?:(?:really|honestly|just) )?(?:don[’']?t|do not|can[’']?t|cannot|couldn[’']?t) (?:(?:really|quite|exactly) )?(?:know|remember|recall)\b|\b(?:i[’']?m|i am) not (?:(?:really|quite) )?(?:sure|certain)\b|\bno idea\b|\bi(?:[’']?d| would) have to (?:check|look)\b|\bi forg[eo]t\b/i.test(text);
+
+// Time words that fall short of a date: "the same day", "in November", "two weeks later", "on the 3rd".
+const ROUGH_TIME = new RegExp(
+  `\\b(?:(?:same|next|following|that) (?:day|night|morning|evening|week|month)|right away|immediately|today|yesterday|(?:days?|weeks?|months?|years?) (?:ago|later|earlier|before|after)|(?:mon|tues|wednes|thurs|fri|satur|sun)day|the \\d{1,2}(?:st|nd|rd|th)|(?:in|since|by|around|early|late|last) (?:${MONTH}|\\d{4}))\\b|^\\W*${MONTH}\\W*$`,
+  "i",
+);
+/** The first sentence that says when without giving a date. */
+export const roughTime = (said: string[]): string | undefined => said.find((s) => ROUGH_TIME.test(s) && !dateCount(s));
 
 /** The same rule in words, for the prompts that judge an answer. */
 export const IF_PART_RULE =
@@ -224,6 +241,14 @@ export function saysOfExhibit(what: "date" | "maker", exhibit: number, said: str
   });
 }
 
+const STARTS_WITH_DATE = new RegExp(`^(?:(?:on|in|around|about) )?${DATE}`, "i");
+/** Whether the date of what this sentence tells is given: in it, or beside it when a word points there ("It was November 3."). */
+export function hasDate(said: string[], i: number): boolean {
+  const [before, after] = [said[i - 1] ?? "", said[i + 1] ?? ""];
+  const next = POINTS_BACK.test(after) || STARTS_WITH_DATE.test(after);
+  return dateCount(said[i]) > 0 || (POINTS_BACK.test(said[i]) && dateCount(before) > 0) || (next && dateCount(after) > 0);
+}
+
 // Ways of telling someone that leave something to show, by kind.
 const IN_WRITING = [
   /\b(?:text(?:s|ed|ing)?|messag(?:e|es|ed|ing)|sms)\b/i,
@@ -232,17 +257,69 @@ const IN_WRITING = [
   /\b(?:photos?|pictures?|screenshots?)\b/i,
 ];
 
+const numbered = (sentence = "") => exhibitNumbers(sentence).length > 0;
+const kindsIn = (sentence: string, kinds: RegExp[]) => kinds.filter((kind) => kind.test(sentence));
+
 /**
- * Whether the sentences at `at` tell of something in writing whose exhibit number the person never
- * gave. The number counts in the same sentence, in the next one ("I texted them. That's Exhibit 1."),
- * or wherever they name the same kind of thing ("The text is Exhibit 1."), but not when the next
- * sentence is about another kind ("I texted them. The photo is Exhibit 3.").
+ * Whether an answer gives the exhibit number for this kind of thing. The number counts in the same
+ * sentence, in the next one ("I texted them. That's Exhibit 1."), or wherever they name the same kind
+ * of thing ("The text is Exhibit 1."), but not when the next sentence is about another kind ("I texted
+ * them. The photo is Exhibit 3.").
  */
+const givesNumberFor = (said: string[], kind: RegExp, kinds: RegExp[]): boolean =>
+  said.some((s, i) => {
+    const next = said[i + 1] ?? "";
+    return kind.test(s) && (numbered(s) || (numbered(next) && (kind.test(next) || !kindsIn(next, kinds).length)));
+  });
+
+/** Whether the sentences at `at` tell of something in writing whose exhibit number the person never gave. */
 export function leavesOutExhibit(said: string[], at: number[]): boolean {
-  const numbered = (i: number) => exhibitNumbers(said[i] ?? "").length > 0;
-  const kindsIn = (i: number) => IN_WRITING.filter((kind) => kind.test(said[i] ?? ""));
-  const numberFor = (kind: RegExp, i: number) =>
-    numbered(i) || (numbered(i + 1) && (kind.test(said[i + 1]) || !kindsIn(i + 1).length));
-  const kinds = at.flatMap(kindsIn);
-  return kinds.length > 0 && !kinds.some((kind) => said.some((s, i) => kind.test(s) && numberFor(kind, i)));
+  const kinds = at.flatMap((i) => kindsIn(said[i] ?? "", IN_WRITING));
+  return kinds.length > 0 && !kinds.some((kind) => givesNumberFor(said, kind, IN_WRITING));
+}
+
+// The documents a person can name, by kind. A screenshot can be of a text or a photo.
+const DOCUMENTS = [
+  /\b(?:texts?|messages?|screenshots?)\b/i,
+  /\bemails?\b/i,
+  /\b(?:letters?|notices?|reports?)\b/i,
+  /\b(?:photos?|pictures?|screenshots?|videos?)\b/i,
+  /\b(?:bills?|receipts?|invoices?)\b/i,
+];
+const SOME_DOCUMENT = /\bdocuments?\b/i;
+const ANY_DOCUMENT = "(?:texts?|messages?|screenshots?|emails?|letters?|notices?|reports?|photos?|pictures?|videos?|bills?|receipts?|invoices?|documents?)";
+// Words that name no document: "I called to report it", "I didn't notice", "I left a message".
+const NOT_A_DOCUMENT = new RegExp(
+  `\\b(?:to|i|we|you|they|he|she|not|didn[’']?t|don[’']?t|never)\\s+(?:text|message|email|notice|report|picture|bill|document)\\b|\\b(?:left|leave|leaving)\\s+(?:\\w+\\s+){0,2}messages?\\b|\\bvoice ?messages?\\b`,
+  "gi",
+);
+// A document that isn't there has no number: "without notice", "I don't have any photos", "they never sent a letter".
+const NO_DOCUMENT = new RegExp(
+  `\\b(?:no|without|not|never|\\w+n[’']t|(?:do|did|does|have|has|had|was|were|is|are|could|would|wo|ca)nt)\\s+(?:(?!(?:the|that|this|these|those|my|our|your|his|her|their|but|and|so)\\b)\\w+\\s+){0,4}?${ANY_DOCUMENT}\\b`,
+  "gi",
+);
+/** A word that names a document. */
+export const DOCUMENT_WORD = new RegExp(`\\b${ANY_DOCUMENT}\\b`, "i");
+const THE_DOCUMENT = new RegExp(`\\b(?:the|that|this|these|those|my|our|both)\\s+(?:\\w+\\s+)?${ANY_DOCUMENT}\\b`, "i");
+
+/**
+ * The sentences of one answer that name a document and leave out its exhibit number. The number can
+ * be anywhere `givesNumberFor` finds it, or in the last exhibit named, when the words point back to
+ * it: "Exhibit 3 is from November 12. The photo shows 16 degrees." A document that can't be one of
+ * the exhibits, going by their titles, has no number to leave out.
+ */
+export function withoutNumber(said: string[], titles: string[]): string[] {
+  const theirs = DOCUMENTS.filter((kind) => titles.some((title) => kind.test(title) || !kindsIn(title, DOCUMENTS).length));
+  const names = said.map((s) => (numbered(s) ? s : s.replace(NOT_A_DOCUMENT, " ").replace(NO_DOCUMENT, " ")));
+  const kinds = names.map((s) => kindsIn(s, DOCUMENTS));
+  return said.filter((s, i) => {
+    if (numbered(s)) return false;
+    // "I have three documents." Any number in the answer says which.
+    if (!kinds[i].length) return SOME_DOCUMENT.test(names[i]) && !said.some((x) => numbered(x));
+    if (!kinds[i].some((kind) => theirs.includes(kind))) return false;
+    if (kinds[i].some((kind) => givesNumberFor(names, kind, DOCUMENTS))) return false;
+    const last = names.slice(0, i).findLastIndex((x, j) => numbered(x) || kinds[j].length > 0);
+    const pointsBack = THE_DOCUMENT.test(s) && last >= 0 && numbered(names[last]);
+    return !(pointsBack && (!kinds[last].length || kinds[last].some((kind) => kinds[i].includes(kind))));
+  });
 }

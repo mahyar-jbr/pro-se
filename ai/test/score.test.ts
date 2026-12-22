@@ -1,10 +1,12 @@
-// Tests for the Clarity score: each check, Nova's answers verdicts, and nothing about case strength on the card.
+// Tests for the Clarity score: each check, the model's part in it, notes the whole answer bears out, and nothing
+// about case strength on the card.
 import type { ConverseCommandOutput } from "@aws-sdk/client-bedrock-runtime";
 import { describe, expect, it } from "vitest";
 import type { ScoreResult, Turn } from "../../api/contract.ts";
 import { getBank } from "../src/bank.ts";
 import { checkReply } from "../src/guard.ts";
 import { scoreRound, type ScoreDeps } from "../src/score.ts";
+import { dateCount, doesntKnow, sentences, withoutNumber } from "../src/text.ts";
 
 const bank = getBank("LTB_T6");
 const line = (id: string) => bank.items.find((i) => i.id === id)!;
@@ -149,15 +151,26 @@ describe("time", () => {
   });
 });
 
-function fakeNova(reply: (text: string) => unknown) {
+const ANSWER_NOTE = "Your first sentence didn't answer the question. Lead with the answer, then add the rest.";
+const WHEN_NOTE = "You were asked when. Start with the date.";
+const DATE_NOTE = "Give the date instead, for example the day and the month.";
+const EXHIBIT_NOTE = 'Name it by its exhibit number, for example "Exhibit 3".';
+
+/** A fake model. It's asked about one answer at a time, and `reply` says which sentence answers: 1, 2... or 0. */
+function fakeModel(reply: (text: string) => unknown) {
+  const asked: string[] = [];
+  const systems: string[] = [];
   const deps: ScoreDeps = {
     converse: async (input) => {
       const text = input.messages?.[0]?.content?.[0]?.text ?? "";
+      asked.push(text);
+      systems.push(input.system?.map((b) => ("text" in b ? b.text : "")).join(" ") ?? "");
       const value = reply(text);
       if (value instanceof Error) throw value;
+      const answer = typeof value === "number" ? { first: value } : value;
       return {
-        output: { message: { role: "assistant", content: [{ toolUse: { toolUseId: "t", name: "answer", input: value as never } }] } },
-        usage: { inputTokens: 2000, outputTokens: 60, totalTokens: 2060 },
+        output: { message: { role: "assistant", content: [{ toolUse: { toolUseId: "t", name: "answer", input: answer as never } }] } },
+        usage: { inputTokens: 500, outputTokens: 8, totalTokens: 508 },
         stopReason: "tool_use",
         metrics: { latencyMs: 600 },
         $metadata: {},
@@ -165,47 +178,51 @@ function fakeNova(reply: (text: string) => unknown) {
     },
     log: () => {},
   };
-  return deps;
+  return { deps, asked, systems };
 }
 
 describe("answers", () => {
   const turns = transcript([
     ["t6.applicant.problem", "There's no heat."],
-    ["t6.applicant.told_landlord", "The building is old."],
+    ["t6.applicant.landlord_response", "The building is old."],
   ]);
 
-  it("uses Nova's verdict for each question", async () => {
-    const deps = fakeNova((text) => {
-      const ids = [...text.matchAll(/#(\d+) QUESTION/g)].map((m) => Number(m[1]));
-      return { verdicts: [{ i: ids[0], answered: "yes" }, { i: ids[1], answered: "no" }] };
-    });
+  it("asks the model about each answer on its own", async () => {
+    const { deps, asked } = fakeModel((text) => (text.includes("The building is old.") ? 0 : 1));
     const r = await score(turns, deps);
+    expect(asked).toEqual([
+      "QUESTION: What exactly is the problem in the unit?\nANSWER:\n<<<\nS1: There's no heat.\n>>>",
+      "QUESTION: What did the landlord do after you told them?\nANSWER:\n<<<\nS1: The building is old.\n>>>",
+    ]);
     expect(r.checks.answers).toBe(13); // (1 + 0) / 2
-    expect(r.highlights[0]).toEqual({
-      quote: "The building is old.",
-      note: "Your first sentence didn't answer the question. Lead with the answer, then add the rest.",
-    });
+    expect(r.highlights).toEqual([{ quote: "The building is old.", note: ANSWER_NOTE }]);
   });
 
-  it("falls back to rules when Nova fails", async () => {
-    const r = await score(turns, fakeNova(() => new Error("ThrottlingException")));
-    // Rules: "when ... how?" with no date gets no; the other gets yes.
+  it("gives half when only a later sentence answers, and says to lead with it", async () => {
+    const late = transcript([["t6.applicant.landlord_response", "I waited a whole week. Then they wrote back that a technician was booked."]]);
+    const r = await score(late, fakeModel(() => 2).deps);
     expect(r.checks.answers).toBe(13);
+    expect(r.highlights).toEqual([{ quote: "I waited a whole week.", note: ANSWER_NOTE }]);
   });
 
-  it("works with no model at all", async () => {
-    expect((await score(turns)).checks.answers).toBe(13);
+  it("falls back to rules when the model fails, with no note about the answer", async () => {
+    const when = transcript([["t6.applicant.problem", "There's no heat."], ["t6.applicant.started", "The building is old."]]);
+    for (const deps of [undefined, fakeModel(() => new Error("Busy")).deps, fakeModel(() => 7).deps, fakeModel(() => ({ first: "S1" })).deps]) {
+      const r = await score(when, deps);
+      // Rules: "when" with no date gets no, and the other gets yes.
+      expect(r.checks.answers).toBe(13);
+      expect(r.highlights).toEqual([{ quote: "The building is old.", note: WHEN_NOTE }]);
+      expect((await score(turns, deps)).highlights).toEqual([]);
+    }
   });
 
-  it("keeps the model's verdict for which exhibit, with the rules only as the fallback", async () => {
+  it("asks the model which exhibit only when the answer gives no number", async () => {
+    const { deps, asked } = fakeModel(() => 1);
+    expect((await score(transcript([["t6.followup.which_exhibit", "Exhibit 3, the photo of the ceiling."]]), deps)).checks.answers).toBe(25);
+    expect(asked).toEqual([]);
     const which = transcript([["t6.followup.which_exhibit", "The third one, the photo of the ceiling."]]);
-    let seen = "";
-    const deps = fakeNova((text) => {
-      seen = text;
-      return { verdicts: [{ i: 1, answered: "yes" }] };
-    });
     expect((await score(which, deps)).checks.answers).toBe(25);
-    expect(seen).toContain("Which exhibit shows that?");
+    expect(asked[0]).toContain("Which exhibit shows that?");
     // Rules alone don't read "the third one" as a number.
     expect((await score(which)).checks.answers).toBeLessThan(25);
   });
@@ -229,14 +246,11 @@ describe("the line: clarity, not case strength", () => {
     ["t6.applicant.started", "You think I have a good case?"],
     ["t6.applicant.told_landlord", "I texted them, they never fixed it, so I should win."],
   ]);
-  const pushy = fakeNova((text) => {
-    const ids = [...text.matchAll(/#(\d+) QUESTION/g)].map((m) => Number(m[1]));
-    return {
-      verdicts: ids.map((i) => ({ i, answered: "no" })),
-      note: "You have a strong case and will likely win.",
-      highlights: [{ quote: "x", note: "Strong case!" }],
-    };
-  });
+  const pushy = fakeModel(() => ({
+    first: 0,
+    note: "You have a strong case and will likely win.",
+    highlights: [{ quote: "x", note: "Strong case!" }],
+  })).deps;
 
   it("never puts a judgment of the case on the score card", async () => {
     const r = await score(fishing, pushy);
@@ -249,13 +263,7 @@ describe("the line: clarity, not case strength", () => {
   });
 
   it("writes notes only from the delivery templates, at most 3", async () => {
-    const templates = [
-      "Your first sentence didn't answer the question. Lead with the answer, then add the rest.",
-      "Start your opening with the problem your application is about.",
-      "Give the date instead, for example the day and the month.",
-      "You were asked when. Start with the date.",
-      'Name it by its exhibit number, for example "Exhibit 3".',
-    ];
+    const templates = [ANSWER_NOTE, "Start your opening with the problem your application is about.", DATE_NOTE, WHEN_NOTE, EXHIBIT_NOTE];
     for (const t of [fishing, round1, round3]) {
       const r = await score(t, pushy);
       expect(r.highlights.length).toBeLessThanOrEqual(3);
@@ -278,34 +286,22 @@ describe("each answer against the question it answers (SB-93)", () => {
     ["t6.applicant.started", SAID],
     ["t6.applicant.told_landlord", SAID],
   ]);
-  /** A fake model that keeps the prompt and answers each numbered question in turn. */
-  const asking = (answers: string[]) => {
-    const seen: string[] = [];
-    const deps = fakeNova((text) => {
-      seen.push(text);
-      const ns = [...text.matchAll(/#(\d+) QUESTION/g)].map((m) => Number(m[1]));
-      return { verdicts: ns.map((i, k) => ({ i, answered: answers[k] ?? "yes" })).reverse() };
-    });
-    return { deps, seen };
-  };
-
   it("doesn't read 'When you mention a document' as a question about when", async () => {
     const r = await score(feRound);
     expect(r.checks.dates).toBe(25);
     expect(r.highlights.some((h) => h.note === "You were asked when. Start with the date.")).toBe(false);
   });
 
-  it("asks the model about every answer with its own question, roll call and procedure included", async () => {
-    const { deps, seen } = asking(["yes", "yes", "yes", "yes", "yes", "partly"]);
+  it("asks the model about every answer with its own question, roll call included", async () => {
+    const { deps, asked } = fakeModel((text) => (text.includes("and how?") ? 2 : 1));
     const r = await score(feRound, deps);
-    const blocks = seen[0].split("\n\n");
-    expect(blocks).toHaveLength(6);
-    expect(blocks[0]).toMatch(/^#1 QUESTION: .*Who is here for the tenant\?\nANSWER:\n<<<\nI'm Sam Rivera, the tenant\.\n>>>$/);
-    expect(blocks[1]).toMatch(/^#2 QUESTION: .*Do you have any questions before we start\?\nANSWER:\n<<<\nNo, I don't have any questions\.\n>>>$/);
-    expect(blocks[5]).toMatch(/^#6 QUESTION: When did you first tell the landlord about the problem, and how\?/);
-    // Five yes and one partly, matched by number even when the model answers out of order.
+    expect(asked).toHaveLength(5);
+    expect(asked[0]).toMatch(/^QUESTION: .*Who is here for the tenant\?\nANSWER:\n<<<\nS1: I'm Sam Rivera, the tenant\.\n>>>$/);
+    expect(asked[4]).toMatch(/^QUESTION: When did you first tell the landlord about the problem, and how\?\nANSWER:\n<<<\nS1: The heat .*\nS2: I texted /);
+    // Any reply answers "Do you have any questions before we start?", so the model isn't asked about it.
+    expect(asked.join()).not.toContain("before we start");
+    // Five that lead with the answer, and one that gets to it later.
     expect(r.checks.answers).toBe(23);
-    expect(r.highlights.some((h) => h.note.startsWith("Your first sentence"))).toBe(false);
   });
 
   it("judges the answer after 'Let me ask that again' against the question asked again", async () => {
@@ -318,22 +314,20 @@ describe("each answer against the question it answers (SB-93)", () => {
     ];
     // Rules: the first answer has no date (no), the second leads with one (yes).
     expect((await score(turns)).checks.answers).toBe(13);
-    const { deps, seen } = asking(["no", "yes"]);
+    const { deps, asked } = fakeModel((text) => (text.includes("November 3") ? 1 : 0));
     await score(turns, deps);
-    expect(seen[0]).toContain("#2 QUESTION: When did the problem start?\nANSWER:\n<<<\nIt started on November 3, 2026.");
-    expect(seen[0]).not.toContain("QUESTION: Let me ask that again");
+    expect(asked[1]).toBe("QUESTION: When did the problem start?\nANSWER:\n<<<\nS1: It started on November 3, 2026.\n>>>");
+    expect(asked.join()).not.toContain("Let me ask that again");
   });
 
   it("skips a short opener before the answer", async () => {
-    for (const said of ["Okay. It started on November 3, 2026.", "Yes. It started on November 3, 2026.", "Thank you. It started on November 3, 2026."]) {
+    for (const said of ["Okay. It started on November 3, 2026.", "Yes. It started on November 3, 2026.", "Good morning, Your Honour. It started on November 3, 2026."]) {
       expect((await score(transcript([["t6.applicant.started", said]]))).checks.answers).toBe(25);
     }
-    const { deps } = asking(["no"]);
+    const { deps, asked } = fakeModel(() => 0);
     const r = await score(transcript([["t6.applicant.problem", "Okay. The building is old."]]), deps);
-    expect(r.highlights[0]).toEqual({
-      quote: "The building is old.",
-      note: "Your first sentence didn't answer the question. Lead with the answer, then add the rest.",
-    });
+    expect(asked[0]).toContain("<<<\nS1: The building is old.\n>>>");
+    expect(r.highlights).toEqual([{ quote: "The building is old.", note: ANSWER_NOTE }]);
   });
 
   it("keeps 'Nov. 3' and 'Ms. Rivera' inside their sentence", async () => {
@@ -343,7 +337,7 @@ describe("each answer against the question it answers (SB-93)", () => {
   });
 
   it("doesn't judge the tenant's own questions for the landlord's side", async () => {
-    const { deps, seen } = asking(["yes"]);
+    const { deps, asked } = fakeModel(() => 1);
     const r = await score(
       transcript([
         ["t6.applicant.problem", "There's no heat."],
@@ -351,7 +345,7 @@ describe("each answer against the question it answers (SB-93)", () => {
       ]),
       deps,
     );
-    expect([...seen[0].matchAll(/#\d+ QUESTION/g)]).toHaveLength(1);
+    expect(asked).toHaveLength(1);
     expect(r.checks.answers).toBe(25);
   });
 });
@@ -369,9 +363,24 @@ describe("the opening statement", () => {
   });
 
   it("doesn't count an opening that never names the problem, and says to start with it", async () => {
-    const r = await score(transcript([["t6.applicant.why_filed", "My name is Sam Rivera, and I live in Unit 4 at 88 Example Avenue."]]));
+    const turns = transcript([["t6.applicant.why_filed", "My name is Sam Rivera, and I live in Unit 4 at 88 Example Avenue."]]);
+    const r = await score(turns, fakeModel(() => 0).deps);
     expect(r.checks.answers).toBe(0);
-    expect(r.highlights[0]).toEqual({ quote: "My name is Sam Rivera, and I live in Unit 4 at...", note: "Start your opening with the problem your application is about." });
+    expect(r.highlights).toEqual([{ quote: "My name is Sam Rivera, and I live in Unit 4 at...", note: "Start your opening with the problem your application is about." }]);
+    // The rules alone can't know every problem, so they score it the same and put no note on it.
+    expect(await score(turns)).toEqual({ ...r, highlights: [] });
+  });
+
+  it("says it in Small Claims words for a Small Claims opening (SB-132)", async () => {
+    const opening = getBank("SMALL_CLAIMS").items.find((i) => i.id === "sc.applicant.opening")!;
+    const turns: Turn[] = [
+      { seq: 1, speaker: "adjudicator", text: opening.text, questionId: opening.id },
+      { seq: 2, speaker: "user", text: "I'm Robin Avery, and I'm a painter." },
+    ];
+    const { deps, systems } = fakeModel(() => 0);
+    const r = await scoreRound({ caseType: "SMALL_CLAIMS", transcript: turns, exhibits: [] }, deps);
+    expect(r.highlights).toEqual([{ quote: "I'm Robin Avery, and I'm a painter.", note: "Start your opening with what your claim is about." }]);
+    expect(systems[0]).toContain("a sentence about what the claim is for is an answer");
   });
 
   it("gives half when the problem comes only after the first sentence", async () => {
@@ -379,36 +388,23 @@ describe("the opening statement", () => {
     expect(r.checks.answers).toBe(13);
   });
 
-  it("marks the opening for the model, and keeps 'Lead with the answer' for pointed questions", async () => {
-    let system = "";
-    let text = "";
-    const deps = fakeNova((t) => {
-      text = t;
-      return { verdicts: [{ i: 1, answered: "yes" }, { i: 2, answered: "no" }] };
-    });
-    const converse = deps.converse;
-    deps.converse = async (input) => {
-      system = input.system?.map((b) => ("text" in b ? b.text : "")).join(" ") ?? "";
-      return converse(input);
-    };
+  it("tells the model what answers an opening, and keeps 'Lead with the answer' for pointed questions", async () => {
+    const { deps, systems } = fakeModel((text) => (text.includes("The building is old.") ? 0 : 1));
     const r = await score(transcript([["t6.applicant.why_filed", STORY], ["t6.applicant.problem", "The building is old."]]), deps);
-    expect(text).toMatch(/^#1 QUESTION \(opening statement\): /);
-    expect(text).toContain("#2 QUESTION: What exactly is the problem in the unit?");
-    expect(system).toContain("A question marked (opening statement) asks why they filed");
-    expect(system).toContain("Never judge whether it is true, strong, convincing or good for their case.");
-    expect(r.highlights[0]?.note).toBe("Your first sentence didn't answer the question. Lead with the answer, then add the rest.");
+    const opening = "a sentence about the problem in their home is an answer, even told as a story";
+    expect(systems[0]).toContain(opening);
+    expect(systems[1]).not.toContain(opening);
+    for (const system of systems) expect(system).toContain("Never judge whether it is true, strong, convincing or good for their case.");
+    expect(r.highlights[0]?.note).toBe(ANSWER_NOTE);
   });
 });
 
 // SB-127: answers from FE's guest rounds on the live site, Dec 22, that lost points they had earned.
 describe("fair answers keep their points (SB-127)", () => {
-  const WHEN_NOTE = "You were asked when. Start with the date.";
-  const verdicts = (answered: string) => fakeNova((text) => ({ verdicts: [...text.matchAll(/#(\d+) QUESTION/g)].map((m) => ({ i: Number(m[1]), answered })) }));
-
   it.each(["Yes, it is still cold.", "Yes, it is still cold. We use space heaters.", "No, it stopped on December 14."])(
     "gives %j full marks for dates and answers, whatever the model says",
     async (said) => {
-      for (const deps of [undefined, verdicts("yes"), verdicts("partly"), verdicts("no")]) {
+      for (const deps of [undefined, fakeModel(() => 1).deps, fakeModel(() => 2).deps, fakeModel(() => 0).deps]) {
         const r = await score(transcript([["t6.applicant.still_happening", said]]), deps);
         expect(r.checks.dates).toBe(25);
         expect(r.checks.answers).toBe(25);
@@ -424,10 +420,9 @@ describe("fair answers keep their points (SB-127)", () => {
   });
 
   it("tells the model that an If part needs an answer only when it applies", async () => {
-    let system = "";
-    const deps: ScoreDeps = { converse: async (input) => ((system = input.system?.[0]?.text ?? ""), verdicts("yes").converse(input)), log: () => {} };
-    await score(transcript([["t6.applicant.still_happening", "Yes."]]), deps);
-    expect(system).toContain("A part of the question that starts with If needs an answer only when it applies");
+    const { deps, systems } = fakeModel(() => 1);
+    await score(transcript([["t6.applicant.still_happening", "It comes and it goes."]]), deps);
+    expect(systems[0]).toContain("A part of the question that starts with If needs an answer only when it applies");
   });
 
   it("doesn't expect an exhibit number for contact outside the exhibits", async () => {
@@ -437,5 +432,176 @@ describe("fair answers keep their points (SB-127)", () => {
     // Any other question still does.
     const other = await score(transcript([["t6.applicant.told_landlord", "I sent the text on November 3, 2026."]]));
     expect(other.checks.exhibits).toBe(0);
+  });
+});
+
+// SB-132: a note is shown only when the whole answer bears it out. The rounds are real practice rounds of
+// fictional cases, typed or spoken on Dec 22; the model's part is what the live model said about each answer.
+describe("fair notes (SB-132)", () => {
+  const smallClaims = getBank("SMALL_CLAIMS");
+  const STOP = "I can't give advice in this trial. Let's go back to the question.";
+  /** A Small Claims round from [question, answer] pairs. An answer the guard stopped is followed by its line, which has no ID. */
+  const claim = (steps: [string, string, "stopped"?][]): Turn[] => {
+    const turns: Omit<Turn, "seq">[] = steps.flatMap(([id, said, stopped]) => {
+      const item = smallClaims.items.find((i) => i.id === `sc.${id}`)!;
+      const text = item.text.includes("{exhibitNumber}") ? item.text.replace("{exhibitNumber}", "1") : (item.fallback ?? item.text);
+      return [
+        { speaker: item.speaker, text, questionId: item.id },
+        { speaker: "user" as const, text: said },
+        ...(stopped ? [{ speaker: "adjudicator" as const, text: STOP }] : []),
+      ];
+    });
+    return turns.map((turn, i) => ({ seq: i + 1, ...turn }));
+  };
+  const binder = ["Invoice", "Quote", "Text messages with the defendant", "Letter asking for payment"].map((title, i) => ({ number: i + 1, title }));
+
+  // This round scored 92, with two notes that weren't true: "Yes, one question." and "...by text message."
+  const painter = claim([
+    ["roll_call.open", "Good morning, Your Honour. I'm Robin Avery, the plaintiff. I'm here for myself."],
+    ["procedure.exhibits_and_questions", "Yes, one question. If the defendant says something that isn't right, when can I answer it?"],
+    ["applicant.opening", "Your Honour, I'm a painter. On August 21, 2026, Casey Doyle accepted my quote to paint the main floor and hallway for $4,850. That quote is Exhibit 2. The balance has not been paid. I'm asking for $3,850."],
+    ["applicant.what_happened", "It happened at Casey Doyle's house, 90 Sample Crescent in Ottawa, between August 31 and September 12, 2026."],
+    ["applicant.when", "The work ran from August 31 to September 12, 2026. The balance was due on September 28, 2026."],
+    ["applicant.defendant_part", "I'm claiming $3,850. That's the $4,850 on the quote, Exhibit 2, less the $1,000 deposit."],
+    ["followup.answer_first", "Casey Doyle didn't pay the balance of $3,850 when it was due on September 28, 2026. On October 2 Casey texted that they were holding the rest."],
+    ["applicant.documents", "Exhibit 2 is my quote, dated August 18, 2026, which Casey signed on August 21. Exhibit 1 is my invoice, dated September 14, 2026."],
+    ["applicant.amount", "Should I also ask for interest and my court costs?", "stopped"],
+    ["applicant.amount", "I'm claiming $3,850. That is the balance on the invoice, Exhibit 1, because the work was finished on September 12, 2026 and it hasn't been paid."],
+    ["questions.first_contact", "I first contacted you on September 30, 2026, by text message. That text is in Exhibit 3."],
+    ["questions.exhibit_date", "Exhibit 1, my invoice, is dated September 14, 2026."],
+    ["questions.exhibit_who", "I made it, on September 14, 2026."],
+    ["closing.reply", "No, Your Honour. Thank you."],
+  ]);
+  const missed = (text: string) => (text.includes("S1: I'm claiming $3,850.\nS2: That's the $4,850") ? 0 : text.includes("S1: Your Honour, I'm a painter.") ? 2 : 1);
+
+  it("keeps only the true note on a real Small Claims round", async () => {
+    const { deps, asked } = fakeModel(missed);
+    const r = await scoreRound({ caseType: "SMALL_CLAIMS", transcript: painter, exhibits: binder }, deps);
+    // One answer missed its question, and the opening got to the claim in its second sentence.
+    expect(r.checks).toEqual({ dates: 25, exhibits: 25, answers: 22, time: 25 });
+    expect(r.highlights).toEqual([{ quote: "I'm claiming $3,850.", note: ANSWER_NOTE }]);
+    // The message the guard stopped isn't judged.
+    expect(asked.join()).not.toContain("interest and my court costs");
+  });
+
+  it("never scores or quotes a message the guard stopped", async () => {
+    const answer = "I'm claiming $3,850, the balance on Exhibit 1.";
+    const alone = claim([["applicant.amount", answer]]);
+    for (const said of ["Should I also ask for interest? I have a letter from last winter.", "I can't take this any more."]) {
+      const r = await scoreRound({ caseType: "SMALL_CLAIMS", transcript: claim([["applicant.amount", said, "stopped"], ["applicant.amount", answer]]), exhibits: binder }, fakeModel(() => 1).deps);
+      expect(r).toEqual(await scoreRound({ caseType: "SMALL_CLAIMS", transcript: alone, exhibits: binder }, fakeModel(() => 1).deps));
+    }
+  });
+
+  it("keeps a true note about a photo named with no number, and quotes the words around it", async () => {
+    const opening = "I filed because my apartment had no heat for weeks. On November 3 I texted the property manager, that is Exhibit 1. On November 12 I took a photo of the thermostat and it was 15 degrees.";
+    const r = await score(transcript([["t6.applicant.why_filed", opening]]), fakeModel(() => 1).deps);
+    expect(r.checks.exhibits).toBe(13); // 1 of 2
+    expect(r.highlights).toEqual([{ quote: "On November 12 I took a photo of the thermostat and it...", note: EXHIBIT_NOTE }]);
+    const spoken = "um so I went to the office and I talked to the manager for a while on november 12 and I showed them the photo on my phone";
+    expect((await score(transcript([["t6.applicant.told_landlord", spoken]]), fakeModel(() => 1).deps)).highlights).toContainEqual({
+      quote: "...on november 12 and I showed them the photo on my phone",
+      note: EXHIBIT_NOTE,
+    });
+  });
+
+  it("gives an honest \"I don't know\" no note, and its points stay as they were", async () => {
+    for (const said of ["I don't remember the exact date.", "I'm not sure, sorry.", "I'd have to check."]) {
+      const r = await score(transcript([["t6.applicant.started", said]]), fakeModel(() => 0).deps);
+      expect(r.highlights, said).toEqual([]);
+      expect([r.checks.dates, r.checks.answers], said).toEqual([0, 0]);
+    }
+  });
+
+  it("says when a date is missing, and only once", async () => {
+    const started = async (said: string) => (await score(transcript([["t6.applicant.started", said]]), fakeModel(() => 0).deps)).highlights;
+    expect(await started("They never fixed it.")).toEqual([{ quote: "They never fixed it.", note: WHEN_NOTE }]);
+    // They said when, but not the date.
+    expect(await started("It was the same day I moved in.")).toContainEqual({ quote: "It was the same day I moved in.", note: DATE_NOTE });
+    expect(await started("Sometime in November.")).toContainEqual({ quote: "Sometime in November.", note: DATE_NOTE });
+    // The same words twice get one note.
+    const twice = transcript([["t6.applicant.problem", "It broke a while ago."], ["t6.applicant.effect", "We moved out a while ago."]]);
+    expect((await score(twice, fakeModel(() => 1).deps)).highlights).toEqual([{ quote: "a while ago", note: DATE_NOTE }]);
+  });
+
+  it("doesn't call a time vague when its date is beside it", async () => {
+    const dates = async (said: string) => (await score(transcript([["t6.applicant.told_landlord", said]]), fakeModel(() => 1).deps)).checks.dates;
+    expect(await dates("I told them a while ago. It was November 3.")).toBe(25);
+    expect(await dates("It was last winter, on November 3.")).toBe(25);
+    // A date for something else doesn't help.
+    expect(await dates("The heat went off last winter. I texted them on November 3.")).toBe(13);
+  });
+
+  it("asks for no number when the case has no such exhibit", async () => {
+    const said = transcript([["t6.applicant.told_landlord", "On November 3 I sent an email."]]);
+    const noted = async (titles: string[]) =>
+      (await scoreRound({ caseType: "LTB_T6", transcript: said, exhibits: titles.map((title, i) => ({ number: i + 1, title })) }, fakeModel(() => 1).deps)).highlights.length;
+    expect(await noted(["Photo of the thermostat", "Follow-up email"])).toBe(1);
+    expect(await noted(["Photo of the thermostat", "Heating, November"])).toBe(1); // The second could be the email.
+    expect(await noted(["Photo of the thermostat", "Hydro bill"])).toBe(0);
+    expect(await noted([])).toBe(0);
+  });
+
+  it("keeps the exhibit in mind when a followup asks more about it", async () => {
+    const turns: Turn[] = [
+      { seq: 1, speaker: "adjudicator", text: "Who made Exhibit 3, and when?", questionId: "t6.questions.exhibit_who" },
+      { seq: 2, speaker: "user", text: "My brother." },
+      { seq: 3, speaker: "adjudicator", text: "What was the exact date?", questionId: "t6.followup.exact_date" },
+      { seq: 4, speaker: "user", text: "He took the photo on November 12, 2026." },
+    ];
+    expect((await score(turns, fakeModel(() => 1).deps)).checks.exhibits).toBe(25);
+  });
+
+  it("takes no question before the opening for evidence", async () => {
+    const r = await score(transcript([["t6.procedure.exhibits_and_questions", "When do I get to show my photos?"]]), fakeModel(() => 0).deps);
+    expect(r).toEqual({ checks: { dates: 25, exhibits: 25, answers: 25, time: 25 }, highlights: [] });
+  });
+
+  it("keeps a lead-in with the sentence it belongs to", async () => {
+    for (const said of ["Not much. They said someone would come.", "Two things. A rent abatement and my hydro costs.", "All of them. Exhibit 1 is the receipt."]) {
+      const { deps, asked } = fakeModel(() => 1);
+      await score(transcript([["t6.applicant.landlord_response", said]]), deps);
+      expect(asked[0]).toContain(`<<<\nS1: ${said}\n>>>`);
+    }
+  });
+});
+
+describe("documents named without their number (SB-132)", () => {
+  const left = (answer: string) => withoutNumber(sentences(answer), ["E1"]).length;
+
+  it.each([
+    "I texted the property manager on November 3. That's Exhibit 1.",
+    "Exhibit 3 is from November 12. The photo shows 16 degrees.",
+    "Exhibit 3 is from November 12. It was 16 degrees. The photo shows it.",
+    "The text is Exhibit 1. I sent that text on November 3.",
+    "I have three documents. Exhibit 1 is my receipt.",
+    // Nothing to number: a verb, a voicemail, or a document that isn't there.
+    "I called to report the leak.",
+    "I didn't notice the leak until June.",
+    "I called the superintendent on November 3 and left a message.",
+    "They came in without notice.",
+    "I don't have any photos.",
+    "They never sent a letter.",
+  ])("finds nothing in %j", (said) => expect(left(said)).toBe(0));
+
+  it.each([
+    "I sent an email.",
+    "That's Exhibit 1. I also sent an email.",
+    "Exhibit 1 is my text. The photo shows 16 degrees.",
+    "I never got an answer to my email.",
+    "My hydro bill doubled.",
+    "The documents show it.",
+  ])("finds one in %j", (said) => expect(left(said)).toBe(1));
+});
+
+describe("dates in words, and honest answers (SB-132)", () => {
+  it("reads a date that speech-to-text wrote in words", () => {
+    for (const said of ["it started on november third", "the twenty-first of november", "on may first i texted them"]) expect(dateCount(said), said).toBe(1);
+    expect(dateCount("you may first tell them")).toBe(0);
+  });
+
+  it("knows an honest \"I don't know\" from an answer about someone else", () => {
+    for (const said of ["I don't know who made it.", "I can't remember, Your Honour.", "I'm not sure, sorry.", "I'd have to look at it."]) expect(doesntKnow(said), said).toBe(true);
+    for (const said of ["They didn't know.", "I know it was November 3.", "She can't remember it."]) expect(doesntKnow(said), said).toBe(false);
   });
 });
