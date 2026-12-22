@@ -43,10 +43,10 @@ Every open ticket: who owns it, what it needs first, and where it stands. For ph
 | 🧭 Coordination | Mahyar | 1 | 0 of 1 |
 | ☁️ Hosting | Mahyar | 2 | 2 of 2 |
 | 🤖 AI | Mahyar | 6 | 4 of 6 |
-| 🎨 Front end | Mahyar | 13 | 9 of 13 |
+| 🎨 Front end | Mahyar | 13 | 10 of 13 |
 | 🗄️ Backend and data | Kasra | 1 | 0 of 1 |
 | 📣 Testers and writing | Kasra | 1 | 0 of 1 |
-| **Total** | | **24** | **15 of 24** |
+| **Total** | | **24** | **16 of 24** |
 
 | State | ID | Task | Owner | Size | Needs | Due | Done when |
 |---|---|---|---|---|---|---|---|
@@ -70,7 +70,7 @@ Every open ticket: who owns it, what it needs first, and where it stands. For ph
 | ✅ | SB-125 | 🎨 Two clearer lines in a round | Mahyar | S | SB-122 | Dec 22 | An answer over 4,000 characters isn't sent: the answer box says "That answer is too long to send. Shorten it, then send it again." until it's short enough, a spoken one opens in the box with all its words, and screen readers hear the message; after an interruption, the line under the mic says "Tap the mic to go on.", and on a laptop that line is centred under the mic; a message about one round's answer isn't there when the next round begins; Mahyar approves both lines; tests fail on today's code; checked in Chromium and WebKit on phone and laptop sizes |
 | ⬜ | SB-126 | 🤖 The adjudicator listens | Mahyar | M | SB-127 | Dec 28 | When the opening or an earlier answer already covers a question from the bank, the adjudicator skips it or asks for what's still missing, such as the exhibit number; a sample round with a complete opening reaches the score in about 10 answers instead of 19; code still runs the hearing, every spoken line stays sourced, and the score still counts what was said in the opening; T6 and Small Claims both have it; tests come from real practice rounds, and the full guard set passes on the live model |
 | ✅ | SB-127 | 🤖 Fair answers are treated fairly | Mahyar | S | none | Dec 23 | A real question for the other side gets an answer instead of "Let's keep to the hearing."; "Yes, it is still cold" counts as a full answer when asked if the problem goes on; an answer that already gives the date isn't asked for it again; tests come from real practice rounds, and the full guard set passes on the live model |
-| 👀 | SB-128 | 🎨 The question stays in view | Mahyar | S | none | Dec 23 | When it's the person's turn, the question they have to answer is fully in view above the answer box, after the first answer, after every long reply and after "Will I win?"; checked at 1366x650, 1440x790, 1512x860, 1728x990 and on phones in Chromium and WebKit; no new words |
+| ✅ | SB-128 | 🎨 The question stays in view | Mahyar | S | none | Dec 23 | When it's the person's turn, the question they have to answer is fully in view above the answer box, after the first answer, after every long reply and after "Will I win?"; checked at 1366x650, 1440x790, 1512x860, 1728x990 and on phones in Chromium and WebKit; no new words |
 | 🔨 | SB-129 | 🎨 Who it's for, who you're playing and how long it takes | Mahyar | S | SB-128 | Dec 23 | The landing says Pro Se is for people in Ontario; before the sample case it says who the person is playing; before any round it says about how long it takes and that they can end early and still get a score; End the round is a visible button; in words Mahyar approves |
 | ⬜ | SB-130 | 🎨 The small things a judge trips on | Mahyar | S | SB-129 | Dec 28 | On phones, Looks right is easy to reach; on the score page, the pack button comes before the tester questions; no new words |
 | ⬜ | SB-131 | 🤖 The other side sticks to the case | Mahyar | S | SB-126 | Dec 28 | In both kinds of case, the landlord's representative or the defendant never states a fact that isn't in the case facts, the timeline or the question bank, and uses a fallback line when it doesn't know; repeated plays on the live model count made-up facts before and after; the full guard set passes |
