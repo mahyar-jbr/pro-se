@@ -43,10 +43,10 @@ Every open ticket: who owns it, what it needs first, and where it stands. For ph
 | 🧭 Coordination | Mahyar | 1 | 0 of 1 |
 | ☁️ Hosting | Mahyar | 2 | 2 of 2 |
 | 🤖 AI | Mahyar | 8 | 4 of 8 |
-| 🎨 Front end | Mahyar | 13 | 10 of 13 |
-| 🗄️ Backend and data | Kasra | 1 | 0 of 1 |
+| 🎨 Front end | Mahyar | 14 | 10 of 14 |
+| 🗄️ Backend and data | Kasra | 2 | 0 of 2 |
 | 📣 Testers and writing | Kasra | 1 | 0 of 1 |
-| **Total** | | **26** | **16 of 26** |
+| **Total** | | **28** | **16 of 28** |
 
 | State | ID | Task | Owner | Size | Needs | Due | Done when |
 |---|---|---|---|---|---|---|---|
@@ -76,6 +76,8 @@ Every open ticket: who owns it, what it needs first, and where it stands. For ph
 | ⬜ | SB-131 | 🤖 The other side sticks to the case | Mahyar | S | SB-126 | Dec 28 | In both kinds of case, the landlord's representative or the defendant never states a fact that isn't in the case facts, the timeline or the question bank, and uses a fallback line when it doesn't know; repeated plays on the live model count made-up facts before and after; the full guard set passes |
 | ⬜ | SB-132 | 🤖 The score's notes are fair | Mahyar | S | SB-126 | Dec 24 | A note on the Clarity card shows only when the whole answer supports it, the sentences around it included, so nobody is told to name an exhibit they named in the next sentence; with nothing true to say, there are fewer notes or none; tests come from real practice rounds |
 | ⬜ | SB-133 | 🤖 A question before the start gets an answer | Mahyar | S | SB-132 | Dec 24 | When the person answers "Do you have any questions before we start?" with a real question, the adjudicator replies in words Mahyar approves; "No" moves straight on; an advice question still gets the referral; T6 and Small Claims both have it |
+| ⬜ | SB-134 | 🗄️ Same-day events keep their order | Mahyar | S | SB-131 | Dec 28 | Timeline events on the same day stay in the order they were added, before and after a save, on screen, in the round and in the hearing pack; a test covers it |
+| ⬜ | SB-135 | 🎨 A stuck sound never stops the round | Mahyar | S | SB-130 | Dec 28 | If a spoken line's sound never ends, the round moves on by itself with the caption showing, and nobody has to press Skip; no new words; a test covers it |
 
 ## Next: freeze and submission (Jan 4 to 14)
 
