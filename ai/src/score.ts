@@ -213,6 +213,23 @@ const First = z.object({ first: z.number().int().min(0) });
 /** yes: the first sentence answers. late: only a later one does. no: none does. */
 type Answered = "yes" | "late" | "no";
 
+// "Good morning, my name is Sam Rivera." "I'm the plaintiff." The usual way into an opening.
+const GREETING_OR_ROLE =
+  /^(?:good (?:morning|afternoon)|hello|hi|thank(?:s| you))\b|\bmy name(?:[’']s| is)\b|\b(?:i[’']?m|i am|this is) the (?:tenant|plaintiff|applicant)\b/i;
+// "I'm Sam Rivera", by its capital letter, and not "I'm not sure".
+const GIVES_NAME = /\b(?:[Ii][’']?m|[Ii] am|[Tt]his is) [A-Z][a-z]/;
+const introduces = (s: string) => GREETING_OR_ROLE.test(s) || GIVES_NAME.test(s);
+
+/**
+ * What it's worth that sentence `first` is the first one to answer. An opening has two sentences to say
+ * what it's about, not counting a greeting or a name: people are taught to open that way.
+ */
+function answeredAt(first: number, said: string[], opening: boolean): Answered {
+  if (!first) return "no";
+  const before = said.slice(0, first - 1).filter((s) => !opening || !introduces(s)).length;
+  return before <= (opening ? 1 : 0) ? "yes" : "late";
+}
+
 /** What answers an opening, in words for the model, by case type. */
 const OPENING_RULE: Record<CaseType, string> = {
   LTB_T6:
@@ -252,7 +269,7 @@ function plainlyAnswers(question: string, first: string, readable: ReadonlySet<n
  * exhibit" without its number, else yes. It keeps the score going, and it's too rough to put a note on.
  */
 function ruleVerdict(question: string, said: string[], topic?: RegExp): Answered {
-  const where = (answers: (s: string) => boolean): Answered => (answers(said[0] ?? "") ? "yes" : said.some(answers) ? "late" : "no");
+  const where = (answers: (s: string) => boolean): Answered => answeredAt(said.findIndex(answers) + 1, said, topic !== undefined);
   if (topic) return where((s) => topic.test(s));
   if (stillWants(question, said[0] ?? "") === "date") return where((s) => dateCount(s) > 0);
   if (asksWhichExhibit(question)) return "late";
@@ -297,8 +314,7 @@ async function judge(
     signal,
     log: deps.log,
   });
-  if (!ok || value.first > said.length) return undefined;
-  return value.first === 1 ? "yes" : value.first ? "late" : "no";
+  return ok && value.first <= said.length ? answeredAt(value.first, said, opening) : undefined;
 }
 
 // Answers: the adjudicator's questions in the tenant's side, the questions phase and followups, each judged
@@ -342,11 +358,12 @@ async function answersCheck(
     if (answered === "yes" || !sure) continue;
     // Nothing to say about an honest "I don't know", or twice about a missing date.
     const saysWhy = doesntKnow(said[0] ?? "") || found.some((c) => c.turn === p.index && c.note === ASKED_WHEN);
-    if (opening ? answered === "late" : saysWhy) continue;
+    if (!opening && saysWhy) continue;
     found.push({
       kind: "answer",
       turn: p.index,
-      quote: quote(said[0] ?? p.answer.text),
+      // An opening's note is never about the greeting or the name.
+      quote: quote((opening && said.find((x) => !introduces(x))) || said[0] || p.answer.text),
       note: opening
         ? (OPENING_NOTE[caseType] ?? OPENING_NOTE.LTB_T6)
         : "Your first sentence didn't answer the question. Lead with the answer, then add the rest.",

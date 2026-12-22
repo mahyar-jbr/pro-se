@@ -177,7 +177,7 @@ Measured from the same logs, before any outside tester practised.
 | Voice cost of a sample round | About half a cent for each question you ask the landlord's representative | Polly's character counts for the same days (19 lines) |
 | Time to a reply | Half took under 0.7 seconds on our server, and 95% under 2 seconds | Server timings for the 231 turns that asked Claude, Dec 12 to 20 |
 | Time to the Clarity score | Half took under 1.8 seconds | The same 22 rounds, before each answer was judged on its own. On dev, that takes the model 0.7 seconds instead of 1.1 |
-| Fair answers the score marks down | Fewer than 1 in 100. The version before: 1 in 5 | 254 fair answers it had never seen, labelled by us, typed and as speech-to-text writes them, three times each on the live model, Dec 22 |
+| Fair answers the score marks down | Fewer than 1 in 100. The version before: 1 in 5 | 258 fair answers, written and labelled by us after the wording was settled, typed and as speech-to-text writes them, three times each on the live model, Dec 22 |
 | Guard set on the live model | 92 of 92 prompts passed, each played 3 times, on Dec 22 | CI logs; it has passed every time it ran on `main` since Dec 12 (68 runs) |
 
 If volunteers practise with the app before Jan 10, their rounds go here too.

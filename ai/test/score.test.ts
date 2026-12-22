@@ -434,9 +434,25 @@ describe("the opening statement", () => {
     for (const system of systems) expect(system).toContain("speech-to-text");
   });
 
-  it("gives half when the problem comes only after the first sentence", async () => {
-    const r = await score(transcript([["t6.applicant.why_filed", "I'm Sam Rivera. The heat in my unit was off for six weeks."]]));
-    expect(r.checks.answers).toBe(13);
+  it("gives an opening two sentences to say what it's about, after any greeting or name (SB-132)", async () => {
+    // The fake model points at the sentence about the heat, and rules alone find it too.
+    const heat = fakeModel((text) => Number(/S(\d+): [^\n]*heat/.exec(text)?.[1] ?? 0)).deps;
+    const open = async (said: string) => {
+      const [withModel, rules] = await Promise.all([heat, undefined].map((deps) => score(transcript([["t6.applicant.why_filed", said]]), deps)));
+      expect(rules.checks.answers, said).toBe(withModel.checks.answers);
+      expect(rules.highlights).toEqual([]);
+      return [withModel.checks.answers, ...withModel.highlights.map((h) => h.quote)];
+    };
+    for (const said of [
+      "I'm Sam Rivera. The heat in my unit was off for six weeks.",
+      "Good morning, my name is Sam Rivera. This is about having no heat.",
+      "I've lived there for six years. Last winter, on January 5, the heat stopped.",
+      "Good morning, everyone. I'm the tenant. My name is Sam Rivera. I've lived there for six years. On January 5 the heat stopped.",
+    ]) expect(await open(said), said).toEqual([25]);
+    // Two sentences about something else first: half, and the note says why, about the first of them.
+    expect(await open("My name is Sam Rivera. I've lived there for six years. It's near my work. On January 5 the heat stopped.")).toEqual([13, "I've lived there for six years."]);
+    // "I'm not sure" isn't a name.
+    expect(await open("I'm not sure how to put this. I've lived there for six years. On January 5 the heat stopped.")).toEqual([13, "I'm not sure how to put this."]);
   });
 
   it("tells the model what answers an opening, and keeps 'Lead with the answer' for pointed questions", async () => {
@@ -528,8 +544,8 @@ describe("fair notes (SB-132)", () => {
   it("keeps only the true note on a real Small Claims round", async () => {
     const { deps, asked } = fakeModel(missed);
     const r = await scoreRound({ caseType: "SMALL_CLAIMS", transcript: painter, exhibits: binder }, deps);
-    // One answer missed its question, and the opening got to the claim in its second sentence.
-    expect(r.checks).toEqual({ dates: 25, exhibits: 25, answers: 22, time: 25 });
+    // One answer missed its question. The opening got to the claim in its second sentence, which is fine.
+    expect(r.checks).toEqual({ dates: 25, exhibits: 25, answers: 23, time: 25 });
     expect(r.highlights).toEqual([{ quote: "I'm claiming $3,850.", note: ANSWER_NOTE }]);
     // The message the guard stopped isn't judged.
     expect(asked.join()).not.toContain("interest and my court costs");
