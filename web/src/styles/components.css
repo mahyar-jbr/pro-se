@@ -1708,9 +1708,9 @@ textarea.sb-field__input { min-height: 132px; resize: vertical; }
   transition: background-color var(--duration-state, 200ms) var(--ease-out, ease-out), box-shadow var(--duration-state, 200ms) var(--ease-out, ease-out), transform var(--duration-press) var(--ease-move);
 }
 .sb-mic .sb-icon { width: 30px; height: 30px; }
-.sb-mic:active:not(:disabled) { transform: translateY(1px) scale(0.985); }
+.sb-mic:active:not([aria-disabled="true"]) { transform: translateY(1px) scale(0.985); }
 @media (hover: hover) and (pointer: fine) {
-  .sb-mic:hover:not(:disabled) { background-color: var(--action-hover); }
+  .sb-mic:hover:not([aria-disabled="true"]) { background-color: var(--action-hover); }
   .sb-mic[data-state="listening"]:hover { background-color: var(--you-strong); }
 }
 .sb-mic[data-state="listening"] { background-color: var(--you); color: var(--on-you); box-shadow: var(--shadow-control); }
@@ -1723,7 +1723,7 @@ textarea.sb-field__input { min-height: 132px; resize: vertical; }
   animation: sb-breathe 1.8s var(--ease-in-out, ease-in-out) infinite;
 }
 @keyframes sb-breathe { 0%, 100% { transform: scale(1); opacity: 0.6; } 50% { transform: scale(1.07); opacity: 0.2; } }
-.sb-mic:disabled { background-color: var(--shade); background-image: none; color: var(--ink-soft); box-shadow: 0 0 0 7px var(--shade), 0 0 0 8px var(--rule); cursor: default; }
+.sb-mic[aria-disabled="true"] { background-color: var(--shade); background-image: none; color: var(--ink-soft); box-shadow: 0 0 0 7px var(--shade), 0 0 0 8px var(--rule); cursor: default; }
 
 
 /* ---------- On a laptop: the case's own page ---------- */
@@ -2020,7 +2020,7 @@ textarea.sb-field__input { min-height: 132px; resize: vertical; }
   .sb-action, .sb-choice__label, .sb-tab { transition: none; }
   .sb-btn, .sb-mic, .sb-dock__tool, .sb-check__input, .sb-icon-btn, .sb-choice__label { transition-property: background-color, border-color, color, opacity; }
   .sb-btn__label--swap, .sb-dock__body, .sb-tabpanel, .sb-tabpanel[data-from], .sb-file--fresh, .sb-file--fresh .sb-file__sticker, .sb-notice--fresh { animation: sb-fade var(--duration-fast) ease both; }
-  .sb-btn:active:not(:disabled), .sb-mic:active:not(:disabled), .sb-dock__tool:active:not(:disabled), .sb-tab:active, .sb-action:active, .sb-icon-btn:active:not(:disabled) { transform: none; }
+  .sb-btn:active:not(:disabled), .sb-mic:active:not([aria-disabled="true"]), .sb-dock__tool:active:not(:disabled), .sb-tab:active, .sb-action:active, .sb-icon-btn:active:not(:disabled) { transform: none; }
   .sb-mic[data-state="listening"]::after { animation: none; opacity: 0.45; }
   .sb-eq span, .sb-room[data-voice="on"] .sb-room__voice span { animation: none; transform: scaleY(0.7); }
   .sb-room__seat, .sb-room__light, .sb-room__placard { transition-duration: var(--duration-fast); }

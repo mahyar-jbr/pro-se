@@ -628,6 +628,9 @@ export function AnswerDock(props: {
     );
   }
   const mic = MIC[state];
+  // The mic is only marked off, never disabled: browsers take focus from a disabled button, and then
+  // Space wouldn't open the mic for the next answer
+  const micOff = state === "waiting" || state === "speaking";
   return (
     <section className="sb-dock" aria-label="Your answer">
       <div className="sb-dock__status">
@@ -647,8 +650,8 @@ export function AnswerDock(props: {
           data-state={state}
           aria-label={mic.label}
           aria-pressed={state === "listening"}
-          disabled={state === "waiting" || state === "speaking"}
-          onClick={props.onMic}
+          aria-disabled={micOff || undefined}
+          onClick={micOff ? undefined : props.onMic}
         >
           {mic.icon}
         </button>
