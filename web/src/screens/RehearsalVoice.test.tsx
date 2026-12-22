@@ -166,8 +166,8 @@ it("listens on a tap, shows live captions, and sends the answer with how long th
 /**
  * jsdom has no layout, so this stands in for it. The lines sit one under another: cards 400px tall, theirs as tall as you
  * say, and yours 80px, with 28px more for every five words and 16px under the words. The answer box starts at 500px. On a
- * phone the window scrolls and the cover is above the record; on a laptop the record scrolls in its own page and fades
- * over its top 24px.
+ * phone the window scrolls, the cover is above the record, and the round's bar stays over the window's top 56px; on a laptop
+ * the record scrolls in its own page and fades over its top 24px.
  */
 function layOut(wide: boolean, theirs = 400) {
   let answerBox = 500;
@@ -181,7 +181,7 @@ function layOut(wide: boolean, theirs = 400) {
   const start = wide ? 100 : 300;
 
   const style = document.head.appendChild(document.createElement("style"));
-  if (wide) style.textContent = ".round__page { overflow-y: auto; padding-top: 24px }";
+  style.textContent = wide ? ".round__page { overflow-y: auto; padding-top: 24px }" : ".sb-appbar { position: fixed }";
   if (wide) vi.stubGlobal("matchMedia", (query: string) => ({ matches: true, media: query, addEventListener() {}, removeEventListener() {} }));
   vi.stubGlobal("scrollY", 0);
   vi.stubGlobal("scrollBy", (_x: number, y: number) => vi.stubGlobal("scrollY", (scrolled += y)));
@@ -202,6 +202,7 @@ function layOut(wide: boolean, theirs = 400) {
     const i = all.findIndex((line) => line.contains(this));
     if (this.matches(".round__dock")) return { top: answerBox, bottom: 700, height: 700 - answerBox } as DOMRect;
     if (this.matches(".round__page")) return { top: start, bottom: answerBox, height: answerBox - start } as DOMRect;
+    if (this.matches(".sb-appbar")) return { top: 0, bottom: 56, height: 56 } as DOMRect;
     if (i < 0) return { top: 0, bottom: 0, height: 0 } as DOMRect;
     const top = start - at() + all.slice(0, i).reduce((sum, line) => sum + height(line), 0);
     return { top, bottom: top + height(all[i]!), height: height(all[i]!) } as DOMRect;
@@ -226,10 +227,10 @@ function layOut(wide: boolean, theirs = 400) {
       answerBox = to;
       act(() => resized.forEach((tell) => tell()));
     },
-    /** The newest line with these words is whole: under the record's top edge, and above the answer box. */
+    /** The newest line with these words is whole: under the record's top edge (a phone's bar), and above the answer box. */
     inView(text: string) {
       const line = screen.getAllByText(text, { selector: ".sb-turn__text" }).at(-1)!.getBoundingClientRect();
-      return line.top >= (wide ? start + 24 : 0) && line.bottom <= answerBox;
+      return line.top >= (wide ? start + 24 : 56) && line.bottom <= answerBox;
     },
     /** How far your newest words are behind the answer box. */
     hidden: () => Math.max(0, document.querySelector(".sb-turn--listening")!.getBoundingClientRect().bottom - 16 - answerBox),
@@ -437,7 +438,7 @@ it("opens typed when typing was chosen, with Use the mic still there", async () 
   expect(screen.queryByRole("textbox")).toBeNull();
 });
 
-it("opens the exhibits from the dock while speaking your answers, and keeps More for ending the round", async () => {
+it("opens the exhibits from the dock while speaking your answers, and leaves them out of More", async () => {
   await setup();
   await startRound();
   const exhibits = await screen.findByRole("button", { name: "Your exhibits" });
@@ -447,7 +448,7 @@ it("opens the exhibits from the dock while speaking your answers, and keeps More
   expect(within(sheet).getAllByRole("listitem")).toHaveLength(6);
   await userEvent.keyboard("{Escape}");
   await vi.waitFor(() => expect(screen.queryByRole("dialog", { name: "Your exhibits" })).toBeNull());
-  // The bar's More ends the round; the exhibits live in the dock now, not twice
+  // More can end the round too, like the bar's own button; the exhibits live in the dock now, not twice
   await userEvent.click(screen.getByRole("button", { name: "More" }));
   const more = await screen.findByRole("dialog", { name: "More" });
   expect(within(more).getByRole("button", { name: /^End the round/ })).toBeTruthy();
@@ -593,7 +594,7 @@ async function speakUp(...heard: [settled?: string, guessing?: string]) {
 const tapStop = () => tap("Stop and send your answer");
 const settle = (rec: FakeRecognition) => act(async () => rec.endByItself());
 async function leaveAndEnd() {
-  await tap("Leave the round");
+  await tap("End the round");
   await userEvent.click(within(await screen.findByRole("dialog", { name: "Leave this round?" })).getByRole("button", { name: "End the round" }));
 }
 
@@ -805,7 +806,7 @@ describe("from Stop to the reply", () => {
     const rec = await speakUp("I'm Sam Rivera, the tenant.");
     await tapStop();
     await settle(rec);
-    await userEvent.click(screen.getByRole("button", { name: "Leave the round" }));
+    await userEvent.click(screen.getByRole("button", { name: "End the round" }));
     await userEvent.click(within(await screen.findByRole("dialog", { name: "Leave this round?" })).getByRole("button", { name: "End the round" }));
     expect(await screen.findByRole("heading", { name: "You ended the round" })).toBeTruthy();
     expect(yourLine()).toBeUndefined();
@@ -1172,7 +1173,7 @@ describe("a double tap", () => {
 
   it("beside an open dialog closes it, and doesn't open the mic behind it", async () => {
     await open();
-    await userEvent.click(button("Leave the round"));
+    await userEvent.click(button("End the round"));
     const dialog = await screen.findByRole("dialog", { name: "Leave this round?" });
     await touch(dialog.previousElementSibling!);
     later(250);

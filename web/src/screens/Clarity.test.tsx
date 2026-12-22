@@ -12,7 +12,7 @@ import { ScoreScreen } from "./ScoreScreen";
 /** End the round, from the More sheet in the round's app bar. */
 async function endRound() {
   await userEvent.click(screen.getByRole("button", { name: "More" }));
-  await userEvent.click(await screen.findByRole("button", { name: /^End the round/ }));
+  await userEvent.click(within(await screen.findByRole("dialog", { name: "More" })).getByRole("button", { name: /^End the round/ }));
 }
 
 let mock: ReturnType<typeof createMockFetch>;

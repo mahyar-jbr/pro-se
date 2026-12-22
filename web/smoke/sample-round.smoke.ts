@@ -170,8 +170,8 @@ test("a guest runs a typed round of the sample case, from the timeline to the he
       test.info().annotations.push({ type: "check", description: "the round ended at its first answer, so its score went out unmarked" });
     }
     if (!roundIsOver()) {
-      await page.getByRole("button", { name: "More" }).click();
-      await page.getByRole("button", { name: /^End the round/ }).click();
+      await page.getByRole("button", { name: "End the round" }).click();
+      await page.getByRole("dialog", { name: "Leave this round?" }).getByRole("button", { name: "End the round" }).click();
     }
     await expect.poll(roundIsOver, { message: "End the round: Between rounds didn't open", timeout: 30_000 }).toBe(true);
   });
