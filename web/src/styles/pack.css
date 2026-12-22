@@ -565,10 +565,10 @@
     background: var(--shade);
   }
 
+  /* Its sides come from the shared .page rule in layout.css; a second centring here squeezed the book */
   .pack__body {
-    max-width: calc(var(--wide-max) + 2 * var(--space-6));
-    margin: calc(var(--space-4) * -1) auto 0;
-    padding: 0 var(--space-6) var(--space-8);
+    margin-top: calc(var(--space-4) * -1);
+    padding-block: 0 var(--space-8);
   }
 
   .pack-binder {
