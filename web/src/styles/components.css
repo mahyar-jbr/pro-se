@@ -85,6 +85,8 @@
 
 .sb-btn--lg { min-height: 3.5rem; padding: 0 var(--space-6); font-size: 1.125rem; line-height: 1.5rem; }
 .sb-btn--full { display: flex; width: 100%; }
+/* On the narrowest phones a long label keeps to one line */
+@media (max-width: 359.98px) { .sb-btn--lg { padding-inline: var(--space-4); } }
 
 .sb-btn:disabled,
 .sb-btn[aria-disabled="true"] {

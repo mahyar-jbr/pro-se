@@ -89,7 +89,7 @@ ready ──tap mic──► listening ──tap stop──► waiting ──►
 
 ## 8. Between rounds, and the day itself
 
-- **BetweenRounds:** the Clarity card reveals itself once, then the round history, two optional questions for testers, and the action bar with **Start round N+1** and **Get the hearing pack**.
+- **BetweenRounds:** the Clarity card reveals itself once, then the round history and two optional questions for testers. **Start round N+1** and **Get the hearing pack** never wait behind those questions: they're in the action bar on a phone, and above the questions on a laptop.
 - **HearingPack:** a PDF to print or keep on the phone, made from the checked timeline and the exhibits. It downloads as `pro-se-hearing-pack.pdf`. When it's ready, a slip by the button says so and its link takes focus: in the bottom bar on a phone, beside the buttons on a laptop. If it can't be made, the error shows there and takes focus instead. Someone who has gone on to something else keeps their place, and a screen reader tells them.
 - **After the hearing date:** the case header reads "Hearing was on…" and practice stays open until the case is deleted.
 

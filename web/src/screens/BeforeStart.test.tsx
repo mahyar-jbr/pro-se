@@ -103,8 +103,9 @@ it("on the sample case, says who you're playing, and how long a round takes befo
   const role = "You're playing Sam Rivera, a tenant whose apartment had no heat from November 3 to December 14.";
   const { unmount } = renderBefore();
   const screenful = screen.getByRole("region", { name: "Before you start" });
-  expect(within(screenful).getByText(role)).toBeTruthy();
-  expect(within(screenful).getByText(/^A full round takes about \d+ minutes\. After your first answer, you can end it early and still get a score\.$/)).toBeTruthy();
+  const who = within(screenful).getByText(role);
+  const length = within(screenful).getByText(/^A full round takes about \d+ minutes\. After your first answer, you can end it early and still get a score\.$/);
+  expect(length.previousElementSibling).toBe(who); // the two lines that stay in view over the buttons on a phone
   unmount();
   localStorage.clear(); // the same case, but not the sample of someone trying it out: in your own you play yourself
   renderBefore();
@@ -121,6 +122,26 @@ it("on a first round, offers the microphone check or typing", async () => {
   expect(savedMode()).toBe("typed"); // next time it starts that way
   // The round's bar can say which round of which case before the case loads there
   expect(screen.getByText("For the bar: Round 1, No heat, Nov 3 to Dec 14 (sample)")).toBeTruthy();
+});
+
+it("keeps the way in at the window's edge on a phone, and beside the words on a laptop", () => {
+  const { unmount } = renderBefore();
+  const bar = document.querySelector<HTMLElement>(".sb-actionbar")!;
+  expect(within(bar).getByRole("link", { name: "Check your microphone" })).toBeTruthy();
+  expect(within(bar).getByRole("button", { name: "Type my answers" })).toBeTruthy();
+  expect(screen.getAllByRole("button", { name: "Type my answers" })).toHaveLength(1); // once on the page
+  unmount();
+
+  vi.stubGlobal("matchMedia", (query: string) => ({ matches: true, media: query, addEventListener() {}, removeEventListener() {} }));
+  try {
+    renderBefore();
+    expect(document.querySelector(".sb-actionbar")).toBeNull();
+    const page = screen.getByRole("region", { name: "Before you start" });
+    expect(within(page).getByRole("link", { name: "Check your microphone" })).toBeTruthy();
+    expect(within(page).getByRole("button", { name: "Type my answers" })).toBeTruthy();
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
 
 it("once this device speaks, starts round N by voice, with the check and typing a tap away", async () => {

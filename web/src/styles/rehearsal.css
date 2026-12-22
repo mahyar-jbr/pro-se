@@ -502,6 +502,25 @@
   border-radius: 0;
 }
 
+/* On a phone or a tablet the way in is pinned to the window's edge, so a shorter window keeps less of
+   the room, from your seat up: who you're playing and how long it takes stay in view over the buttons.
+   The shortest has no place for it. */
+@media (max-width: 959.98px) {
+  .before .sb-masthead .sb-room {
+    display: grid;
+    grid-template-rows: max-content;
+    align-content: end;
+    max-height: calc(100svh - 34.5rem);
+    overflow: hidden;
+  }
+}
+
+@media (max-width: 959.98px) and (max-height: 38.98rem) {
+  .before .sb-masthead .sb-room {
+    display: none;
+  }
+}
+
 .before__left,
 .before__right {
   gap: var(--space-4);
@@ -546,6 +565,23 @@
   justify-content: center;
   gap: 4px 18px;
   margin-top: 4px;
+}
+
+/* In a phone's bar the two quieter ways share one row, so the bar stays low */
+@media (max-width: 599.98px) {
+  .before__quiet {
+    flex-wrap: nowrap;
+    gap: var(--space-2);
+    margin-top: 0;
+  }
+
+  .before__quiet > .sb-btn {
+    padding-inline: var(--space-2);
+  }
+
+  .before__quiet > .sb-btn:not(:only-child) > .sb-icon {
+    display: none;
+  }
 }
 
 .mic-screen .sb-masthead__body {
