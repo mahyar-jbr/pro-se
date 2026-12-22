@@ -469,11 +469,12 @@ textarea.sb-field__input { min-height: 132px; resize: vertical; }
 .sb-actionbar__buttons { display: grid; gap: var(--space-2); }
 .sb-actionbar .sb-notice { max-width: none; margin: 0; padding: var(--space-3); }
 
-/* What takes focus is never left under the pinned bar. What's in the bar is always in view already,
-   so focus going there doesn't move the page. */
+/* What takes focus is never left under the pinned bar, which is taller with a message in it. What's in
+   the bar is always in view already, so focus going there doesn't move the page. */
 @media (max-width: 959.98px) and (min-height: 30rem) {
-  html:has(.sb-actionbar) { scroll-padding-bottom: calc(10.5rem + env(safe-area-inset-bottom, 0px)); }
-  .sb-actionbar * { scroll-margin-bottom: calc(-10.5rem - env(safe-area-inset-bottom, 0px)); }
+  html:has(.sb-actionbar) { --bar-room: calc(10.5rem + env(safe-area-inset-bottom, 0px)); scroll-padding-bottom: var(--bar-room); }
+  html:has(.sb-actionbar :is(.sb-notice, .sb-slip)) { --bar-room: calc(17.5rem + env(safe-area-inset-bottom, 0px)); }
+  .sb-actionbar * { scroll-margin-bottom: calc(-1 * var(--bar-room)); }
 }
 /* A very short window (a phone on its side) keeps its room: the bar waits at the page's end */
 @media (max-height: 29.98rem) { .sb-actionbar { position: static; } }
