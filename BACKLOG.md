@@ -21,7 +21,7 @@ Every open ticket: who owns it, what it needs first, and where it stands. For ph
 
 | Who waits | What they need | Ticket | From | Due |
 |---|---|---|---|---|
-| Small Claims on screen (SB-105, built and waiting) | Small Claims in the API and the pack: built, waiting for Kasra's second look, then dev | SB-106 | Mahyar | Dec 29 |
+| Small Claims on screen (SB-105, built and waiting) | Small Claims in the API and the pack: approved by Kasra, being released | SB-106 | Mahyar | Dec 29 |
 
 ## Closing Phase 2 (by Dec 23)
 
@@ -44,9 +44,9 @@ Every open ticket: who owns it, what it needs first, and where it stands. For ph
 | ☁️ Hosting | Mahyar | 2 | 2 of 2 |
 | 🤖 AI | Mahyar | 8 | 4 of 8 |
 | 🎨 Front end | Mahyar | 14 | 11 of 14 |
-| 🗄️ Backend and data | Kasra | 2 | 0 of 2 |
+| 🗄️ Backend and data | Kasra | 3 | 0 of 3 |
 | 📣 Testers and writing | Kasra | 1 | 0 of 1 |
-| **Total** | | **28** | **17 of 28** |
+| **Total** | | **29** | **17 of 29** |
 
 | State | ID | Task | Owner | Size | Needs | Due | Done when |
 |---|---|---|---|---|---|---|---|
@@ -78,6 +78,7 @@ Every open ticket: who owns it, what it needs first, and where it stands. For ph
 | ⬜ | SB-133 | 🤖 A question before the start gets an answer | Mahyar | S | SB-132 | Dec 24 | When the person answers "Do you have any questions before we start?" with a real question, the adjudicator replies in words Mahyar approves; "No" moves straight on; an advice question still gets the referral; T6 and Small Claims both have it |
 | ⬜ | SB-134 | 🗄️ Same-day events keep their order | Mahyar | S | SB-131 | Dec 28 | Timeline events on the same day stay in the order they were added, before and after a save, on screen, in the round and in the hearing pack; a test covers it |
 | ⬜ | SB-135 | 🎨 A stuck sound never stops the round | Mahyar | S | SB-130 | Dec 28 | If a spoken line's sound never ends, the round moves on by itself with the caption showing, and nobody has to press Skip; no new words; a test covers it |
+| ⬜ | SB-136 | 🗄️ No new round on a case being deleted | Mahyar | S | SB-134 | Jan 8 | While a deleted case waits for its files to clear, starting a round on it gets the same answer as a deleted case, for T6 and Small Claims; a test covers it |
 
 ## Next: freeze and submission (Jan 4 to 14)
 
