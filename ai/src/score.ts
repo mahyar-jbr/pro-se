@@ -22,7 +22,7 @@ import { rolesFor, type Roles } from "./roles.ts";
 import { checkReply } from "./guard.ts";
 import { callModelJson, type ConverseFn } from "./model.ts";
 import type { Logger } from "./log.ts";
-import { asksNothing, dateCount, exhibitNumbers, IF_PART_RULE, questionPart, sentences, stillWants } from "./text.ts";
+import { asksNothing, dateCount, exhibitNumbers, IF_PART_RULE, PROBLEM, questionPart, sentences, stillWants } from "./text.ts";
 
 export type ScoreDeps = { converse: ConverseFn; log?: Logger };
 
@@ -179,9 +179,6 @@ const Verdicts = z.object({
 });
 type Answered = "yes" | "partly" | "no";
 
-// What a T6 application is about: something wrong in the unit. The opening counts when it starts there.
-const PROBLEM =
-  /\b(heat\w*|cold|freez\w*|leak\w*|water|flood\w*|mou?ld\w*|damp|pests?|mice|mouse|rats?|cockroach\w*|bed ?bugs?|repairs?|repaired|broken|broke|fix(ed)?|maintenance|damage\w*|ceiling|roof|windows?|doors?|locks?|toilet|plumbing|pipes?|stove|oven|fridge|appliances?|electric\w*|power|lights?|outlets?|elevator|smoke (alarm|detector)|unsafe|not working|stopped working|wasn'?t working|didn'?t work)\b/i;
 // What a Small Claims opening is about: the money, the goods or the deal behind the claim (SB-104).
 const CLAIM_TOPIC =
   /\b(claim\w*|owe\w*|paid|pay\w*|money|refund\w*|deposit|invoice\w*|bill\w*|loan\w*|lent|contract\w*|agree\w*|quote\w*|work|job|services?|damage\w*|repairs?|goods|property|returned?|cost\w*|dollars?)\b|\$\s?\d/i;

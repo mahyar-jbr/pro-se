@@ -131,19 +131,38 @@ function saysWhenItEnded(said: string): boolean {
   return ENDED_ON.test(said) || parts.some((part) => ENDED.test(part) && dateCount(part) > 0);
 }
 
+/** What a T6 application is about: something wrong in the unit or the building. */
+export const PROBLEM = new RegExp(
+  `\\b(?:${[
+    "heat\\w*|cold|freez\\w*|leak\\w*|water|flood\\w*|mou?ld\\w*|damp|humid\\w*|smell\\w*|odou?rs?|noise|noisy|garbage|sewage",
+    "pests?|mice|mouse|rats?|(?:cock)?roach\\w*|(?:bed ?)?bugs?|ants?",
+    "repairs?|repaired|broken|broke|fix(?:ed)?|maintenance|damage\\w*|crack\\w*|collapsed|fell|blocked|clogged",
+    "ceilings?|roof|walls?|floors?|windows?|doors?|locks?|balcony|stairs?|railings?|elevator",
+    "toilet|sink|shower|tub|bathtub|taps?|faucets?|drains?|plumbing|pipes?|boiler|furnace|radiators?",
+    "stove|oven|fridge|freezer|washer|dryer|appliances?|electric\\w*|wiring|power|lights?|outlets?|smoke (?:alarm|detector)",
+    "unsafe|out of order|stopped working|(?:not|isn[’']?t|wasn[’']?t) working|(?:doesn|didn)[’']?t work|does not work",
+  ].join("|")})\\b`,
+  "i",
+);
+
+const WHAT_PROBLEM = /\bwhat (?:exactly )?is the problem\b/i;
 const HOW_MUCH = /\bhow much\b/i;
 const AMOUNT = /\$\s?\d|\bdollars?\b/i;
 const GOODS_BACK = /\b(?:back|return(?:ed)?)\b/i;
 const ASKS_FOR_WHAT = /\bwhat are you asking\b/i;
 const A_REQUEST =
   /\b(?:ask(?:ing|ed)?|want|would like|need|request(?:ing|ed)?|seek(?:ing)?|hop(?:e|ing)|claim(?:ing)?|order|abatement|refund|compensat\w+|(?:money|rent) back)\b|[’']d like\b/i;
+// Says that a request is coming, and not what it is: "I want to explain what happened and what I'm asking for."
+const ANNOUNCES =
+  /\bwhat (?:i|we)(?:[’']m| am|[’']re| are|[’']d)? (?:ask(?:ing|ed)?|want(?:ed)?|need|request(?:ing|ed)?|seek(?:ing)?|like)\b(?!(?: for)?,? (?:is|was)\b)(?: for)?|\b(?:want(?:ed)?|like|need(?:ed)?|hop(?:e|ing)) to (?:explain|tell|say|show|talk|start|begin|describe|go|share|mention|add)\b/gi;
 const MONEY = /\b(?:money|deposits?|payments?|refunds?|cash|loans?|funds)\b/i;
 
 /**
  * Whether these words can answer the question, going by what it asks for: a date for "when", an
- * amount for "how much", a request for "What are you asking the Board to order?", and for "Is the
- * problem still happening today?", that it goes on or when it stopped. The model says which words
- * answer a question; this has the last say (SB-126).
+ * amount for "how much", something wrong in the unit for "What exactly is the problem in the unit?",
+ * a request for "What are you asking the Board to order?", and for "Is the problem still happening
+ * today?", that it goes on or when it stopped. The model says which words answer a question; this
+ * has the last say (SB-126).
  */
 export function holdsAnswer(question: string, said: string): boolean {
   if (!said.trim()) return false;
@@ -154,7 +173,8 @@ export function holdsAnswer(question: string, said: string): boolean {
   if (asksWhen.length && asksWhen.every((s) => /^if\b/i.test(s))) {
     if (wants !== "nothing" || (goesOn(said) === false && !saysWhenItEnded(said))) return false;
   }
-  if (ASKS_FOR_WHAT.test(asks)) return A_REQUEST.test(said);
+  if (WHAT_PROBLEM.test(asks)) return PROBLEM.test(said);
+  if (ASKS_FOR_WHAT.test(asks)) return A_REQUEST.test(said.replace(ANNOUNCES, " "));
   if (!HOW_MUCH.test(asks) || AMOUNT.test(said)) return true;
   // "...or what goods do you want returned?" "I want my bike back." Money wanted back still needs the amount.
   return /\bgoods\b/i.test(asks) && GOODS_BACK.test(said) && !MONEY.test(said);

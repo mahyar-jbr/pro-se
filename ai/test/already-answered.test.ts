@@ -315,7 +315,15 @@ describe("code has the last word", () => {
     expect(holdsAnswer(amount, "I want my deposit back.")).toBe(false);
     expect(holdsAnswer(amount, "I'm claiming $2,400, the deposit.")).toBe(true);
     expect(holdsAnswer(amount, "I want my bike back, it's mine.")).toBe(true);
-    expect(holdsAnswer("What exactly is the problem in the unit?", "")).toBe(false);
+    // Saying that a request is coming isn't the request.
+    for (const said of ["I want to explain what happened with the heat, the texts I sent and what I'm asking for.", "I'd like to tell you what I want.", "I need to start with the texts."])
+      expect(holdsAnswer(remedy, said), said).toBe(false);
+    for (const said of ["What I'm asking for is the leak fixed.", "What I want is my rent back.", "I want to explain, and I'm asking for a rent abatement."]) expect(holdsAnswer(remedy, said), said).toBe(true);
+    const problem = "What exactly is the problem in the unit?";
+    expect(holdsAnswer(problem, "")).toBe(false);
+    // What it did to them isn't what's wrong.
+    for (const said of ["We couldn't use our bedroom for six weeks.", "I filed about my unit."]) expect(holdsAnswer(problem, said), said).toBe(false);
+    for (const said of ["There was no heat.", "The fridge doesn't work.", "We've had ants in the kitchen.", "The smell from the hallway makes us sick."]) expect(holdsAnswer(problem, said), said).toBe(true);
   });
 
   it("sends the model only the person's own case: no roll call, no questions, nothing the guard stopped", async () => {
