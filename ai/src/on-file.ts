@@ -111,7 +111,8 @@ const SAME =
   "meet met|lend lent|sell sold|bring brought|lose lost|build built|fall fell fallen|run ran|drive drove driven|sit sat|feel felt|ring rang rung|" +
   "show shown|forget forgot forgotten|choose chose chosen|tear tore torn|throw threw thrown|freeze froze frozen|hide hid hidden|deal dealt|" +
   "spend spent|sleep slept|burn burnt|be am is are was were been|do does did done|have has had|will would|can could|not no|" +
-  "super superintendent|photo photograph picture|fridge refrigerator|tv television";
+  "reply replies replied answer answers answered respond responds responded|super superintendent|photo photograph picture|" +
+  "fridge refrigerator|tv television";
 const BASE = new Map(SAME.split("|").flatMap((forms) => forms.split(" ").map((form, _i, [base]) => [form, base] as const)));
 
 /** A word without its ending: "replaces", "replaced" and "replacing" all give "replac". */
@@ -149,7 +150,7 @@ const NEUTRAL = new Set(
     "a an the this that these those it its i me my mine we us our ours you your yours they them their who which what when where " +
     "and or but as of in on at by for from to with about into onto be do have " +
     "tenant landlord plaintiff defendant representative board court honour judge adjudicator " +
-    "exhibit record show say state date case tell write same day"
+    "exhibit record show say state date case tell write same day according"
   )
     .split(" ")
     .map(stem),
@@ -161,12 +162,18 @@ const OTHER_SIDE: Record<CaseType, RegExp> = {
   SMALL_CLAIMS: /\bdefendant\b/i,
 };
 
-// "You told us", "you showed me the burn": that they were told is a fact of its own, and the day of a photo
-// isn't the day anyone saw it. So it takes an event that tells or shows them something.
-const TOLD_THEM = /(?<!\brecords )\b(?:tell|told|say|said|show(?:ed|n)?|write|wrote|written)\b[^,;.]*?\b(?:us|me)\b/i;
-const tellsThem = ({ text }: Fact): boolean =>
-  wordsOf(text).some((w) => TELLS.has(stem(w)) || stem(w) === "say") ||
-  Object.values(OTHER_SIDE).some((other) => other.test(/\bshow(?:s|ed|n)?\b[^,;.]*/i.exec(text)?.[0] ?? ""));
+// "You told us", "you showed me the burn", "you were told": that someone was told is a fact of its own, and
+// the day of a photo isn't the day anyone saw it. So it takes an event that tells or shows something, or a
+// message as its exhibit. An incident report isn't one.
+const TOLD = /(?<!\brecords )\b(?:tell|told|say|said|show(?:ed|n)?|write|wrote|written)\b[^,;.]*?\b(?:us|me)\b|\b(?:was|were) (?:\w+ )?told\b/i;
+const tellsSomeone = ({ text }: Fact): boolean => {
+  const [event, exhibit = ""] = text.split(" (Exhibit ");
+  return (
+    wordsOf(event).some((w) => TELLS.has(stem(w)) || ["say", "reply"].includes(stem(w))) ||
+    /\b(?:text|email|letter|message|voicemail)/i.test(exhibit) ||
+    Object.values(OTHER_SIDE).some((other) => other.test(/\bshow(?:s|ed|n)?\b[^,;.]*/i.exec(event)?.[0] ?? ""))
+  );
+};
 
 /** What an answer rests on: the facts it points at, by number, and what's on file for the dates it names. */
 export function factsBehind(answer: string, file: Fact[], pointedAt: number[]): Fact[] {
@@ -180,23 +187,25 @@ export const answerSentences = (text: string): string[] => sentences(text).flatM
 /**
  * What a sentence says that these facts don't: its words, dates, amounts and exhibit numbers that aren't
  * theirs. Nothing, when it says only what they say. When it names a date, its words have to come from
- * what's on file for that date.
+ * what's on file for that date. The case's title can name what a short note leaves out: "said he'd order a
+ * part" is about the lock.
  */
-export function addedTo(sentence: string, known: Fact[]): string[] {
+export function addedTo(sentence: string, known: Fact[], title = ""): string[] {
   const { dates, rest } = takeDates(sentence);
   const facts = known.map((f) => ({ ...f, dates: [...(f.date ? [f.date] : []), ...takeDates(f.text).dates] }));
   const on = (date: string) => facts.filter((f) => f.dates.some((d) => sameDate(d, date)));
   const about = dates.length ? facts.filter((f) => !f.date || dates.some((d) => on(d).includes(f))) : facts;
   const exhibits = new Set(about.flatMap((f) => exhibitNumbers(f.text)));
   const words = new Set([
-    ...about.flatMap((f) => wordsOf(f.text).map(stem)),
+    // "he'd order a part" is "he would order a part"
+    ...[title, ...about.map((f) => f.text)].flatMap((t) => wordsOf(t.replace(/['’]d\b/g, " would")).map(stem)),
     // "in October 2026"
     ...about.flatMap((f) => f.dates.flatMap((d) => [d.slice(0, 4), stem(MONTHS[Number(d.split("-").at(-2)) - 1])])),
   ]);
-  const told = TOLD_THEM.exec(sentence)?.[0];
+  const told = TOLD.exec(sentence)?.[0];
   return [
     ...dates.filter((d) => !on(d).length),
-    ...(told && !about.some(tellsThem) ? [told] : []),
+    ...(told && !about.some(tellsSomeone) ? [told] : []),
     ...exhibitNumbers(sentence).filter((n) => !exhibits.has(n)).map((n) => `Exhibit ${n}`),
     ...wordsOf(rest.replace(/\bexhibits?\s+(?:\d+|\p{L}+)/giu, " ")).filter((w) => !NEUTRAL.has(stem(w)) && !words.has(stem(w))),
   ];

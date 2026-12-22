@@ -41,8 +41,14 @@ const trim = facts("SMALL_CLAIMS", [
   ["2026-10-05", "The plaintiff offers to fix the trim for free, and the defendant replies, \"Don't bother coming.\""],
 ]);
 
+// People's own notes are short: who "he" is and what the part is for are in the case's title and the day before.
+const door: CaseFacts = {
+  ...facts("LTB_T6", [["2026-02-10", "Told the super about it"], ["2026-02-11", "He said he'd order a part"], ["2026-04-21", "A pipe burst above the lockers", 1]], ["Incident report"]),
+  title: "Apartment door doesn't lock",
+};
+
 /** What a whole answer adds to everything on file. */
-const added = (answer: string, c: CaseFacts) => answerSentences(answer).flatMap((s) => addedTo(s, factsOnFile(c)));
+const added = (answer: string, c: CaseFacts) => answerSentences(answer).flatMap((s) => addedTo(s, factsOnFile(c), c.title));
 
 describe("what's on file", () => {
   it("lists the events in order with their exhibits, then the exhibits no event names, with the user's \"I\" named", () => {
@@ -116,6 +122,10 @@ describe("a line that says only what's on file", () => {
     ["You showed me the broken link on August 20, 2026.", late],
     ["You told us about the mice on September 3, 2026.", mice],
     ["My records show you bought the laptop from me for $650 cash.", laptop],
+    ["On October 5, 2026, I answered, \"Don't bother coming.\"", trim],
+    ["On February 11, 2026, he said he would order a part for the lock.", door],
+    ["You told our superintendent about the lock on February 10, 2026.", door],
+    ["According to the incident report, a pipe burst above the lockers on April 21, 2026.", door],
   ])("adds nothing: %j", (line, c) => expect(added(line, c)).toEqual([]));
 
   it.each([
@@ -144,6 +154,8 @@ describe("a line that says only what's on file", () => {
     expect(added("On September 1, 2026, you showed us a photo of mice.", mice)).toEqual(["showed us"]);
     expect(added("You told us about the mice on September 1, 2026.", mice)).toEqual(["told us"]);
     expect(added("You told me on October 6, 2026 that the laptop shuts down.", laptop)).toEqual(["told me"]);
+    expect(added("You were told that a pipe burst above the lockers on April 21, 2026.", door)).toEqual(["were told"]);
+    expect(added("You were first told on February 11, 2026 that he would order a part.", door)).toEqual(["first"]);
   });
 
   it("doesn't let one day's event lend its words to another day", () => {

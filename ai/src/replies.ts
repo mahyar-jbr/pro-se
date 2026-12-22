@@ -359,7 +359,7 @@ export async function answerTenantQuestion(
     const rest = value.whole ? "" : `I'd have to check ${r.records} for the rest.`;
     const text = cutToWords(value.text, MAX_REPLY_WORDS - (rest ? rest.split(" ").length : 0));
     const known = factsBehind(text, file, value.facts);
-    const added = [...new Set(answerSentences(text).flatMap((s) => addedTo(s, known)))];
+    const added = [...new Set(answerSentences(text).flatMap((s) => addedTo(s, known, facts.title)))];
     if (!added.length && (await replyAllowed(text, known, facts, r, deps))) return rest ? `${text} ${rest}` : text;
     const again = added.length
       ? `These words aren't in the lines: ${added.join(", ")}. Say the same again without them, in the lines' own words.`

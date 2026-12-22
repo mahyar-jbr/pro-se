@@ -60,7 +60,7 @@ export const ROLES: Record<CaseType, Roles> = {
       own: "the defendant's",
       about: "The client, the customer, the contractor, the shop and the like may be either side: go by what the case is about.",
     },
-    self: "I and my for yourself",
+    self: "I and my for yourself, also where a line calls you the owner, the shop or the like,",
     records: "my records",
     told: "the plaintiff raised the dispute with the defendant, as in a complaint or a request for money, a refund or a repair",
   },
