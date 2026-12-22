@@ -82,6 +82,18 @@ async function startRound() {
   await screen.findByRole("log");
 }
 
+/** What comes back when someone sounds distressed: a line from the adjudicator, and the care card. */
+const pauseReply = (seq: number) =>
+  Response.json({
+    roundId: turns[0]!.roundId,
+    replies: [{ seq, speaker: "adjudicator", text: "Let's pause here. Take all the time you need." }],
+    phase: "roll_call",
+    next: { turn: "answer", timeLimitSec: 60 },
+    roundDone: false,
+    guard: "distress",
+    referral: { kind: "crisis", text: CRISIS_TEXT, links: [{ label: "Call or text 9-8-8", url: "tel:988" }] },
+  });
+
 it("reads replies in the adjudicator's voice, with a Speaking label and Skip; the mic waits", async () => {
   const speech = await setup({ manualSpeech: true });
   await startRound();
@@ -152,31 +164,45 @@ it("listens on a tap, shows live captions, and sends the answer with how long th
 });
 
 /**
- * jsdom has no layout, so this stands in for it. The lines sit one under another, each 400px tall; yours are 80px, and
- * 28px more for every five words, with 16px under the words. The answer box starts at 500px. On a phone the window
- * scrolls and the cover is above the record; on a laptop the record scrolls in its own page.
+ * jsdom has no layout, so this stands in for it. The lines sit one under another: cards 400px tall, theirs as tall as you
+ * say, and yours 80px, with 28px more for every five words and 16px under the words. The answer box starts at 500px. On a
+ * phone the window scrolls, the cover is above the record, and the round's bar stays over the window's top 56px; on a laptop
+ * the record scrolls in its own page and fades over its top 24px.
  */
-function layOut(wide: boolean) {
-  const ANSWER_BOX = 500;
+function layOut(wide: boolean, theirs = 400) {
+  let answerBox = 500;
   let scrolled = 0; // the window's; a laptop's page keeps its own
+  const resized: (() => void)[] = [];
   const lines = () => Array.from(document.querySelectorAll(".sb-transcript > *"));
   const page = () => document.querySelector(".round__page")!;
   const words = (line: Element) => line.querySelector(".sb-turn__text")!.textContent.split(/\s+/).filter(Boolean).length;
-  const height = (line: Element) => (line.querySelector(".sb-turn--user") ? 80 + 28 * Math.ceil(words(line) / 5) : 400);
+  const height = (line: Element) => (line.querySelector(".sb-turn--user") ? 80 + 28 * Math.ceil(words(line) / 5) : line.querySelector(".sb-turn") ? theirs : 400);
   const at = () => (wide ? page().scrollTop : scrolled);
   const start = wide ? 100 : 300;
 
   const style = document.head.appendChild(document.createElement("style"));
-  if (wide) style.textContent = ".round__page { overflow-y: auto }";
+  style.textContent = wide ? ".round__page { overflow-y: auto; padding-top: 24px }" : ".sb-appbar { position: fixed }";
   if (wide) vi.stubGlobal("matchMedia", (query: string) => ({ matches: true, media: query, addEventListener() {}, removeEventListener() {} }));
   vi.stubGlobal("scrollY", 0);
   vi.stubGlobal("scrollBy", (_x: number, y: number) => vi.stubGlobal("scrollY", (scrolled += y)));
-  vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(() => ANSWER_BOX - start);
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(tell: () => void) {
+        resized.push(tell);
+      }
+      observe() {}
+      disconnect() {}
+    },
+  );
+  vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(() => answerBox - start);
   vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(() => lines().reduce((sum, line) => sum + height(line), 0));
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
     const all = lines();
     const i = all.findIndex((line) => line.contains(this));
-    if (this.matches(".round__dock")) return { top: ANSWER_BOX, bottom: 700, height: 200 } as DOMRect;
+    if (this.matches(".round__dock")) return { top: answerBox, bottom: 700, height: 700 - answerBox } as DOMRect;
+    if (this.matches(".round__page")) return { top: start, bottom: answerBox, height: answerBox - start } as DOMRect;
+    if (this.matches(".sb-appbar")) return { top: 0, bottom: 56, height: 56 } as DOMRect;
     if (i < 0) return { top: 0, bottom: 0, height: 0 } as DOMRect;
     const top = start - at() + all.slice(0, i).reduce((sum, line) => sum + height(line), 0);
     return { top, bottom: top + height(all[i]!), height: height(all[i]!) } as DOMRect;
@@ -191,8 +217,23 @@ function layOut(wide: boolean) {
       else vi.stubGlobal("scrollY", (scrolled += by));
       (wide ? page() : document).dispatchEvent(new Event("scroll", { bubbles: !wide })); // as browsers do: an element's doesn't bubble
     },
+    /** The browser moves the record up by itself, before it says so. */
+    slip(by: number) {
+      if (wide) page().scrollTop -= by;
+      else vi.stubGlobal("scrollY", (scrolled -= by));
+    },
+    /** The answer box grows until it starts here. */
+    grow(to: number) {
+      answerBox = to;
+      act(() => resized.forEach((tell) => tell()));
+    },
+    /** The newest line with these words is whole: under the record's top edge (a phone's bar), and above the answer box. */
+    inView(text: string) {
+      const line = screen.getAllByText(text, { selector: ".sb-turn__text" }).at(-1)!.getBoundingClientRect();
+      return line.top >= (wide ? start + 24 : 56) && line.bottom <= answerBox;
+    },
     /** How far your newest words are behind the answer box. */
-    hidden: () => Math.max(0, document.querySelector(".sb-turn--listening")!.getBoundingClientRect().bottom - 16 - ANSWER_BOX),
+    hidden: () => Math.max(0, document.querySelector(".sb-turn--listening")!.getBoundingClientRect().bottom - 16 - answerBox),
     undo() {
       style.remove();
       vi.restoreAllMocks();
@@ -237,6 +278,75 @@ it.each([
     await userEvent.click(screen.getByRole("button", { name: "Stop and send your answer" }));
     await userEvent.click(await screen.findByRole("button", { name: "Start answering" }));
     expect(layout.hidden()).toBe(0); // the next answer starts in view, wherever the last one left you
+  } finally {
+    layout.undo();
+  }
+});
+
+it.each([
+  ["phone", false],
+  ["laptop", true],
+])("on a %s, keeps the question you have to answer in view above the answer box, and leaves you alone if you scroll up", async (_, wide) => {
+  const layout = layOut(wide, 180);
+  const send = async (text: string, question: string) => {
+    fireEvent.change(box(), { target: { value: text } });
+    await tap("Send answer");
+    await vi.waitFor(() => expect(layout.inView(question)).toBe(true));
+  };
+  const question = "Do you have any questions for the landlord's representative?";
+  const refusal = "I can't give advice in a hearing. Let's keep going when you're ready.";
+  try {
+    await setup({ typed: true, readAloud: false, turn: () => (turns.at(-1)!.text === "I don't feel safe." ? pauseReply(10) : undefined) });
+    await startRound();
+    await send("I'm the tenant.", "When did you first tell the landlord about the problem, and how?");
+    await send("There was no heat.", question); // after what the other side says
+
+    layout.scroll(-200); // up, to reread that
+    const reading = layout.at();
+    await userEvent.type(box(), "Why did it");
+    expect(layout.at()).toBe(reading);
+    layout.scroll(200);
+    layout.grow(400); // a longer answer
+    expect(layout.inView(question)).toBe(true);
+    layout.slip(100); // new words in place of old make the box small for a moment
+    await userEvent.type(box(), " take so long?");
+    expect(layout.inView(question)).toBe(true);
+
+    layout.scroll(-200); // up again, and something new comes
+    await send("Will I win?", refusal); // with the free legal help card under it
+    expect(screen.getByText("Free legal help")).toBeTruthy();
+    fireEvent.change(box(), { target: { value: "I don't feel safe." } });
+    await tap("Send answer");
+    await userEvent.click(await screen.findByRole("button", { name: "Keep practising" }));
+    expect(screen.getByText(CRISIS_TEXT)).toBeTruthy(); // the care card is in the record now, under your words
+    expect(layout.inView(refusal)).toBe(true); // and the line to answer is the one before them
+  } finally {
+    layout.undo();
+  }
+});
+
+it("on a laptop, shows a reply from its start while it's read aloud, then follows the voice down to the question", async () => {
+  const layout = layOut(true, 250); // room for one line at a time
+  const said = "We sent someone as soon as we heard.";
+  const question = "Do you have any questions for the landlord's representative?";
+  try {
+    const speech = await setup({ manualSpeech: true });
+    await startRound();
+    for (const answer of ["I'm the tenant.", "There was no heat."]) {
+      await userEvent.click(await screen.findByRole("button", { name: "Skip" }));
+      const rec = await speakUp(answer);
+      await tapStop();
+      await settle(rec);
+    }
+    await vi.waitFor(() => expect(speech.spoken.at(-1)!.text).toBe(said));
+    expect(layout.inView(said)).toBe(true);
+    expect(layout.inView(question)).toBe(false);
+    act(() => speech.finish());
+    await vi.waitFor(() => expect(speech.spoken.at(-1)!.text).toBe(question));
+    expect(layout.inView(question)).toBe(true);
+    act(() => speech.finish());
+    await vi.waitFor(() => expect(mic().getAttribute("aria-label")).toBe("Start answering"));
+    expect(layout.inView(question)).toBe(true);
   } finally {
     layout.undo();
   }
@@ -328,7 +438,7 @@ it("opens typed when typing was chosen, with Use the mic still there", async () 
   expect(screen.queryByRole("textbox")).toBeNull();
 });
 
-it("opens the exhibits from the dock while speaking your answers, and keeps More for ending the round", async () => {
+it("opens the exhibits from the dock while speaking your answers, and leaves them out of More", async () => {
   await setup();
   await startRound();
   const exhibits = await screen.findByRole("button", { name: "Your exhibits" });
@@ -338,7 +448,7 @@ it("opens the exhibits from the dock while speaking your answers, and keeps More
   expect(within(sheet).getAllByRole("listitem")).toHaveLength(6);
   await userEvent.keyboard("{Escape}");
   await vi.waitFor(() => expect(screen.queryByRole("dialog", { name: "Your exhibits" })).toBeNull());
-  // The bar's More ends the round; the exhibits live in the dock now, not twice
+  // More can end the round too, like the bar's own button; the exhibits live in the dock now, not twice
   await userEvent.click(screen.getByRole("button", { name: "More" }));
   const more = await screen.findByRole("dialog", { name: "More" });
   expect(within(more).getByRole("button", { name: /^End the round/ })).toBeTruthy();
@@ -484,7 +594,7 @@ async function speakUp(...heard: [settled?: string, guessing?: string]) {
 const tapStop = () => tap("Stop and send your answer");
 const settle = (rec: FakeRecognition) => act(async () => rec.endByItself());
 async function leaveAndEnd() {
-  await tap("Leave the round");
+  await tap("End the round");
   await userEvent.click(within(await screen.findByRole("dialog", { name: "Leave this round?" })).getByRole("button", { name: "End the round" }));
 }
 
@@ -696,7 +806,7 @@ describe("from Stop to the reply", () => {
     const rec = await speakUp("I'm Sam Rivera, the tenant.");
     await tapStop();
     await settle(rec);
-    await userEvent.click(screen.getByRole("button", { name: "Leave the round" }));
+    await userEvent.click(screen.getByRole("button", { name: "End the round" }));
     await userEvent.click(within(await screen.findByRole("dialog", { name: "Leave this round?" })).getByRole("button", { name: "End the round" }));
     expect(await screen.findByRole("heading", { name: "You ended the round" })).toBeTruthy();
     expect(yourLine()).toBeUndefined();
@@ -716,16 +826,7 @@ describe("from Stop to the reply", () => {
   });
 
   /** What the server sends when someone sounds in distress. */
-  const distress = () =>
-    Response.json({
-      roundId: turns[0]!.roundId,
-      replies: [{ seq: 3, speaker: "adjudicator", text: "Let's pause here. Take all the time you need." }],
-      phase: "roll_call",
-      next: { turn: "answer", timeLimitSec: 60 },
-      roundDone: false,
-      guard: "distress",
-      referral: { kind: "crisis", text: CRISIS_TEXT, links: [{ label: "Call or text 9-8-8", url: "tel:988" }] },
-    });
+  const distress = () => pauseReply(3);
 
   it("pauses for distress as before: the adjudicator's line is read, the card is up, and the mic is there when you go on", async () => {
     const speech = await setup({ manualSpeech: true, turn: distress });
@@ -1072,7 +1173,7 @@ describe("a double tap", () => {
 
   it("beside an open dialog closes it, and doesn't open the mic behind it", async () => {
     await open();
-    await userEvent.click(button("Leave the round"));
+    await userEvent.click(button("End the round"));
     const dialog = await screen.findByRole("dialog", { name: "Leave this round?" });
     await touch(dialog.previousElementSibling!);
     later(250);

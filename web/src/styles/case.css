@@ -1,5 +1,10 @@
 /* The case's tabs (timeline, evidence and practice), the forms, and the case data. */
 
+/* A tab's page slides in from the side. It's cut at the screen's edge, or an Android phone zooms out to fit it and stays there. */
+.case {
+  overflow-x: clip;
+}
+
 /* While a case loads: the shape of its first lines and files, held still under reduced motion */
 .case-skeleton {
   display: grid;
