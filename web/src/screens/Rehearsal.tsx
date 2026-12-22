@@ -18,6 +18,7 @@ import { AppBar, Masthead } from "../components/frame";
 import { AnswerDock, CasePage, HearingRoom, PhaseTrack, Transcript, Turn as TurnEntry, type NewLines, type RoomMood } from "../components/round";
 import type { MouthSource } from "../components/cast";
 import { castFaces, castLines, type CastLine } from "../lib/cast";
+import { useOneTap } from "../components/useOneTap";
 import { useWide } from "../components/useWide";
 import { Loading, Notice } from "../components/notices";
 import { ActionList, Dialog, Sheet } from "../components/overlays";
@@ -423,13 +424,15 @@ export function Rehearsal() {
   }, [status]);
 
   const wide = useWide();
+  const oneTap = useOneTap();
   const roundTitle = useId();
   const answerRef = useRef<HTMLTextAreaElement>(null);
   const crisisRef = useRef<HTMLElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
+  const problemRef = useRef<HTMLElement>(null);
   const logRef = useRef<HTMLDivElement>(null);
   const dockRef = useRef<HTMLFormElement>(null);
-  const [focusTarget, setFocusTarget] = useState<"answer" | "crisis" | "end" | null>(null);
+  const [focusTarget, setFocusTarget] = useState<"answer" | "problem" | "crisis" | "end" | null>(null);
 
   // On a laptop the round fills the window, so it opens at the top whatever the last screen's scroll was.
   useLayoutEffect(() => {
@@ -521,11 +524,19 @@ export function Rehearsal() {
 
   useEffect(() => {
     if (!focusTarget) return;
-    const box = answerRef.current;
+    const at = document.activeElement;
+    const box = at?.closest('[aria-modal="true"]') ? null : answerRef.current; // a sheet you've opened keeps focus
     // You answer in the box or with the mic. The mic takes focus only when it's nowhere, because the
-    // button you pressed has gone (Use the mic, Keep practising), never from something you moved on to
-    const mic = document.activeElement === document.body ? micRef.current : null;
-    const el = { answer: box ?? mic, crisis: crisisRef.current, end: endRef.current }[focusTarget];
+    // button you pressed has gone (Use the mic, Keep practising), never from something you moved on to.
+    // An error does the same: its Try again has focus back when you pressed it and that failed too
+    const lost = at === document.body;
+    const notice = lost ? problemRef.current : null;
+    const el = {
+      answer: box ?? (lost ? micRef.current : null),
+      problem: notice?.querySelector("button") ?? notice,
+      crisis: crisisRef.current,
+      end: endRef.current,
+    }[focusTarget];
     el?.focus({ preventScroll: focusTarget === "answer" });
     if (box && el === box) {
       // A box that opens with words in it has its cursor in front of them: put it after, where typing goes on
@@ -605,6 +616,7 @@ export function Rehearsal() {
       const message = errorMessage(e);
       setStartProblem({ message, timelineFirst: e instanceof ApiRequestError && e.code === "invalid_input" });
       setProgress("failed");
+      setFocusTarget("problem");
     }
   }
 
@@ -698,6 +710,7 @@ export function Rehearsal() {
       const canRetry = !(e instanceof ApiRequestError && (e.code === "rate_limited" || e.code === "invalid_input"));
       setProblem({ message: errorMessage(e), canRetry });
       setProgress("active");
+      setFocusTarget("problem");
     } finally {
       submission.sending = false;
     }
@@ -831,7 +844,7 @@ export function Rehearsal() {
   };
 
   return (
-    <div className={held ? "round round--held" : "round"} data-mood={mood ?? undefined}>
+    <div className={held ? "round round--held" : "round"} data-mood={mood ?? undefined} {...oneTap}>
       <Masthead
         bar={
           <AppBar
@@ -887,6 +900,7 @@ export function Rehearsal() {
               <Notice
                 kind="error"
                 title="The round didn't start"
+                ref={problemRef}
                 actions={
                   <Button variant="secondary" onClick={retry}>
                     Try again
@@ -935,6 +949,8 @@ export function Rehearsal() {
                   <Notice
                     kind="error"
                     title="Your answer wasn't sent"
+                    ref={problemRef}
+                    focusable
                     actions={
                       problem.canRetry && (
                         <Button variant="secondary" icon={<RotateCcw className="sb-icon" />} onClick={() => void send()}>

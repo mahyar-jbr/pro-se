@@ -105,6 +105,18 @@ it("sends the user back to the timeline when nothing is checked", async () => {
   expect(await screen.findByText("Case page")).toBeTruthy();
 });
 
+it("puts the keyboard back on Try again when the round still doesn't start", async () => {
+  renderRehearsal(); // nothing is checked, so it can't
+  const first = await screen.findByRole("button", { name: "Try again" });
+  first.focus();
+  await userEvent.keyboard("{Enter}");
+  await vi.waitFor(() => {
+    const again = screen.getByRole("button", { name: "Try again" });
+    expect(again).not.toBe(first);
+    expect(document.activeElement).toBe(again);
+  });
+});
+
 it("shows two replies in one turn and says who the user is talking to", async () => {
   await approveTimeline();
   await startRound();
