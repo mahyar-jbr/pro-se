@@ -223,7 +223,11 @@
 
 .landing-hero__room {
   position: relative;
+  width: 100%;
   aspect-ratio: 1;
+  /* On a short phone the room gives way, so the first button is in view when the page opens */
+  max-height: max(14rem, 100vh - 24.5rem);
+  max-height: max(14rem, 100svh - 24.5rem);
   overflow: hidden;
   background: var(--scene);
 }
@@ -239,6 +243,7 @@
 .landing-hero__still,
 .landing-hero__loop {
   object-fit: cover;
+  object-position: 50% 0;
 }
 
 /* The loop starts on the still's own frame, so it fades in over it without a seam */
@@ -315,6 +320,14 @@
 .hero__lead {
   margin: 0;
   color: var(--on-scene-soft);
+}
+
+/* Who it's for, in the cover's full white: the last words before the two ways in */
+.hero__who {
+  margin: 0;
+  color: var(--on-cover);
+  font-weight: var(--weight-strong);
+  text-wrap: balance;
 }
 
 .hero__ctas {
@@ -655,7 +668,7 @@
     --copy-w: clamp(420px, 38vw, 560px);
     display: grid;
     grid-template-rows: auto 1fr;
-    min-height: 760px;
+    min-height: min(760px, 100vh); /* never taller than the window, so both buttons are in view as it opens */
   }
 
   /* The room starts just inside the words' column edge; the shade keeps the words on solid night. The
@@ -663,6 +676,8 @@
      sliver of it would show as a line down the words. */
   .landing-hero__room {
     position: absolute;
+    width: auto;
+    max-height: none;
     inset: 0 0 0 calc(max(var(--gutter-wide), (100% - var(--wide-max)) / 2) + var(--copy-w) - 60px);
     aspect-ratio: auto;
     overflow: visible;
@@ -706,6 +721,10 @@
     max-width: 30em;
     font-size: 1.25rem;
     line-height: 1.55;
+  }
+
+  .landing .hero__who {
+    font-size: 1.125rem;
   }
 
   /* How it works: its heading and line on the left, their proof on the right, rising 56px onto

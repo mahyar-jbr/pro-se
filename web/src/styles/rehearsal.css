@@ -466,6 +466,17 @@
   margin: 0;
 }
 
+/* Who you're playing, on the sample case: on your own blue, like your lines in the round. The strip
+   reaches past the column (a phone, edge to edge), so its words line up with the ones around it. */
+.before__role {
+  margin: 0 calc(var(--space-4) * -1);
+  padding: 12px var(--space-4);
+  background: var(--you-tint);
+  font-size: 1.0625rem;
+  line-height: 1.625rem;
+  text-wrap: pretty;
+}
+
 .before__lead {
   margin: 0;
   font-size: 1.0625rem;
@@ -495,8 +506,12 @@
   padding-bottom: var(--space-4);
 }
 
-/* The check's page is one centred column, about 35rem at most */
 @media (min-width: 600px) {
+  .before__role {
+    border-radius: 10px;
+  }
+
+  /* The check's page is one centred column, about 35rem at most */
   .shell__main--flush > .mic-screen > .sb-miccheck {
     padding-inline: max(var(--space-5), (100% - 35rem) / 2);
   }
@@ -507,8 +522,10 @@
     margin-top: 0;
   }
 
+  /* The words and the way in come first, so both buttons are in view on a short window; the room
+     is the picture at the page's foot */
   .before__left .sb-room {
-    margin: 2px 0 4px;
+    margin: var(--space-2) 0 4px;
   }
 
   .before__left .sb-room__art {
