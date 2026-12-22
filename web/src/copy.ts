@@ -12,13 +12,13 @@ export const FOOTER_NOTE = `${PRODUCT_NAME} is a practice tool. It is not legal 
 /** Who it's for, right above the landing's two buttons (SB-129). */
 export const WHO_FOR = "For people in Ontario, Canada, who are going to a hearing without a lawyer.";
 
-/** Who you are in the sample case, on Before you start (SB-129). */
-export const SAMPLE_ROLE = "You're playing Sam Rivera, a tenant whose apartment had no heat from November 3 to December 14.";
+/** Who you are in the sample case, on Before you start (SB-129). Each date stays whole at the end of a line. */
+export const SAMPLE_ROLE = "You're playing Sam Rivera, a tenant whose apartment had no heat from November\u00A03 to December\u00A014.";
 
-/** Minutes in a full round, measured on the live app. When rounds get longer or shorter, change only this number. */
+/** Minutes in a full round, as measured on the live app. When that changes, only this number does. */
 const ROUND_MINUTES = 10;
 /** How long a round takes and how to finish early, on Before you start (SB-129). */
-export const ROUND_LENGTH = `A full round takes about ${ROUND_MINUTES} minutes. After your first answer, you can end it early and still get a score.`;
+export const ROUND_LENGTH = `A full round takes about ${ROUND_MINUTES}\u00A0minutes. After your first answer, you can end it early and still get a score.`;
 
 /** Shown with the crisis card and on the Free legal help page. */
 export const CRISIS_LINE =

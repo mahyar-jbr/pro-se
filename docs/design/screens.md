@@ -25,9 +25,9 @@ Forward moves slide in from the right and back moves from the left. Tabs change 
 
 ## 1. First visit, with the sample case
 
-1. **Landing.** The backend is woken as the page loads. **Try the sample case** reads "Getting the sample case ready…" while a guest token is made, then opens the made-up case of Sam Rivera on its Timeline tab.
+1. **Landing.** The backend is woken as the page loads. The last line above its two buttons says who Pro Se is for. **Try the sample case** reads "Getting the sample case ready…" while a guest token is made, then opens the made-up case of Sam Rivera on its Timeline tab.
 2. **TimelineCheck.** Six events, already read from sample files. The person reads them and taps **Looks right**.
-3. **BeforeRound.** The brief, with marks drawing themselves. **Start round 1**.
+3. **BeforeRound.** Who the person is playing (on the sample case only), how the round runs, about how long it takes and that it can end early, then what the score listens for. **Start round 1**. On a laptop the buttons come right after those lines, above the room's picture, so a short window shows them too.
 4. **MicSetup**, the first time on this device. Then the round.
 5. **BetweenRounds.** The score, notes for next time, and the guest note: "Your practice answers are saved for 24 hours, then deleted."
 
@@ -62,7 +62,7 @@ ready ──tap mic──► listening ──tap stop──► waiting ──►
 - **By keyboard:** focus stays on the mic from one answer to the next, so Space or Enter opens it again when it's the person's turn. While the mic is off they do nothing. Someone who has moved to another control keeps their place. When the button they pressed goes away (**Use the mic**, or **Keep practising** after leaving the page or on the crisis card), focus goes to the mic. When **Try again** fails too, focus is back on it. A reply never takes focus out of a sheet that's open.
 - **Over time:** the timer reads "+0:12 over" in ink and keeps counting. Nothing flashes or stops the person.
 - **Who's speaking:** the hearing table lights the speaker's placard on every turn, and a polite live region says it in words.
-- **Phases:** the phase track moves on when the adjudicator does. The last part is Closing; after it the round ends by itself. Each new part brings its card for three seconds. On a phone the card hangs from the cover, or from the top of the window once the record has scrolled the cover away. It never covers the newest line or the answer box: where room is short it shows only the part's name, and where there's none it stays away.
+- **Phases:** the phase track moves on when the adjudicator does. The last part is Closing; after it the round ends by itself. Each new part brings its card for three seconds. On a phone the card hangs from the cover, or from under the round's bar once the record has scrolled the cover away. It never covers the newest line or the answer box: where room is short it shows only the part's name, and where there's none it stays away.
 
 ## 4. Typing instead
 
@@ -82,8 +82,9 @@ ready ──tap mic──► listening ──tap stop──► waiting ──►
 
 ## 7. Leaving and ending a round
 
-- **End the round** (in More): the round ends and BetweenRounds opens. Parts that weren't reached are named under the score.
-- **Back, the back gesture, or Android's Back** during a round: a dialog asks "Leave this round?" with **End the round** (scores what was said so far) and **Keep practising**.
+- **End the round**, a button in the round's bar where other screens have the back arrow: a dialog asks "Leave this round?" with **End the round** (scores what was said so far) and **Keep practising**. The browser's Back, the back gesture and Android's Back ask the same. When the round ends, BetweenRounds opens. Parts that weren't reached are named under the score.
+- **End the round** in More, or while the round is paused, ends it at once.
+- **On a phone or a tablet** the round's bar stays at the top of the window while the record scrolls, so End the round, Pause and More are always one tap away. A very short window (a phone on its side, or Android's keyboard up) lets the bar go, so the question keeps its room.
 - **The page goes to the background** (another app, the screen locking): listening stops and the round pauses. Coming back shows it paused, with **Keep practising**, and half an answer is still there to go on from. An answer that was already on its way still goes, and the round stays paused when its reply comes: the reply is read aloud once the round goes on. During a round the screen is kept awake, so this only happens when the person leaves.
 
 ## 8. Between rounds, and the day itself
