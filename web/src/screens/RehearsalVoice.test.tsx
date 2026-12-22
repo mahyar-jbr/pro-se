@@ -227,6 +227,11 @@ function layOut(wide: boolean, theirs = 400) {
       answerBox = to;
       act(() => resized.forEach((tell) => tell()));
     },
+    /** Android's keyboard comes up or goes: the window ends here now. The record and the box keep their size, so only the window says so. */
+    keyboard(to: number) {
+      answerBox = to;
+      act(() => void window.dispatchEvent(new Event("resize")));
+    },
     /** The newest line with these words is whole: under the record's top edge (a phone's bar), and above the answer box. */
     inView(text: string) {
       const line = screen.getAllByText(text, { selector: ".sb-turn__text" }).at(-1)!.getBoundingClientRect();
@@ -308,6 +313,9 @@ it.each([
     layout.scroll(200);
     layout.grow(400); // a longer answer
     expect(layout.inView(question)).toBe(true);
+    layout.keyboard(320);
+    expect(layout.inView(question)).toBe(true);
+    layout.keyboard(400);
     layout.slip(100); // new words in place of old make the box small for a moment
     await userEvent.type(box(), " take so long?");
     expect(layout.inView(question)).toBe(true);

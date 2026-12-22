@@ -557,7 +557,12 @@ export function Rehearsal() {
     const observer = new ResizeObserver(showQuestion);
     observer.observe(page);
     observer.observe(dockRef.current);
-    return () => observer.disconnect();
+    // Android's keyboard makes the window shorter, but not the page or the box in it
+    window.addEventListener("resize", showQuestion);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", showQuestion);
+    };
   }, [live, lineShown, showQuestion]);
 
   /**
