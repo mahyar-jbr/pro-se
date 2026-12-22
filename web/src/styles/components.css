@@ -1455,7 +1455,8 @@ textarea.sb-field__input { min-height: 132px; resize: vertical; }
 /* Stacked, each row's top padding fits its own pins (set inline) */
 .sb-ribbon--narrow .sb-ribbon__track + .sb-ribbon__track { margin-top: 6px; }
 .sb-ribbon--narrow .sb-ribbon__days { align-items: flex-end; }
-.sb-ribbon__month { display: flex; flex-direction: column; gap: 28px; padding-right: 8px; }
+/* Room for the days' numbers over the month's name, at any text size */
+.sb-ribbon__month { display: flex; flex-direction: column; gap: 1.75rem; padding-right: 8px; }
 .sb-ribbon__days { display: flex; gap: 1px; }
 .sb-ribbon__name { padding-left: 2px; font-size: 0.875rem; line-height: 1; font-weight: 640; color: var(--ink-soft); }
 .sb-ribbon__day {
@@ -1504,15 +1505,17 @@ textarea.sb-field__input { min-height: 132px; resize: vertical; }
 .sb-ribbon__pin--1::after { height: 32px; }
 .sb-ribbon__pin--2 { bottom: calc(100% + 58px); }
 .sb-ribbon__pin--2::after { height: 58px; }
+/* Under its day, or under the middle of a run's days, slid (--sb-dx) only to stay clear of the next number */
 .sb-ribbon__num {
   position: absolute;
   top: calc(100% + 7px);
-  left: 50%;
+  left: calc(50% + var(--sb-run) * (var(--sb-day, 13px) + 1px) / 2 + var(--sb-dx));
   font-size: 0.75rem;
   line-height: 1;
   font-weight: 640;
   color: var(--ink);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
   transform: translateX(-50%);
 }
 /* The weeks folded away before the hearing, then its leaf */
@@ -1530,15 +1533,16 @@ textarea.sb-field__input { min-height: 132px; resize: vertical; }
 
 /* A read-only timeline: the date, what happened, and its exhibit's sticker */
 .sb-events { display: grid; margin: var(--space-4) 0 0; padding: 0; list-style: none; }
+/* The date column fits the widest date, "May 28, 2026" */
 .sb-events li {
   display: grid;
-  grid-template-columns: 7.25rem minmax(0, 1fr) auto;
+  grid-template-columns: 7.5rem minmax(0, 1fr) auto;
   align-items: start;
   gap: var(--space-1) var(--space-4);
   padding: var(--space-3) 0;
   box-shadow: inset 0 1px 0 var(--rule);
 }
-.sb-events time { font-weight: 640; font-variant-numeric: tabular-nums; }
+.sb-events time { font-weight: 640; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .sb-events p { margin: 0; }
 .sb-events .sb-chip { margin-top: var(--space-1); }
 
