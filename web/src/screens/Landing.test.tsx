@@ -53,6 +53,7 @@ it("shows the headline, the lines we hold and the footer note", () => {
   renderLanding();
   expect(screen.getByRole("heading", { level: 1 })).toBeTruthy();
   expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Rehearse your hearing out loud.");
+  expect(screen.getByText("For people in Ontario, Canada, who are going to a hearing without a lawyer.")).toBeTruthy();
   expect(screen.getByRole("heading", { name: "Practice, never advice" })).toBeTruthy();
   expect(screen.getByText(FOOTER_NOTE.replaceAll("\u00A0", " "))).toBeTruthy();
 });
@@ -102,7 +103,11 @@ it("shows the lines we hold, how it works, and where to find free legal help", (
   ]);
   expect(within(screen.getByRole("region", { name: "How it works" })).getAllByRole("listitem")).toHaveLength(4);
   const help = screen.getByRole("region", { name: "Need advice about your case?" });
-  expect(within(help).getAllByRole("link")).toHaveLength(3);
+  expect(within(help).getAllByRole("link")).toHaveLength(4);
+  // Small Claims gets the hotline the AI's referral names too
+  expect(within(help).getByRole("link", { name: /Free legal advice by phone, for Small Claims/ }).getAttribute("href")).toBe(
+    "https://www.probonoontario.org/",
+  );
 });
 
 it("draws each step and each line, with no score number standing alone in How it works", () => {

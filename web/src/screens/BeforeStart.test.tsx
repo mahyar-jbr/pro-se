@@ -18,19 +18,6 @@ beforeEach(async () => {
   sampleId = (await ensureGuest()).sampleCaseId;
 });
 
-/** Resolves once the screen has its case, the way a person sees it before tapping. */
-function caseLoaded() {
-  return new Promise<void>((loaded) =>
-    configureApi({
-      fetch: async (input, init) => {
-        const res = await mock(input, init);
-        if (new URL(String(input), "http://x").pathname.endsWith(`/cases/${sampleId}`)) loaded();
-        return res;
-      },
-    }),
-  );
-}
-
 /** Where Before you start leads, and the way it asked for. */
 function Arrived(props: { at: string }) {
   const arrived = useLocation().state as { mode?: string; title?: string; round?: number } | null;
@@ -57,7 +44,10 @@ function renderBefore() {
 it("says how the practice runs and what the score listens for, the line included", async () => {
   renderBefore();
   expect(screen.getByRole("heading", { level: 1, name: "Before you start" })).toBeTruthy();
-  expect(screen.getByText("The adjudicator runs your practice in the same order as a real LTB hearing. You can pause at any time.")).toBeTruthy();
+  // Who runs it waits for the case, so a Small Claims case never shows the LTB's words first
+  expect(screen.queryByText(/runs your practice/)).toBeNull();
+  expect(screen.queryByRole("navigation")).toBeNull();
+  expect(await screen.findByText("The adjudicator runs your practice in the same order as a real LTB hearing. You can pause at any time.")).toBeTruthy();
   const checks = screen.getByRole("region", { name: "What your score listens for" });
   expect(within(checks).getAllByRole("term").map((t) => t.textContent)).toEqual(["Dates", "Exhibits", "Answers", "Time"]);
   expect(checks.textContent).toContain(SCORE_CAPTION);
@@ -70,10 +60,61 @@ it("says how the practice runs and what the score listens for, the line included
   expect(parts.textContent).not.toContain("Part 1 of 6");
 });
 
-it("on a first round, offers the microphone check or typing", async () => {
-  const loaded = caseLoaded();
+it("says the deputy judge runs a Small Claims practice, in the trial's order", async () => {
+  configureApi({ baseUrl: "/api", getAuthToken: async () => "user-token", fetch: mock });
+  const { id } = await api("POST /cases", { body: { type: "SMALL_CLAIMS", title: "Unpaid invoice", consent: true } });
+  render(
+    <MemoryRouter initialEntries={[`/cases/${id}/before`]}>
+      <Routes>
+        <Route path="cases/:id/before" element={<BeforeStart />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+  expect(
+    await screen.findByText("The deputy judge runs your practice in the same order as a real Small Claims trial. You can pause at any time."),
+  ).toBeTruthy();
+  const parts = screen.getByRole("navigation", { name: "Parts of the trial" });
+  expect(within(parts).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+    "Calling the case",
+    "How the trial will run",
+    "Your side",
+    "The defendant's questions",
+    "The defendant's side",
+    "Closing",
+  ]);
+  expect(screen.getByRole("region", { name: "What your score listens for" }).textContent).toContain("“The job was finished on September 12.”");
+});
+
+it("knows the kind of case from the case page, so nothing jumps while the case loads here", () => {
+  configureApi({ fetch: () => new Promise(() => {}) }); // it never comes
+  render(
+    <MemoryRouter initialEntries={[{ pathname: `/cases/${sampleId}/before`, state: { caseType: "SMALL_CLAIMS" } }]}>
+      <Routes>
+        <Route path="cases/:id/before" element={<BeforeStart />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+  expect(screen.getByText(/^The deputy judge runs your practice/)).toBeTruthy();
+  expect(screen.getByRole("navigation", { name: "Parts of the trial" })).toBeTruthy();
+  expect(screen.getByText("September 12").closest<HTMLElement>(".sb-brief__eg")!.style.visibility).toBe("");
+});
+
+it("on the sample case, says who you're playing, and how long a round takes before every round", async () => {
+  const role = "You're playing Sam Rivera, a tenant whose apartment had no heat from November 3 to December 14.";
+  const { unmount } = renderBefore();
+  const screenful = screen.getByRole("region", { name: "Before you start" });
+  expect(within(screenful).getByText(role)).toBeTruthy();
+  expect(within(screenful).getByText(/^A full round takes about \d+ minutes\. After your first answer, you can end it early and still get a score\.$/)).toBeTruthy();
+  unmount();
+  localStorage.clear(); // the same case, but not the sample of someone trying it out: in your own you play yourself
   renderBefore();
-  await loaded; // the bar's title below comes from the case
+  expect(screen.queryByText(role)).toBeNull();
+  expect(screen.getByText(/^A full round takes about \d+ minutes\./)).toBeTruthy();
+});
+
+it("on a first round, offers the microphone check or typing", async () => {
+  renderBefore();
+  await screen.findByText(/^The adjudicator runs your practice/); // the case is in: the bar's title below comes from it
   expect(screen.getByRole("link", { name: "Check your microphone" }).getAttribute("href")).toBe(`/cases/${sampleId}/mic`);
   await userEvent.click(screen.getByRole("button", { name: "Type my answers" }));
   expect(await screen.findByText("Round: typed")).toBeTruthy();

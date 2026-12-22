@@ -6,7 +6,8 @@ it("has what a reader without JavaScript needs", () => {
   const html = renderLanding();
   const text = html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'");
   expect(html).toMatch(/<h1[^>]*>Rehearse your hearing out loud\.<\/h1>/);
-  expect(text).toContain("A practice Landlord and Tenant Board hearing, built from your own evidence.");
+  expect(text).toContain("A practice Landlord and Tenant Board hearing or Small Claims Court trial, built from your own evidence.");
+  expect(text).toContain("For people in Ontario, Canada, who are going to a hearing without a lawyer.");
   expect(text).toContain("The lines we hold");
   for (const line of ["Practice, never advice", "Clarity, not case strength", "Private by default"]) expect(text).toContain(line);
   expect(html).toContain('href="/sample"');

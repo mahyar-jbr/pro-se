@@ -100,8 +100,21 @@ describe("maskNumbers", () => {
     "A123456789Z is an identifier, not a SIN.",
     "Order 12345 has no bank label.",
     "transit 004 is only three digits.",
+    "Claim SC-26-00001234-0000 doesn't add up like a card.",
   ])("does not mask an invalid or out-of-scope candidate in %j", (text) => {
     expect(maskNumbers(text)).toBe(text);
+  });
+
+  // Free text has no exception for Small Claims claim numbers: a SIN or a card fits their groups
+  it.each([
+    ["SC-04-64542-86", "SC-[hidden]"],
+    ["My SIN is SC-04-645-4286.", "My SIN is SC-[hidden]."],
+    ["sc-42-2222222-2222", "sc-[hidden]"],
+    ["They paid with SC-30-56930902-5904", "They paid with SC-[hidden]"],
+    ["SC-4111-1111-1111-1111", "SC-[hidden]"],
+    ["Claim SC-25-00012345-0000, SIN 046 454 286", "Claim SC-[hidden], SIN [hidden]"],
+  ])("hides a SIN or a card written like a claim number in %j", (text, expected) => {
+    expect(maskNumbers(text)).toBe(expected);
   });
 
   it.each(["", "No numbers here.", "SIN [hidden], card [hidden], account [hidden]."])(

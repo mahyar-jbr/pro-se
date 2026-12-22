@@ -52,7 +52,7 @@ const PROTECT: { icon: ReactNode; title: string; text: string; wide?: boolean }[
   {
     icon: <Volume2 className="sb-icon" />,
     title: "Spoken replies.",
-    text: "When the adjudicator and the landlord's representative speak, Amazon Polly, AWS's voice service, turns their lines into speech in the United States. Those lines can include details from your case, such as names, dates and your address. AWS says it may keep them to run and improve its AI services.",
+    text: "When the practice adjudicator or deputy judge and the other side speak, Amazon Polly, AWS's voice service, turns their lines into speech in the United States. Those lines can include details from your case, such as names, dates and your address. AWS says it may keep them to run and improve its AI services.",
   },
   {
     icon: <Cpu className="sb-icon" />,

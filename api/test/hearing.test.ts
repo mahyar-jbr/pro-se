@@ -88,6 +88,56 @@ describe("Hono hearing routes", () => {
     expect(JSON.parse(String(send.mock.calls[1][1]?.body))).toMatchObject({ guest_ip_key: guestRoundIpKey(sourceIp, env.writeProof) });
   });
 
+  it("opens a Small Claims round on its own question, with the claim number and both names", async () => {
+    const claim: CaseRes = { ...snapshot, type: "SMALL_CLAIMS", details: {
+      fileNumber: "SC-26-00001234-0000", plaintiffName: "Sam Rivera Design", defendantName: "Example Renovations Inc." } };
+    const send = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json(claim))
+      .mockImplementationOnce(async (_url, req) => Response.json({ status: "saved",
+        response: { ...JSON.parse(String(req?.body)).step, roundId: id } }));
+    // The default AI needs no model to open a round
+    const app = createApp({ ...env, fetch: send });
+    const response = await app.request("/rounds", post({ caseId: id, mode: "typed" }), { requestContext: { http: { sourceIp } } });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ phase: "roll_call", next: { turn: "answer" }, replies: [{
+      seq: 1, speaker: "adjudicator", questionId: "sc.roll_call.open",
+      text: "Good morning. This is claim SC-26-00001234-0000, Sam Rivera Design against Example Renovations Inc. Who is here for the plaintiff?",
+    }] });
+  });
+
+  it.each([
+    ["SMALL_CLAIMS", "SC-25-00012345-0000", "This is a Small Claims Court trial. Who is here for the plaintiff?"],
+    ["SMALL_CLAIMS", "SC-04-64542-86", "This is a Small Claims Court trial. Who is here for the plaintiff?"],
+    ["LTB_T6", "046 454 286", "This is a tenant application about maintenance. Who is here for the tenant?"],
+  ] as const)("opens a %s round without the number when %j would be hidden", async (type, fileNumber, line) => {
+    const details = { fileNumber, unitAddress: "12 Fictional Lane", plaintiffName: "Sam Rivera Design", defendantName: "Example Renovations Inc." };
+    const send = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ ...snapshot, type, details }))
+      .mockImplementationOnce(async (_url, req) => Response.json({ status: "saved",
+        response: { ...JSON.parse(String(req?.body)).step, roundId: id } }));
+    const app = createApp({ ...env, fetch: send });
+    const response = await app.request("/rounds", post({ caseId: id, mode: "typed" }), { requestContext: { http: { sourceIp } } });
+    expect(response.status).toBe(200);
+    expect((await response.json()).replies[0].text).toBe("Good morning. " + line);
+    const saved = String(send.mock.calls[1][1]?.body);
+    expect(saved).not.toContain("[hidden]");
+    expect(saved).not.toContain(fileNumber);
+  });
+
+  it("hides a SIN or a card written like a claim number in an answer, before the AI and the transcript", async () => {
+    const send = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ status: "ready", phase: step.phase, turns: [{ ...step.replies[0], seq: 1 }], snapshot }))
+      .mockResolvedValueOnce(Response.json({ status: "saved", response: { ...step, roundId: id } }));
+    const ai = hearingAi();
+    const response = await createApp({ ...env, fetch: send }, undefined, ai).request("/turn", post({
+      roundId: id, clientTurnId: retryId, text: "My SIN is SC-04-64542-86. They paid with SC-30-56930902-5904.",
+    }));
+    expect(response.status).toBe(200);
+    const heard = "My SIN is SC-[hidden]. They paid with SC-[hidden].";
+    expect(ai.turn.mock.calls[0][2]).toBe(heard);
+    expect(JSON.parse(String(send.mock.calls[1][1]?.body)).user_text).toBe(heard);
+  });
+
   it("takes the IP only from the Function URL event and returns the exact quota error", async () => {
     const send = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(Response.json(snapshot))

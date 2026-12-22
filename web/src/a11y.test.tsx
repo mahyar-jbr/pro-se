@@ -17,7 +17,7 @@ import { createMockAuth } from "./auth/mockAuth";
 /** End the round, from the More sheet in the round's app bar. */
 async function endRound() {
   await userEvent.click(screen.getByRole("button", { name: "More" }));
-  await userEvent.click(await screen.findByRole("button", { name: /^End the round/ }));
+  await userEvent.click(within(await screen.findByRole("dialog", { name: "More" })).getByRole("button", { name: /^End the round/ }));
 }
 
 async function expectAccessible(container: HTMLElement) {
@@ -219,7 +219,7 @@ it("rehearsal: a round with the referral and crisis cards, and the score", async
   await expectAccessible(document.body);
   await userEvent.keyboard("{Escape}");
   await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-  await userEvent.click(screen.getByRole("button", { name: "Leave the round" }));
+  await userEvent.click(screen.getByRole("button", { name: "End the round" }));
   await screen.findByRole("dialog", { name: "Leave this round?" });
   await expectAccessible(document.body);
   await userEvent.click(screen.getByRole("button", { name: "Keep practising" }));

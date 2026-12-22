@@ -22,11 +22,11 @@ import {
   UserRound,
   type LucideIcon,
 } from "lucide-react";
-import type { AiSpeaker, Exhibit, Phase, Speaker, TimelineEvent } from "../../../api/contract";
+import type { AiSpeaker, CaseType, Exhibit, Phase, Speaker, TimelineEvent } from "../../../api/contract";
 import { ROOM_AT_NIGHT } from "../copy";
 import type { Face } from "../lib/cast";
 import { byDay, hearingLine, shortDay } from "../lib/dates";
-import { PHASES, markParts, timecode } from "../lib/hearing";
+import { markParts, partsFor, partsTitle, speakerName, timecode } from "../lib/hearing";
 import { useTheme } from "../lib/theme";
 import { Button, Spinner } from "./Button";
 import { ExhibitItem, ExhibitList, Stub, exhibitLook } from "./casebits";
@@ -34,8 +34,6 @@ import { CastSeat, useCastArt, type MouthSource } from "./cast";
 import { TextField } from "./fields";
 
 const SEATS: Speaker[] = ["other_side", "adjudicator", "user"];
-const SEAT_NAMES: Record<Speaker, string> = { adjudicator: "Adjudicator", other_side: "Landlord's rep", user: "You" };
-const SPEAKER_NAMES: Record<Speaker, string> = { adjudicator: "Adjudicator", other_side: "Landlord's representative", user: "You" };
 /** Each speaker's place in the room's drawings. */
 const ROOM_SEAT: Record<Speaker, "adjudicator" | "other" | "you"> = { adjudicator: "adjudicator", other_side: "other", user: "you" };
 
@@ -51,11 +49,9 @@ export type RoomMood = "yourturn" | "thinking" | "writing" | "late" | "serious" 
 export type RoomCast = { faces: Record<AiSpeaker, Face>; mouth: MouthSource | null };
 
 /** Who is speaking, in words: the room's name and its live region both say it. */
-function whoSpeaks(on: Speaker | null, listening: boolean): string {
+function whoSpeaks(on: Speaker | null, listening: boolean, caseType?: CaseType): string {
   if (on === "user") return listening ? "You're answering." : "Your turn to answer.";
-  if (on === "adjudicator") return "The adjudicator is speaking.";
-  if (on === "other_side") return "The landlord's rep is speaking.";
-  return "";
+  return on ? `The ${speakerName(on, caseType, true).toLowerCase()} is speaking.` : "";
 }
 
 /**
@@ -90,6 +86,8 @@ export function HearingRoom(props: {
   begin?: "dim" | "lit" | "settle";
   /** In the round, the people are the talking cast instead of still drawings, once their drawings load. */
   cast?: RoomCast;
+  /** The kind of hearing, for the names on the placards and in the live region. */
+  caseType?: CaseType;
 }) {
   const art = useCastArt(Boolean(props.cast) && !props.empty && !props.mini);
   // By day the painted room is in morning light; at night (SB-73) the same room by lamplight
@@ -107,7 +105,7 @@ export function HearingRoom(props: {
   }, [plates.leaving]);
   const cast = art && props.cast;
   const on = props.empty ? null : props.speaking;
-  const said = whoSpeaks(on, props.listening);
+  const said = whoSpeaks(on, props.listening, props.caseType);
   // Before a round the room has no mood; after one it rests (Between rounds)
   const mood = !props.lit ? null : props.empty ? (props.mood === "rest" ? "rest" : null) : props.mood;
   // Waiting and paused say so; the record and the dock say the rest
@@ -237,7 +235,7 @@ export function HearingRoom(props: {
         <div className="sb-room__names">
           {SEATS.filter((k) => !props.empty || k === "user").map((k) => (
             <span key={k} className={`sb-room__placard sb-room__placard--${ROOM_SEAT[k]}`}>
-              {SEAT_NAMES[k]}
+              {speakerName(k, props.caseType, true)}
             </span>
           ))}
         </div>
@@ -265,8 +263,11 @@ const PART_ICONS: Record<Phase, LucideIcon> = {
 const CARD_MS = 3000;
 const FOLD_MS = 200;
 
-/** Where the lines that came with a new part start in the window, and the newest of them. The answer box counts where it's higher. */
-export type NewLines = { first: number; newest: number };
+/**
+ * Where the lines that came with a new part start in the window, and the newest of them. The answer
+ * box counts where it's higher. `from` is where the window is clear, under the round's bar.
+ */
+export type NewLines = { from: number; first: number; newest: number };
 
 /** The space a phone's card keeps above those lines. */
 const CARD_GAP = 8;
@@ -278,16 +279,18 @@ const CARD_GAP = 8;
  * moves to a new part, its card drops in from the track for three seconds, then folds back into
  * it, and a polite live region reads the part's name and line. Screen readers also get the part
  * and what's next in one sentence. `before`, on Before you start, marks the first part without
- * saying it's under way. On a phone the record scrolls the cover away, so `newLines` lets the card
- * drop from the top of the window instead, clear of what was just said.
+ * saying it's under way. The parts and their order follow the kind of hearing. On a phone the record
+ * scrolls the parts away, so `newLines` lets the card drop from under the round's bar instead, clear
+ * of what was just said.
  */
-export function PhaseTrack(props: { phase: Phase; before?: boolean; newLines?: (() => NewLines | null) | undefined }) {
+export function PhaseTrack(props: { phase: Phase; before?: boolean; caseType?: CaseType; newLines?: (() => NewLines | null) | undefined }) {
+  const parts = partsFor(props.caseType);
   const index = Math.max(
     0,
-    PHASES.findIndex((p) => p.id === props.phase),
+    parts.findIndex((p) => p.id === props.phase),
   );
-  const current = PHASES[index]!;
-  const next = PHASES[index + 1];
+  const current = parts[index]!;
+  const next = parts[index + 1];
 
   // A new part, later in the hearing than the last one shown, brings its card
   const [shown, setShown] = useState(index);
@@ -304,10 +307,10 @@ export function PhaseTrack(props: { phase: Phase; before?: boolean; newLines?: (
     );
     return () => window.clearTimeout(timer);
   }, [card]);
-  const carded = card ? PHASES[card.index]! : null;
+  const carded = card ? parts[card.index]! : null;
   const CardIcon = carded ? PART_ICONS[carded.id] : null;
 
-  // On a phone the card hangs from the track while that's in view, else from the window's top edge.
+  // On a phone the card hangs from the track while that's in view, else from under the round's bar.
   // It shows whole where it clears every new line. Where room is short only the part's name shows,
   // and where even that would cover the newest line, nothing does.
   const track = useRef<HTMLElement>(null);
@@ -322,7 +325,7 @@ export function PhaseTrack(props: { phase: Phase; before?: boolean; newLines?: (
       const from = track.current?.getBoundingClientRect();
       const lines = newLines();
       if (!box || !from || !lines) return;
-      const top = window.visualViewport?.offsetTop ?? 0; // an iPhone's keyboard slides the view down the window
+      const top = Math.max(lines.from, window.visualViewport?.offsetTop ?? 0); // an iPhone's keyboard slides the view down the window
       const pinned = from.bottom < top;
       box.toggleAttribute("data-pinned", pinned);
       box.style.setProperty("--view-top", `${top}px`);
@@ -372,16 +375,16 @@ export function PhaseTrack(props: { phase: Phase; before?: boolean; newLines?: (
   }, [index]);
 
   return (
-    <nav className="sb-phases" aria-label="Parts of the hearing" ref={track}>
+    <nav className="sb-phases" aria-label={partsTitle(props.caseType)} ref={track}>
       {/* Before the round no part is under way yet: the list says the order, the first one marked */}
       {!props.before && (
-        <p className="sb-visually-hidden">{`Part ${index + 1} of ${PHASES.length}: ${current.label}. ${next ? `Next: ${next.label}.` : "Last part."}`}</p>
+        <p className="sb-visually-hidden">{`Part ${index + 1} of ${parts.length}: ${current.label}. ${next ? `Next: ${next.label}.` : "Last part."}`}</p>
       )}
       <p className="sb-phases__title" aria-hidden="true">
-        Parts of the hearing
+        {partsTitle(props.caseType)}
       </p>
       <ol className="sb-phases__parts" ref={list} tabIndex={scrolls ? 0 : undefined}>
-        {PHASES.map((p, i) => {
+        {parts.map((p, i) => {
           const state = i < index ? "done" : i === index ? "current" : "next";
           const Icon = PART_ICONS[p.id];
           return (
@@ -475,8 +478,10 @@ export function Turn(props: {
   role?: string;
   status?: "speaking" | "listening";
   fresh?: boolean;
+  /** The kind of hearing, for the nameplate. */
+  caseType?: CaseType;
 }) {
-  const name = SPEAKER_NAMES[props.speaker];
+  const name = speakerName(props.speaker, props.caseType);
   const listening = props.status === "listening";
   const cls = ["sb-turn", `sb-turn--${props.speaker}`, props.status && `sb-turn--${props.status}`, props.fresh && "sb-turn--fresh"];
   return (
@@ -690,7 +695,14 @@ export function AnswerDock(props: {
  * to glance at while answering, as the open binder shows them. It follows the record in reading
  * order; on a phone the exhibits are a tap away in More instead.
  */
-export function CasePage(props: { hearingDate?: string; today: string; events: TimelineEvent[]; exhibits: Exhibit[]; held?: boolean }) {
+export function CasePage(props: {
+  hearingDate?: string;
+  today: string;
+  events: TimelineEvent[];
+  exhibits: Exhibit[];
+  held?: boolean;
+  caseType?: CaseType;
+}) {
   const titleId = useId();
   const events = byDay(props.events.filter((e) => e.approved));
   return (
@@ -708,7 +720,7 @@ export function CasePage(props: { hearingDate?: string; today: string; events: T
       {props.hearingDate && (
         <div className="sb-casepage__day">
           <Stub date={props.hearingDate} small />
-          <p>{hearingLine(props.hearingDate, props.today, true).text}</p>
+          <p>{hearingLine(props.hearingDate, props.today, true, props.caseType).text}</p>
         </div>
       )}
       {events.length > 0 && (

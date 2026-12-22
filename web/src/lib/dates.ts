@@ -3,6 +3,7 @@
  * means midnight UTC, which is still November 2 in Toronto. These helpers never
  * let a time zone near a calendar day.
  */
+import type { CaseType } from "../../../api/contract";
 
 const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 
@@ -67,16 +68,18 @@ function daysBetween(from: string, to: string): number {
 /**
  * The hearing line on a case's cover and in its row: "Hearing on January 20, 2027" with
  * "in 44 days" or "tomorrow", "Hearing today, ..." on the day, "Hearing was on ..." after.
- * A fact, never an alarm.
+ * A Small Claims case has a trial instead: "Trial on ...". A fact, never an alarm.
  */
 export function hearingLine(
   hearingDate: string,
   today: string,
   short = false,
+  caseType?: CaseType,
 ): { text: string; lead: string; when: string; chip: string | null } {
   const when = short ? mediumDay(hearingDate) : formatDay(hearingDate);
   const n = daysBetween(today, hearingDate);
-  const lead = n > 0 ? "Hearing on " : n === 0 ? "Hearing today, " : "Hearing was on ";
+  const day = caseType === "SMALL_CLAIMS" ? "Trial" : "Hearing";
+  const lead = n > 0 ? `${day} on ` : n === 0 ? `${day} today, ` : `${day} was on `;
   const chip = n > 1 ? `in ${n} days` : n === 1 ? "tomorrow" : null;
   return { text: lead + when, lead, when, chip };
 }

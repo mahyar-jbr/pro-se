@@ -290,7 +290,53 @@ test("case edits keep the owner and retention, clear optional fields and preserv
   assert.deepEqual(stored, { user_id: subject, retention_extended: false });
 });
 
-const uploadDigest = (text = randomUUID()) => createHash("sha256").update(text).digest("base64");
+test("a Small Claims case runs on the real routes from create to score and into its pack", async () => {
+  const { signedInRoutes } = await import("../../api/test/fixtures/sb106-native-routes.mjs");
+  const { send, packText } = await signedInRoutes({ rpc, subject: "fictional-plaintiff", proof });
+  const names = { plaintiffName: "Sam Rivera Design", defendantName: "Example Renovations Inc." };
+  const details = { fileNumber: "SC-25-00012345-0000", ...names };
+  const created = await send("POST", "/cases", { type: "SMALL_CLAIMS", title: "Unpaid kitchen invoice", consent: true, details: names });
+  assert.deepEqual(created.details, names);
+  assert.deepEqual((await send("PATCH", `/cases/${created.id}`, { details })).details, details);
+  assert.deepEqual((await send("GET", "/cases")).cases.map((item) => item.details), [details]);
+  await send("PUT", `/cases/${created.id}/timeline`, { events: [
+    { date: "2026-09-14", what: "I finished the kitchen work and sent the invoice.", source: "user", approved: true },
+    { date: "2026-09-20", what: "They paid a part with SC-30-56930902-5904.", source: "user", approved: true },
+  ] });
+  await send("PATCH", `/cases/${created.id}`, { notes: "My SIN is SC-04-64542-86." });
+
+  const { roundId, ...opening } = await send("POST", "/rounds", { caseId: created.id, mode: "typed" });
+  const replies = [...opening.replies];
+  for (let step = opening; !step.roundDone;) {
+    step = await send("POST", "/turn", { roundId, clientTurnId: randomUUID(), text: step.next.turn === "question"
+      ? "When did you read the invoice?" : "I finished the work on September 14, 2026. My SIN is SC-04-64542-86." });
+    replies.push(...step.replies);
+  }
+  // This claim number adds up like a card's, so the roll call leaves it out. Its own field and the pack keep it.
+  assert.equal(replies[0].text, "Good morning. This is a Small Claims Court trial. Who is here for the plaintiff?");
+  // This name comes from the hearing's own read of the case, after the opening.
+  assert(replies.some(({ text }) => text === "Good morning, Your Honour. I'm the defendant, Example Renovations Inc."));
+  assert.deepEqual(replies.filter(({ questionId }) => !questionId?.startsWith("sc.")), []);
+  assert.equal(replies.at(-1).questionId, "sc.closing.end");
+
+  const { clarity, metricsId } = await send("POST", "/score", { roundId });
+  const { rows } = await pool.query("select case_type, clarity from public.metrics where id = $1", [metricsId]);
+  assert.deepEqual(rows, [{ case_type: "SMALL_CLAIMS", clarity }]);
+  const scored = await send("GET", `/cases/${created.id}`);
+  assert.deepEqual([scored.details, scored.rounds.map((round) => round.clarity)], [details, [clarity]]);
+  const text = await packText(created.id);
+  assert(text.includes("Court Small Claims Court Plaintiff Sam Rivera Design Defendant Example Renovations Inc. " +
+    "Claim number SC-25-00012345-0000 Practice so far 1 round"));
+  assert.doesNotMatch(text, /LTB|Hearing-day/);
+  // A SIN and a card written like claim numbers are hidden in the timeline, the notes and the turns, so in the pack too.
+  assert(text.includes("They paid a part with SC-[hidden]."));
+  assert(text.includes("My SIN is SC-[hidden]."));
+  const { rows: said } = await pool.query("select text from public.turns where round_id = $1", [roundId]);
+  assert(said.some((turn) => turn.text.endsWith("My SIN is SC-[hidden].")));
+  assert.doesNotMatch(JSON.stringify([scored, said, text]), /04-64542-86|30-56930902-5904/);
+});
+
+const uploadDigest =(text = randomUUID()) => createHash("sha256").update(text).digest("base64");
 const reserveEvidence = (subject, caseId, sha = uploadDigest(), authorization = proof, type = "application/pdf", bytes = 120) =>
   rpc("authenticated", "select public.reserve_evidence_upload($1, $2, $3, $4, $5) as result", [caseId, type, bytes, sha, authorization], subject);
 const claimEvidence = (subject, id, lease, authorization = proof) =>

@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { api, configureApi, ensureGuest } from "../api/client";
 import { createMockFetch } from "../api/mock";
-import { FOOTER_NOTE, LEGAL_HELP } from "../copy";
+import { FOOTER_NOTE, LEGAL_HELP, SMALL_CLAIMS_HELP } from "../copy";
 import { Pack } from "./Pack";
 
 let mock: ReturnType<typeof createMockFetch>;
@@ -140,6 +140,9 @@ describe("where the PDF route is live (VITE_PACK_PDF=1)", () => {
 
   const LIVE = '[role="status"], [role="alert"], [aria-live]';
 
+  /** Focus moves in an effect just after the message appears, so wait for it rather than race it. */
+  const focusOn = (el: HTMLElement) => vi.waitFor(() => expect(document.activeElement).toBe(el));
+
   /** Holds the PDF back, as a real one takes a few seconds, until the test calls what this returns. */
   function holdPdf() {
     let made = () => {};
@@ -157,7 +160,7 @@ describe("where the PDF route is live (VITE_PACK_PDF=1)", () => {
     await userEvent.click(button);
     const link = await screen.findByRole("link", { name: "Open the PDF", description: "Your PDF is ready. The link works for up to 5 minutes." });
     expect(link.getAttribute("href")).toMatch(/^data:application\/pdf;base64,/);
-    expect(document.activeElement).toBe(link);
+    await focusOn(link);
     expect(link.closest(LIVE)).toBeNull(); // taking focus reads it out, so a live region doesn't say it again
     expect(link.closest(actions)?.contains(button)).toBe(true);
   });
@@ -169,7 +172,7 @@ describe("where the PDF route is live (VITE_PACK_PDF=1)", () => {
     screen.getByRole("main").focus();
     made();
     const link = await screen.findByRole("link", { name: "Open the PDF" });
-    expect(document.activeElement).toBe(link);
+    await focusOn(link);
   });
 
   it("says plainly when the PDF can't be made, by the button, with focus on it; trying again makes it", async () => {
@@ -178,14 +181,14 @@ describe("where the PDF route is live (VITE_PACK_PDF=1)", () => {
     const button = await screen.findByRole("button", { name: "Download PDF" });
     await userEvent.click(button);
     const problem = await screen.findByRole("group", { name: "The PDF wasn't made", description: /Check your connection/ });
-    expect(document.activeElement).toBe(problem);
+    await focusOn(problem);
     expect(problem.closest(LIVE)).toBeNull();
     expect(problem.closest(".sb-actionbar")?.contains(button)).toBe(true);
 
     failPack = false;
     await userEvent.click(button);
     const link = await screen.findByRole("link", { name: "Open the PDF" });
-    expect(document.activeElement).toBe(link);
+    await focusOn(link);
     expect(screen.queryByText("The PDF wasn't made")).toBeNull();
   });
 
@@ -240,8 +243,16 @@ it("leaves a file that couldn't be read out of the exhibits until it's replaced"
   expect(exhibits.textContent).not.toContain("fail-pages");
 });
 
-it("leaves out the LTB checklist for a Small Claims case", async () => {
-  const { id } = await api("POST /cases", { body: { type: "SMALL_CLAIMS", title: "Unpaid invoice", consent: true } });
+it("leaves out the LTB checklist for a Small Claims case, and gives its facts and help in its own words", async () => {
+  const { id } = await api("POST /cases", {
+    body: {
+      type: "SMALL_CLAIMS",
+      title: "Unpaid invoice",
+      hearingDate: "2027-03-02",
+      details: { plaintiffName: "Sam Rivera Design", defendantName: "Example Renovations Inc.", fileNumber: "SC-26-00001234-0000" },
+      consent: true,
+    },
+  });
   renderPack(id);
   const binder = await screen.findByRole("article", { name: "Pack preview" });
   expect(within(binder).getAllByRole("tab").map((t) => t.getAttribute("aria-label"))).toEqual([
@@ -251,7 +262,19 @@ it("leaves out the LTB checklist for a Small Claims case", async () => {
     "3 Your notes",
     "4 Free legal help",
   ]);
-  expect(await openSection(binder, "4 Free legal help", "Free legal help")).toBeTruthy();
+  const facts = Array.from(binder.querySelectorAll(".pack-page__facts > div")).map((d) => [d.querySelector("dt")?.textContent, d.querySelector("dd")?.textContent]);
+  expect(facts).toEqual([
+    ["Trial", "March 2, 2027"],
+    ["Court", "Small Claims Court"],
+    ["Plaintiff", "Sam Rivera Design"],
+    ["Defendant", "Example Renovations Inc."],
+    ["Claim number", "SC-26-00001234-0000"],
+  ]);
+  const help = await openSection(binder, "4 Free legal help", "Free legal help");
+  expect(within(help).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+    ...SMALL_CLAIMS_HELP.map((h) => `${h.name} (${h.by}): ${h.url}`),
+    "Law Society Referral Service (Law Society of Ontario): https://lso.ca/public-resources/finding-a-lawyer-or-paralegal/law-society-referral-service",
+  ]);
 });
 
 it("prints the cover with the index's numbers as tabs on the edge, and the note at its foot", async () => {

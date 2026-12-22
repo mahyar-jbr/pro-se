@@ -9,7 +9,7 @@ import { Rehearsal } from "./Rehearsal";
 /** End the round, from the More sheet in the round's app bar. */
 async function endRound() {
   await userEvent.click(screen.getByRole("button", { name: "More" }));
-  await userEvent.click(await screen.findByRole("button", { name: /^End the round/ }));
+  await userEvent.click(within(await screen.findByRole("dialog", { name: "More" })).getByRole("button", { name: /^End the round/ }));
 }
 
 let caseId: string;
@@ -39,9 +39,11 @@ beforeEach(async () => {
   caseId = (await ensureGuest()).sampleCaseId;
 });
 
-function renderRehearsal() {
+/** `arrived` is what Before you start hands the round, such as the kind of hearing. */
+function renderRehearsal(arrived?: Record<string, unknown>) {
+  const path = `/cases/${caseId}/rehearse`;
   return render(
-    <MemoryRouter initialEntries={[`/cases/${caseId}/rehearse`]}>
+    <MemoryRouter initialEntries={[arrived ? { pathname: path, state: arrived } : path]}>
       <Routes>
         <Route path="cases/:id/rehearse" element={<Rehearsal />} />
         <Route path="cases/:id/timeline" element={<p>Case page</p>} />
@@ -130,17 +132,18 @@ it("shows two replies in one turn and says who the user is talking to", async ()
 });
 
 it("on a phone, keeps a new part's card clear of the lines since your answer, and of the answer box", async () => {
-  // jsdom has no layout, so this stands in for it: the cover scrolled away, the card 110px tall (60px with only its name),
-  // your answer at 20px and each line after it where `starts` says
+  // jsdom has no layout, so this stands in for it: the cover scrolled away with only its bar left in view, 56px tall; the card
+  // 110px tall (60px with only its name), your answer at 20px and each line after it where `starts` says
   const starts = { first: 130, newest: 300, dock: 560 };
   const style = document.head.appendChild(document.createElement("style"));
-  style.textContent = ".sb-partcard { top: 0px }";
+  style.textContent = ".sb-partcard { top: 0px } .sb-appbar { position: fixed }";
   vi.stubGlobal("scrollBy", vi.fn());
   vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
     return this.dataset.size === "name" ? 60 : 110;
   });
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
     const fromEnd = this.parentElement?.matches(".sb-transcript") ? this.parentElement.children.length - Array.from(this.parentElement.children).indexOf(this) : 0;
+    if (this.matches(".sb-appbar")) return { top: 0, bottom: 56 } as DOMRect;
     const top = this.matches(".round__dock") ? starts.dock : ([-300, starts.newest, starts.first][fromEnd] ?? 20);
     return { top, bottom: top + 40 } as DOMRect;
   });
@@ -154,6 +157,7 @@ it("on a phone, keeps a new part's card clear of the lines since your answer, an
     const card = document.querySelector<HTMLElement>(".sb-partcard")!;
     expect(card.textContent).toContain("Landlord's side");
     await vi.waitFor(() => expect(card.dataset.size).toBe("whole")); // clear of both replies; your own answer may go under it
+    expect(card.style.getPropertyValue("--view-top")).toBe("56px"); // from under the round's bar
     const move = (to: Partial<typeof starts>) => {
       Object.assign(starts, to);
       window.dispatchEvent(new Event("scroll"));
@@ -205,12 +209,12 @@ it("pauses the round on distress, with the crisis card focused", async () => {
   expect(screen.queryByRole("textbox")).toBeNull(); // the crisis card takes the dock's place
   expect(screen.queryByRole("navigation", { name: "Parts of the hearing" })).toBeNull();
   expect(within(document.querySelector(".sb-appbar") as HTMLElement).getByText("Paused")).toBeTruthy(); // the cover says so
-  // Pause shows pressed and can't resume by accident: only Keep practising does. Back and More stay usable
+  // Pause shows pressed and can't resume by accident: only Keep practising does. End the round and More stay usable
   const pauseButton = screen.getByRole("button", { name: "Pause the round" });
   expect(pauseButton.getAttribute("aria-pressed")).toBe("true");
   expect((pauseButton as HTMLButtonElement).disabled).toBe(true);
   expect((screen.getByRole("button", { name: "More" }) as HTMLButtonElement).disabled).toBe(false);
-  expect(screen.getByRole("button", { name: "Leave the round" })).toBeTruthy(); // the way out stays open
+  expect(screen.getByRole("button", { name: "End the round" })).toBeTruthy(); // the way out stays open
   expect(screen.getByRole("img", { name: "The hearing room in morning light. The round is paused." })).toBeTruthy();
   expect(document.querySelector(".round")?.getAttribute("data-mood")).toBe("care"); // the room steps back almost to dark
   await userEvent.click(screen.getByRole("button", { name: "Keep practising" }));
@@ -233,17 +237,20 @@ it("marks the person's own dates and exhibits, never the other side's", async ()
   expect(log().querySelector("article time")?.textContent).toMatch(/^\d+:\d\d$/); // the record's timecode margin
 });
 
-it("asks before leaving the round, and ends it only when asked", async () => {
+it("ends the round from a button in its bar, which says so in words and asks first", async () => {
   await approveTimeline();
   await startRound();
   await say("I'm the tenant.");
-  await userEvent.click(screen.getByRole("button", { name: "Leave the round" }));
+  const end = screen.getByRole("button", { name: "End the round" });
+  expect(end.textContent).toBe("End the round"); // on the button itself, not only for a screen reader
+  expect(end.closest(".sb-appbar")).toBeTruthy();
+  await userEvent.click(end);
   const dialog = await screen.findByRole("dialog", { name: "Leave this round?" });
   await userEvent.click(within(dialog).getByRole("button", { name: "Keep practising" }));
   await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(screen.getByRole("textbox")).toBeTruthy();
 
-  await userEvent.click(screen.getByRole("button", { name: "Leave the round" }));
+  await userEvent.click(screen.getByRole("button", { name: "End the round" }));
   await userEvent.click(within(await screen.findByRole("dialog", { name: "Leave this round?" })).getByRole("button", { name: "End the round" }));
   expect(await screen.findByText("Between rounds")).toBeTruthy();
 });
@@ -615,7 +622,7 @@ describe("the round begins", () => {
     motion(false);
     await approveTimeline();
     vi.useFakeTimers();
-    renderRehearsal();
+    renderRehearsal({ caseType: "LTB_T6" }); // from Before you start, which knows the kind of hearing
     // Small steps, so the start's promises and timers interleave as they would in a browser
     const advance = async (ms: number) => {
       for (let t = 0; t < ms; t += 50) await vi.advanceTimersByTimeAsync(Math.min(50, ms - t));
@@ -666,4 +673,49 @@ it("shows the bar whole from the first frame: the round, the case's name, and Pa
   await screen.findByText(/Who is here for the tenant\?/);
   expect((screen.getByRole("button", { name: "Pause the round" }) as HTMLButtonElement).disabled).toBe(false);
   expect((screen.getByRole("button", { name: "More" }) as HTMLButtonElement).disabled).toBe(false);
+});
+
+describe("a Small Claims round", () => {
+  beforeEach(async () => {
+    configureApi({ baseUrl: "/api", getAuthToken: async () => "user-token", fetch: mock });
+    const created = await api("POST /cases", {
+      body: {
+        type: "SMALL_CLAIMS",
+        title: "Unpaid invoice",
+        details: { plaintiffName: "Sam Rivera Design", defendantName: "Example Renovations Inc.", fileNumber: "SC-26-00001234-0000" },
+        consent: true,
+      },
+    });
+    caseId = created.id;
+    await api("PUT /cases/:id/timeline", {
+      params: { id: caseId },
+      body: { events: [{ date: "2026-10-01", what: "Invoice sent for the finished kitchen.", source: "user", approved: true }] },
+    });
+  });
+
+  it("calls the case, names the deputy judge and the defendant, and follows the trial's order", async () => {
+    renderRehearsal();
+    expect(
+      await screen.findByText(/This is claim SC-26-00001234-0000, Sam Rivera Design against Example Renovations Inc\. Who is here for the plaintiff\?/),
+    ).toBeTruthy();
+    const parts = () => screen.getByRole("navigation", { name: "Parts of the trial" }).textContent;
+    await vi.waitFor(() => expect(parts()).toContain("Part 1 of 6: Calling the case. Next: How the trial will run."));
+    expect(parts()).toContain("Parts of the trial"); // the list's own title, on a laptop
+    expect(screen.getByText("the judge who decides")).toBeTruthy();
+    expect(cards()).toEqual(["Deputy judge"]);
+    expect(screen.getByLabelText("Your answer to the deputy judge")).toBeTruthy();
+
+    await say("Sam Rivera Design, the plaintiff.");
+    expect(await screen.findByLabelText("Your opening, to the deputy judge")).toBeTruthy();
+    await say("I finished the kitchen and wasn't paid the last part of the invoice.");
+    expect(await screen.findByText(/When did you first send me the invoice\?/)).toBeTruthy();
+    expect(cards()).toContain("The defendant");
+    // Cross-examination: the answer goes to the defendant, who asked
+    expect(screen.getByLabelText("Your answer to the defendant")).toBeTruthy();
+    // The defendant's questions come before their side
+    await vi.waitFor(() => expect(parts()).toContain("Part 4 of 6: The defendant's questions. Next: The defendant's side."));
+    await say("On October 1. That's Exhibit 1.");
+    expect(await screen.findByLabelText("Your question for the defendant")).toBeTruthy();
+    await vi.waitFor(() => expect(parts()).toContain("Part 5 of 6: The defendant's side. Next: Closing."));
+  });
 });
