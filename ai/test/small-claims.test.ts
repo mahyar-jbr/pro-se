@@ -99,7 +99,7 @@ describe("a Small Claims round", () => {
     const { turns } = play(claim);
     const at = turns.findIndex((t) => t.questionId === "sc.respondent.handoff");
     expect(turns.slice(at + 1, at + 3).map((t) => [t.speaker, t.text])).toEqual([
-      ["other_side", "My records show the plaintiff first raised this with me on August 4, 2026."],
+      ["other_side", "My records show the plaintiff first raised this with me on September 15, 2026."],
       ["other_side", "I don't agree with how the plaintiff has described what happened."],
     ]);
   });
@@ -194,8 +194,8 @@ describe("the model's prompts in a Small Claims round", () => {
   const replies: Record<Kind, unknown> = {
     judge: { answered: "yes", missing: "none" },
     already: { questions: [] },
-    positions: { ids: ["sc.other.first_contact"] },
-    answer: { text: "I'd have to check my records for that." },
+    positions: { ids: ["sc.other.first_contact"], told: 2, fixed: 0 },
+    answer: { facts: [2], text: "On September 15, 2026, you emailed me that no work had started.", rest: true },
     screen: { flag: "none" },
     lineCheck: { allow: true },
   };
@@ -254,7 +254,7 @@ describe("fair answers in a Small Claims round (SB-127)", () => {
           ? judge
           : system.includes("You check one line")
             ? { allow: true }
-            : { text: "I planned to start in September." };
+            : { facts: [2], text: "On September 15, 2026, you emailed me that no work had started.", rest: true };
       return {
         output: { message: { role: "assistant", content: [{ toolUse: { toolUseId: "t", name: "answer", input: value as never } }] } },
         usage: { inputTokens: 300, outputTokens: 10, totalTokens: 310 },

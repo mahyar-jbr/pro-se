@@ -1,0 +1,147 @@
+// Tests for what the other side knows and may say (SB-131): the facts on file, whether a line says only
+// what they say, and which dates their positions can name. The made-up lines are ones the model gave in
+// plays of fictional cases on Dec 22, when it wrote its answers freely.
+import { describe, expect, it } from "vitest";
+import type { CaseFacts } from "../../api/contract.ts";
+import { addedTo, answerSentences, datesOnFile, factsBehind, factsOnFile, withNames } from "../src/on-file.ts";
+
+type Row = [date: string, what: string, exhibitNumber?: number];
+const facts = (caseType: CaseFacts["caseType"], events: Row[], titles: string[] = []): CaseFacts => ({
+  caseType,
+  title: "A fictional case",
+  details: {},
+  events: events.map(([date, what, exhibitNumber]) => ({ date, what, ...(exhibitNumber ? { exhibitNumber } : {}) })),
+  exhibits: titles.map((title, i) => ({ number: i + 1, title })),
+});
+
+const mice = facts("LTB_T6", [
+  ["2026-09-10", "Superintendent put down two traps"],
+  ["2026-09-01", "I saw mice in my kitchen", 1],
+  ["2026-09-03", "I called the superintendent about the mice"],
+  ["2026-11-15", "Pest control company treated the unit", 2],
+], ["Photo of mice", "Notice of treatment", "My lease"]);
+
+const laptop = facts("SMALL_CLAIMS", [
+  ["2026-10-02", "The defendant's ad says, \"Works perfectly, new battery.\"", 1],
+  ["2026-10-03", "The plaintiff buys a used laptop from the defendant for $650 cash."],
+  ["2026-10-06", "The laptop shuts down after ten minutes."],
+  ["2026-10-07", "The plaintiff messages the defendant that the laptop shuts down.", 2],
+], ["Online ad for the laptop", "Message to the defendant"]);
+
+const trim = facts("SMALL_CLAIMS", [
+  ["2026-08-18", "The plaintiff writes a quote of $4,850 to paint the main floor and hallway."],
+  ["2026-08-21", "The defendant signs the quote and pays a $1,000 deposit."],
+  ["2026-10-02", "The defendant texts that they are holding the rest because of the hallway trim."],
+  ["2026-10-05", "The plaintiff offers to fix the trim for free, and the defendant replies, \"Don't bother coming.\""],
+]);
+
+/** What a whole answer adds to everything on file. */
+const added = (answer: string, c: CaseFacts) => answerSentences(answer).flatMap((s) => addedTo(s, factsOnFile(c)));
+
+describe("what's on file", () => {
+  it("lists the events in order with their exhibits, then the exhibits no event names, with the user's \"I\" named", () => {
+    expect(factsOnFile(mice)).toEqual([
+      { date: "2026-09-01", text: "the tenant saw mice in the tenant's kitchen (Exhibit 1: Photo of mice)" },
+      { date: "2026-09-03", text: "the tenant called the superintendent about the mice" },
+      { date: "2026-09-10", text: "Superintendent put down two traps" },
+      { date: "2026-11-15", text: "Pest control company treated the unit (Exhibit 2: Notice of treatment)" },
+      { text: "Exhibit 3: the tenant's lease" },
+    ]);
+  });
+
+  it("names people outside quotation marks only, and never touches an abbreviation", () => {
+    const self = { name: "the defendant", own: "the defendant's" };
+    const you = { name: "the plaintiff", own: "the plaintiff's" };
+    expect(withNames("I'm holding my payment, and you texted me, \u201cI'll pay you.\u201d", self, you)).toBe(
+      "the defendant am holding the defendant's payment, and the plaintiff texted the defendant, \u201cI'll pay you.\u201d",
+    );
+    expect(withNames("We paid US$40 for a filter, i.e. a new one", self)).toBe("the defendant paid US$40 for a filter, i.e. a new one");
+  });
+
+  it("rests an answer on the facts it points at and on the dates it names", () => {
+    const file = factsOnFile(mice);
+    expect(factsBehind("The superintendent put down two traps.", file, [3])).toEqual([file[2]]);
+    expect(factsBehind("You called on September 3, 2026, and pest control came on the 15th of November.", file, [])).toEqual([file[1], file[3]]);
+    expect(factsBehind("We'd have to check.", file, [0, 99])).toEqual([]);
+  });
+});
+
+describe("a line that says only what's on file", () => {
+  it.each([
+    ["You called the superintendent about the mice on September 3, 2026.", mice],
+    ["Our records show pest control treated your unit on November 15.", mice],
+    ["On September 10, 2026, our superintendent put down two traps, and on November 15, 2026, a pest control company treated the unit.", mice],
+    ["The notice of treatment is Exhibit 2, from November 2026.", mice],
+    ["On October 7, 2026, you messaged me that the laptop shuts down, as Exhibit 2 shows.", laptop],
+    ["You bought it from me on October 3, 2026 for $650 cash.", laptop],
+    ["On October 2, 2026, my online ad said, \"Works perfectly, new battery.\"", laptop],
+    ["I signed the quote on August 21, 2026, and I paid a $1,000 deposit.", trim],
+    ["On October 5, 2026, you offered to fix the trim for free, and I replied, \"Don't bother coming.\"", trim],
+    ["I texted you on October 2 that I was holding the rest because of the hallway trim.", trim],
+  ])("adds nothing: %j", (line, c) => expect(added(line, c)).toEqual([]));
+
+  it.each([
+    ["We booked a technician soon after we were told, and we are arranging the repair as quickly as the contractor can attend.", mice],
+    ["Our records show the first report was on September 1, 2026, and we booked a technician soon after.", mice],
+    ["We only put down two traps, because that was enough at the time.", mice],
+    ["I believed the ad was accurate at the time.", laptop],
+    ["I sold it to you on October 3rd, so I only had it for a short time before that.", laptop],
+    ["Yes, I've sold a number of used laptops.", laptop],
+    ["The laptop was sold as is.", laptop],
+    ["I noticed the trim was streaky and had drips in a few spots.", trim],
+    ["I had already decided I didn't want you back at the house.", trim],
+    ["No, nobody else was present. It was just the two of us.", trim],
+  ])("shows what was made up: %j", (line, c) => expect(added(line, c).length).toBeGreaterThan(0));
+
+  it("names the word, the date, the amount or the exhibit that isn't there", () => {
+    expect(added("You called the superintendent about the mice on September 4, 2026.", mice)).toContain("2026-09-04");
+    expect(added("You paid me $700 cash for the laptop.", laptop)).toEqual(["paid", "$700"]);
+    expect(added("My ad is Exhibit 4.", laptop)).toEqual(["Exhibit 4"]);
+    expect(added("The superintendent said he put down two traps.", mice)).toEqual(["he"]);
+    expect(added("I received your message on October 7, 2026.", laptop)).toEqual(["received"]);
+  });
+
+  it("doesn't let one day's event lend its words to another day", () => {
+    expect(added("On September 3, 2026, the superintendent put down two traps.", mice)).toEqual(["put", "down", "two", "traps"]);
+    expect(added("I signed your quote of $4,850 on August 21, 2026.", trim)).toEqual(["$4,850"]);
+  });
+});
+
+describe("the dates the other side's positions name", () => {
+  const t6 = (...events: string[]) => facts("LTB_T6", events.map((what, i) => [`2026-06-0${i + 1}`, what]));
+  const sc = (...events: string[]) => facts("SMALL_CLAIMS", events.map((what, i) => [`2026-06-0${i + 1}`, what]));
+
+  it("takes the model's pick when the event says so in its own words", () => {
+    const c = t6("The tenant moves in.", "Emailed the landlord re leak", "Leak repaired", "The tenant files a T6.");
+    expect(datesOnFile(c, { told: 2, fixed: 3 })).toEqual({ told: "2026-06-02", fixed: "2026-06-03" });
+    expect(datesOnFile(sc("The plaintiff pays a deposit.", "The plaintiff asks for the deposit back in writing."), { told: 2, fixed: 0 })).toEqual({ told: "2026-06-02" });
+  });
+
+  it("gives no date for an event that doesn't say so, whatever the model picks", () => {
+    const c = t6("The tenant moves in.", "The landlord emails the tenant about the lease.", "Pest control treated the unit.");
+    expect(datesOnFile(c, { told: 1, fixed: 3 })).toEqual({});
+    expect(datesOnFile(c, { told: 2, fixed: 0 })).toEqual({});
+    expect(datesOnFile(c, { told: 0, fixed: 99 })).toEqual({});
+  });
+
+  it("gives no date when an earlier event clearly tells them first", () => {
+    const c = t6("The tenant texts the landlord that the heat is off.", "The tenant calls the landlord again.");
+    expect(datesOnFile(c, { told: 2, fixed: 0 })).toEqual({});
+    expect(datesOnFile(c, { told: 1, fixed: 0 })).toEqual({ told: "2026-06-01" });
+  });
+
+  it.each(["The heat still hasn't been fixed.", "The landlord says it will be fixed by Friday.", "The tenant asks for the sink to be repaired.", "The heat is not working again."])(
+    "doesn't hear %j as fixed",
+    (what) => expect(datesOnFile(t6(what), { told: 0, fixed: 1 })).toEqual({}),
+  );
+
+  it("without the model, only takes an event that spells it out, and a fix that comes last", () => {
+    expect(datesOnFile(t6("The tenant moves in and emails the landlord the signed lease.", "The tenant emails the landlord about the leak.", "The leak is repaired."))).toEqual({
+      told: "2026-06-02",
+      fixed: "2026-06-03",
+    });
+    expect(datesOnFile(t6("The tap is repaired.", "The tap leaks."))).toEqual({});
+    expect(datesOnFile(sc("The plaintiff pays a deposit.", "The plaintiff emails the defendant that no work has started."))).toEqual({ told: "2026-06-02" });
+    expect(datesOnFile(facts("LTB_T6", []))).toEqual({});
+  });
+});

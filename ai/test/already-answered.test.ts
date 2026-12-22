@@ -82,7 +82,7 @@ function model(script: Script = {}) {
       if (system.includes("Pick the one or two positions")) return answer({ ids: ["none"] });
       if (system.includes("You screen one message")) return answer({ flag: "none" });
       if (system.includes("You check one line")) return answer({ allow: true });
-      return answer({ text: "I'd have to check our records for that." });
+      return answer({ facts: [], text: "", rest: false });
     },
     log: () => {},
   };

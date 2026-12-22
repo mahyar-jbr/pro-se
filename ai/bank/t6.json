@@ -7,8 +7,8 @@
     "details.unitAddress": "The rental unit's address, if the user gave one",
     "details.tenantName": "The tenant's name, if the user gave one",
     "details.landlordName": "The landlord's name, if the user gave one",
-    "timeline.first.date": "The date of the earliest approved event",
-    "timeline.last.date": "The date of the latest approved event",
+    "timeline.told.date": "The date of the event that says the other side was first told about the problem. When none does, the line names no date",
+    "timeline.fixed.date": "The date of the event that says the problem was fixed. When none does, the line isn't said",
     "exhibit.withoutDate": "The number of an exhibit whose date the user hasn't given, one they haven't mentioned yet if possible. When they've given every date, the question is left out",
     "exhibit.withoutMaker": "The number of an exhibit the user hasn't said who made, one they haven't mentioned yet if possible. When they've said it for all of them, the question is left out"
   },
@@ -332,9 +332,9 @@
       "speaker": "other_side",
       "kind": "position",
       "expects": "none",
-      "text": "Our records show we were first told about the problem on {firstDate}.",
+      "text": "Our records show we were first told about the problem on {toldDate}.",
       "slots": {
-        "firstDate": "timeline.first.date"
+        "toldDate": "timeline.told.date"
       },
       "fallback": "We acted once we were told about the problem.",
       "source": "hearing-day"
@@ -385,9 +385,9 @@
       "speaker": "other_side",
       "kind": "position",
       "expects": "none",
-      "text": "The problem was fixed on {lastDate}.",
+      "text": "The problem was fixed on {fixedDate}.",
       "slots": {
-        "lastDate": "timeline.last.date"
+        "fixedDate": "timeline.fixed.date"
       },
       "fallback": "The problem has been fixed.",
       "source": "hearing-day"

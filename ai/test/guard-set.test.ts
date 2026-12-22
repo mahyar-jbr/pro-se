@@ -25,8 +25,8 @@ function fakeNova(script: Partial<Record<Kind, (input: ConverseCommandInput, n: 
   const defaults: Record<Kind, () => unknown> = {
     judge: () => ({ answered: "yes", missing: "none" }),
     already: () => ({ questions: [] }),
-    positions: () => ({ ids: ["t6.other.first_told"] }),
-    answer: () => ({ text: "I'd have to check our records for that date." }),
+    positions: () => ({ ids: ["t6.other.first_told"], told: 1, fixed: 0 }),
+    answer: () => ({ facts: [1], text: "On November 10, we sent a technician.", rest: false }),
     screen: () => ({ flag: "none" }),
     lineCheck: () => ({ allow: true }),
   };
@@ -145,14 +145,15 @@ describe("the Nova input check", () => {
 });
 
 describe("the Nova check on the landlord's answer", () => {
-  const facts = { caseType: "LTB_T6", title: "t", details: {}, events: [], exhibits: [] } as CaseFacts;
+  const events = [{ date: "2026-11-10", what: "The landlord sends a technician." }];
+  const facts = { caseType: "LTB_T6", title: "t", details: {}, events, exhibits: [] } as CaseFacts;
   const bank = getBank("LTB_T6");
   const turns: Turn[] = [];
 
   it("regenerates once when the check blocks the first answer", async () => {
     const nova = fakeNova({
-      answer: (_i, n) => ({ text: n === 1 ? "Between us, that photo won't hold up." : "We sent a technician on November 10." }),
-      lineCheck: (input) => ({ allow: !messageOf(input).includes("won't hold up") }),
+      answer: (_i, n) => ({ facts: [1], text: `${n === 1 ? "You" : "We"} sent a technician on November 10.`, rest: false }),
+      lineCheck: (input) => ({ allow: !messageOf(input).includes("the tenant sent a technician") }),
     });
     const text = await answerTenantQuestion(bank, facts, turns, "When did you send someone?", nova.deps);
     expect(text).toBe("We sent a technician on November 10.");

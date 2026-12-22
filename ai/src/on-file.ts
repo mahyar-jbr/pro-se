@@ -1,0 +1,181 @@
+// What the other side knows, and whether a line says only that (SB-131). The model may write the
+// other side's answer to a question, but every word in it that says something about the case has to
+// come from the facts it points at: an event, an exhibit, or what the other side has already said.
+// The dates in their positions come from an event that says so, or the line names no date.
+import type { CaseFacts, CaseType } from "../../api/contract.ts";
+import { rolesFor, type Named } from "./roles.ts";
+import { exhibitNumbers, sentences } from "./text.ts";
+
+/** One thing the other side knows. `date` is the event's own, as YYYY-MM-DD. */
+export type Fact = { text: string; date?: string };
+
+const SHORT: Record<string, string> = { m: "am", re: "are", ve: "have", ll: "will", d: "would" };
+
+/** A text with "I", "we" and "you" as the people they mean, except inside quotation marks. */
+export function withNames(text: string, self: Named, you?: Named): string {
+  return text
+    .split(/(["“][^"”]*["”])/)
+    .map((part, i) => {
+      if (i % 2) return part;
+      const mine = part
+        .replace(/\b(I|we|you)['’](m|re|ve|ll|d)\b/gi, (_match, who: string, short: string) => `${who} ${SHORT[short.toLowerCase()]}`)
+        .replace(/\b(?:[Ii]|[Mm]e|[Ww]e|[Uu]s)\b(?!\.\w)/g, self.name)
+        .replace(/\b(?:[Mm]y|[Oo]ur)\b/g, self.own);
+      return you ? mine.replace(/\b[Yy]ou\b/g, you.name).replace(/\b[Yy]our\b/g, you.own) : mine;
+    })
+    .join("");
+}
+
+/**
+ * The case's events in order, each with its exhibit, then the exhibits no event names: titles only, never
+ * what's in a file. People write their own timeline, so its "I" is the person practising.
+ */
+export function factsOnFile({ caseType, events, exhibits }: CaseFacts): Fact[] {
+  const { user } = rolesFor(caseType);
+  const theirs = (text: string) => withNames(text, { name: `the ${user}`, own: `the ${user}'s` });
+  const exhibit = (n: number) => `Exhibit ${n}: ${theirs(exhibits.find((e) => e.number === n)?.title ?? "")}`.replace(/: $/, "");
+  return [
+    ...[...events]
+      .sort((a, b) => a.date.localeCompare(b.date))
+      .map((e) => ({ date: e.date, text: `${theirs(e.what)}${e.exhibitNumber ? ` (${exhibit(e.exhibitNumber)})` : ""}` })),
+    ...exhibits
+      .filter((x) => !events.some((e) => e.exhibitNumber === x.number))
+      .map((x) => ({ text: exhibit(x.number), ...(x.date ? { date: x.date } : {}) })),
+  ];
+}
+
+const MONTHS = "january february march april may june july august september october november december".split(" ");
+const MONTH = `(${MONTHS.map((m) => `${m.slice(0, 3)}(?:${m.slice(3)}|t)?`).join("|")})`;
+const MONTH_FIRST = new RegExp(`\\b${MONTH}\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b(?:,?\\s+(\\d{4})\\b)?`, "gi");
+const DAY_FIRST = new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?${MONTH}\\b(?:,?\\s+(\\d{4})\\b)?`, "gi");
+
+/** The dates a text names, as "2026-11-03" or, without a year, "11-03", and the text without them. */
+function takeDates(text: string): { dates: string[]; rest: string } {
+  const dates: string[] = [];
+  const take = (month: string, day: string, year?: string) => {
+    const number = MONTHS.findIndex((m) => m.startsWith(month.slice(0, 3).toLowerCase())) + 1;
+    dates.push([...(year ? [year] : []), String(number).padStart(2, "0"), day.padStart(2, "0")].join("-"));
+    return " ";
+  };
+  const rest = text
+    .replace(MONTH_FIRST, (_match, month, day, year) => take(month, day, year))
+    .replace(DAY_FIRST, (_match, day, month, year) => take(month, day, year));
+  return { dates, rest };
+}
+const sameDate = (a: string, b: string) => a.endsWith(b) || b.endsWith(a);
+
+// Verbs whose past isn't "-ed", so "you bought it" is the timeline's "The plaintiff buys it".
+const VERBS =
+  "pay paid|send sent|tell told|say said|buy bought|write wrote written|come came|go went gone|take took taken|give gave given|get got gotten|" +
+  "make made|find found|leave left|hold held|keep kept|break broke broken|steal stole stolen|begin began begun|see saw seen|speak spoke spoken|" +
+  "meet met|lend lent|sell sold|bring brought|lose lost|build built|fall fell fallen|run ran|drive drove driven|sit sat|feel felt|ring rang rung|" +
+  "show shown|forget forgot forgotten|choose chose chosen|tear tore torn|throw threw thrown|freeze froze frozen|hide hid hidden|deal dealt|" +
+  "spend spent|sleep slept|burn burnt|be am is are was were been|do does did done|have has had|not no";
+const BASE = new Map(VERBS.split("|").flatMap((forms) => forms.split(" ").map((form, _i, [base]) => [form, base] as const)));
+
+/** A word without its ending: "replaces", "replaced" and "replacing" all give "replac". */
+function stem(word: string): string {
+  let w = BASE.get(word) ?? word;
+  if (/\d/.test(w)) return w;
+  if (/(?:ies|ied)$/.test(w) && w.length > 4) return `${w.slice(0, -3)}y`;
+  if (/..(?:ing|ed)$/.test(w) && w.length > 4) w = w.replace(/(?:ing|ed)$/, "").replace(/([bdfgmnprt])\1$/, "$1");
+  else if (/(?:ss|x|z|ch|sh)es$/.test(w)) w = w.slice(0, -2);
+  else if (/[^s]s$/.test(w) && w.length > 3) w = w.slice(0, -1);
+  return w.length > 3 ? w.replace(/e$/, "") : w;
+}
+
+/** A text's words and numbers, with "wasn't" as "was not" and "I'll" as "I will". Sold "as is" is a claim, so it stays whole. */
+const wordsOf = (text: string): string[] =>
+  text
+    .toLowerCase()
+    .replace(/[’‘]/g, "'")
+    .replace(/\bwon't\b/g, "will not")
+    .replace(/n't\b/g, " not")
+    .replace(/'ll\b/g, " will")
+    .replace(/'(?:s|m|re|ve|d)?\b/g, " ")
+    .match(/\bas is\b|\$?\d+(?:[.,]\d+)*(?:%|°c?)?|\p{L}+/gu) ?? [];
+
+// Words that say nothing about the case: grammar, who's in the room, and "our records show". Words for
+// time, order, reasons, plans, doubt and denial aren't here, because those do say something, and neither
+// are "sent" and "received": a letter written on a day isn't one received that day.
+const NEUTRAL = new Set(
+  (
+    "a an the this that these those it its i me my mine we us our ours you your yours they them their who which what when where " +
+    "and or but as of in on at by for from to with about into onto be do have " +
+    "tenant landlord plaintiff defendant representative board court honour judge adjudicator " +
+    "exhibit record show say state date case tell write same day"
+  )
+    .split(" ")
+    .map(stem),
+);
+
+/** What an answer rests on: the facts it points at, by number, and what's on file for the dates it names. */
+export function factsBehind(answer: string, file: Fact[], pointedAt: number[]): Fact[] {
+  const { dates } = takeDates(answer);
+  return file.filter((f, i) => pointedAt.includes(i + 1) || dates.some((d) => f.date && sameDate(f.date, d)));
+}
+
+/** An answer's sentences. One that ends inside quotation marks ends there: '"Don't bother coming." I'd have to check.' */
+export const answerSentences = (text: string): string[] => sentences(text).flatMap((s) => s.split(/(?<=[.!?]["”])\s+(?=\p{Lu})/u));
+
+/**
+ * What a sentence says that these facts don't: its words, dates, amounts and exhibit numbers that aren't
+ * theirs. Nothing, when it says only what they say. When it names a date, its words have to come from
+ * what's on file for that date.
+ */
+export function addedTo(sentence: string, known: Fact[]): string[] {
+  const { dates, rest } = takeDates(sentence);
+  const facts = known.map((f) => ({ ...f, dates: [...(f.date ? [f.date] : []), ...takeDates(f.text).dates] }));
+  const on = (date: string) => facts.filter((f) => f.dates.some((d) => sameDate(d, date)));
+  const about = dates.length ? facts.filter((f) => !f.date || dates.some((d) => on(d).includes(f))) : facts;
+  const exhibits = new Set(about.flatMap((f) => exhibitNumbers(f.text)));
+  const words = new Set([
+    ...about.flatMap((f) => wordsOf(f.text).map(stem)),
+    // "in October 2026"
+    ...about.flatMap((f) => f.dates.flatMap((d) => [d.slice(0, 4), stem(MONTHS[Number(d.split("-").at(-2)) - 1])])),
+  ]);
+  return [
+    ...dates.filter((d) => !on(d).length),
+    ...exhibitNumbers(sentence).filter((n) => !exhibits.has(n)).map((n) => `Exhibit ${n}`),
+    ...wordsOf(rest.replace(/\bexhibits?\s+(?:\d+|\p{L}+)/giu, " ")).filter((w) => !NEUTRAL.has(stem(w)) && !words.has(stem(w))),
+  ];
+}
+
+/** The day the other side was first told, and the day the problem was fixed, when an event says so. */
+export type DatesOnFile = { told?: string; fixed?: string };
+
+const TELLS = new Set("tell text email call phone write letter message voicemail report notify inform complain complaint contact speak ask request".split(" ").map(stem));
+const OTHER_SIDE: Record<CaseType, RegExp> = {
+  LTB_T6: /\b(?:landlord|property manage\w+|superintendent|super|manager|owner|management)\b/i,
+  SMALL_CLAIMS: /\bdefendant\b/i,
+};
+const FIXED = /\b(?:fixed|repaired|restored|work(?:s|ing)? again)\b/i;
+const NOT_FIXED = /\b(?:not|never|no|still|until|if|will|would|should|be|asks?|offers?|promises?)\b|n[’']t\b/i;
+
+/** Whether an event is about telling, by someone other than the other side: "The landlord emails the tenant" isn't. */
+function tellsOtherSide(what: string, other: RegExp): boolean {
+  const text = what.replace(/\be-mail/gi, "email");
+  const at = [...text.matchAll(/\p{L}+/gu)].find(([word]) => TELLS.has(stem(word.toLowerCase())))?.index;
+  return at !== undefined && !other.test(text.slice(0, at));
+}
+const saysFixed = (what: string) => FIXED.test(what) && !NOT_FIXED.test(what);
+
+/**
+ * The two dates. When the model has picked the events, code has to agree: each event says so in its own
+ * words, and no earlier one clearly tells the other side. Without the model, only an event that spells it
+ * out counts, and a fix has to be the last thing that happened. No date means the bank's line without one.
+ */
+export function datesOnFile({ caseType, events }: CaseFacts, picked?: { told: number; fixed: number }): DatesOnFile {
+  const other = OTHER_SIDE[caseType] ?? OTHER_SIDE.LTB_T6;
+  const inOrder = [...events].sort((a, b) => a.date.localeCompare(b.date));
+  const clearly = inOrder.find(
+    ({ what }) => /^(?:the tenant|the plaintiff|i|we)\b/i.test(what) && tellsOtherSide(what, other) && other.test(what) && /\b(?:that|about)\b/i.test(what),
+  );
+  const last = inOrder.at(-1);
+  const told = picked ? inOrder[picked.told - 1] : clearly;
+  const fixed = picked ? inOrder[picked.fixed - 1] : last;
+  return {
+    ...(told && tellsOtherSide(told.what, other) && (!clearly || told.date <= clearly.date) ? { told: told.date } : {}),
+    ...(fixed && saysFixed(fixed.what) ? { fixed: fixed.date } : {}),
+  };
+}

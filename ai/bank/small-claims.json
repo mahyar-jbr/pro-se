@@ -6,8 +6,8 @@
     "details.fileNumber": "The claim number (\"Claim No.\") on the Plaintiff's Claim, if the user gave one",
     "details.plaintiffName": "The plaintiff's name, or their company's, as on the claim, if the user gave one",
     "details.defendantName": "The defendant's name, as on the claim, if the user gave one",
-    "timeline.first.date": "The date of the earliest approved event",
-    "timeline.last.date": "The date of the latest approved event",
+    "timeline.told.date": "The date of the event that says the other side was first told about the problem. When none does, the line names no date",
+    "timeline.fixed.date": "The date of the event that says the problem was fixed. When none does, the line isn't said",
     "exhibit.withoutDate": "The number of an exhibit whose date the user hasn't given, one they haven't mentioned yet if possible. When they've given every date, the question is left out",
     "exhibit.withoutMaker": "The number of an exhibit the user hasn't said who made, one they haven't mentioned yet if possible. When they've said it for all of them, the question is left out"
   },
@@ -317,8 +317,8 @@
       "speaker": "other_side",
       "kind": "position",
       "expects": "none",
-      "text": "My records show the plaintiff first raised this with me on {firstDate}.",
-      "slots": { "firstDate": "timeline.first.date" },
+      "text": "My records show the plaintiff first raised this with me on {toldDate}.",
+      "slots": { "toldDate": "timeline.told.date" },
       "fallback": "I dealt with this once the plaintiff raised it with me.",
       "source": "defence-form"
     },

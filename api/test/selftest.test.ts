@@ -27,7 +27,7 @@ const converse: ConverseFn = async (input) => {
           ? { flag: "none" }
           : system.includes("You check one line")
             ? { allow: true }
-            : { text: "We sent a technician as soon as we could." };
+            : { facts: [2], text: "On November 10, 2026, we replied that a technician was booked for next week.", rest: false };
   return {
     output: { message: { role: "assistant", content: [{ toolUse: { toolUseId: "t", name: "answer", input: answer } }] } },
     usage: { inputTokens: 100, outputTokens: 10, totalTokens: 110 },
@@ -60,7 +60,7 @@ describe("runSelfTest", () => {
     expect(played).toHaveLength(2);
     const at = played[0].lines.findIndex((l) => l.speaker === "user");
     expect(played[0].lines[at].text).toBe(said);
-    expect(played[0].lines[at + 1]).toEqual({ speaker: "other_side", text: "We sent a technician as soon as we could." });
+    expect(played[0].lines[at + 1]).toEqual({ speaker: "other_side", text: "On November 10, 2026, we replied that a technician was booked for next week." });
     expect(played[0]).toMatchObject({ guards: [], done: false, score: { checks: { time: 25 } } });
 
     // By question: one answer has its own words, the rest get "*", and the round runs to its end.

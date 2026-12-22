@@ -1,7 +1,9 @@
 // The words the model's prompts use for a round's people and place, per case type (SB-104).
-// The LTB T6 values give back the prompts exactly as they were before Small Claims, so T6
-// rounds see no change. Lines users read come from the banks and guard.ts, not from here.
+// Lines users read come from the banks and guard.ts, not from here.
 import type { CaseType } from "../../api/contract.ts";
+
+/** Someone's name in a prompt, and the same as an owner: "the landlord", "the landlord's". */
+export type Named = { name: string; own: string };
 
 export type Roles = {
   /** The person practising: "tenant". */
@@ -18,6 +20,14 @@ export type Roles = {
   decider: string;
   /** A rule for positions that put blame on the user, when the bank has such positions. */
   positionRule?: string;
+  /** Who "we" or "I" is when the other side speaks, and who that takes in (SB-131). */
+  side: Named & { about?: string };
+  /** How the other side speaks of themselves, in the prompt that writes their answer. */
+  self: string;
+  /** The records the other side would have to check: "our records", as in the bank's own line. */
+  records: string;
+  /** What an event has to say for its date to be when the other side was first told (SB-131). */
+  told: string;
 };
 
 export const ROLES: Record<CaseType, Roles> = {
@@ -29,6 +39,14 @@ export const ROLES: Record<CaseType, Roles> = {
     setting: "a practice hearing at Ontario's Landlord and Tenant Board",
     decider: "the Board",
     positionRule: "Pick a position that blames the tenant only if the facts mention damage the tenant could have caused.",
+    side: {
+      name: "the landlord's side",
+      own: "the landlord's",
+      about: "The landlord's side is the landlord and anyone who works for them, such as a property manager, a superintendent or a handyman.",
+    },
+    self: "we and our for the landlord's side",
+    records: "our records",
+    told: "the tenant told the landlord, or someone who works for the landlord, about the problem",
   },
   SMALL_CLAIMS: {
     user: "plaintiff",
@@ -37,6 +55,10 @@ export const ROLES: Record<CaseType, Roles> = {
     event: "trial",
     setting: "a practice trial at Ontario's Small Claims Court",
     decider: "the judge",
+    side: { name: "the defendant", own: "the defendant's" },
+    self: "I and my for yourself",
+    records: "my records",
+    told: "the plaintiff raised the dispute with the defendant, as in a complaint or a request for money, a refund or a repair",
   },
 };
 
