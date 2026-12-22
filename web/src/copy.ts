@@ -72,13 +72,13 @@ export const SMALL_CLAIMS_HELP = [
   },
   {
     name: "Go to your trial",
-    by: "CLEO (Steps to Justice)",
+    by: "Steps to Justice",
     url: "https://stepstojustice.ca/steps/tribunals-and-courts/4-go-your-trial/",
     what: "Plain-language steps for a Small Claims trial.",
   },
   {
     name: "Small Claims Court guided pathways",
-    by: "CLEO (Steps to Justice)",
+    by: "Steps to Justice",
     url: "https://stepstojustice.ca/guided-pathways/small-claims-court/",
     what: "Step-by-step help with Small Claims Court forms.",
   },

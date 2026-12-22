@@ -85,5 +85,7 @@ export function caseDetails(value: unknown): CaseDetails {
     unitAddress: optionalMasked(input.unitAddress),
     tenantName: optionalMasked(input.tenantName),
     landlordName: optionalMasked(input.landlordName),
+    plaintiffName: optionalMasked(input.plaintiffName),
+    defendantName: optionalMasked(input.defendantName),
   };
 }

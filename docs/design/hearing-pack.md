@@ -22,7 +22,8 @@ These are fixed. Where the design's sample differs, this wording wins:
 
 - **The checklist** is the approved one, word for word, with its title: `HEARING_DAY_TITLE` and `HEARING_DAY_CHECKLIST` in `api/checklist.ts`, for LTB T6 cases only.
 - **The disclaimer** is `FOOTER_NOTE` in `web/src/copy.ts`: "Pro Se is a practice tool. It is not legal advice and not a lawyer."
-- **Free legal help** is `LEGAL_HELP` in `web/src/copy.ts`.
+- **The case's facts** follow its type, in the on-screen pack's words. T6: Hearing, Application, Tenant, Landlord, Address and File number. Small Claims: Trial, Court, Plaintiff, Defendant and Claim number. A fact that isn't saved is left out.
+- **Free legal help** is `legalHelpFor` in `web/src/copy.ts`: the list for the case's type.
 - **Practice so far** names the number of rounds. The design's sample also shows the latest Clarity number; if it's printed, the caption "How clearly you spoke, not how strong your case is." goes with it, as on every score.
 
 ## Rules

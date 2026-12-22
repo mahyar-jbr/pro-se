@@ -1,7 +1,7 @@
 import { PDFDocument, rgb, type PDFPage, type RGB } from "pdf-lib";
-import { FOOTER_NOTE, LEGAL_HELP, PRODUCT_NAME } from "../../web/src/copy.ts";
+import { FOOTER_NOTE, PRODUCT_NAME, legalHelpFor } from "../../web/src/copy.ts";
 import { HEARING_DAY_CHECKLIST, HEARING_DAY_TITLE } from "../checklist.ts";
-import { SCORE_CAPTION, type CaseRes } from "../contract.ts";
+import { SCORE_CAPTION, type CaseRes, type CaseType } from "../contract.ts";
 import { packType } from "./pack-type.ts";
 
 const width = 612;
@@ -58,8 +58,8 @@ export async function renderHearingPack(snapshot: CaseRes, now = new Date()): Pr
   doc.setAuthor("Pro Se");
   doc.setCreationDate(preparedDay(now));
   doc.setModificationDate(preparedDay(now));
-  const font = await packType(doc, [title, notes, details.tenantName, details.landlordName, details.unitAddress,
-    details.fileNumber, ...events.map((event) => event.what), ...exhibits.map((exhibit) => exhibit.title)].join("\n").normalize("NFC"));
+  const font = await packType(doc, [title, notes, ...Object.values(details),
+    ...events.map((event) => event.what), ...exhibits.map((exhibit) => exhibit.title)].join("\n").normalize("NFC"));
 
   const first = doc.addPage([width, height]);
   const heading = `${PRODUCT_NAME} hearing pack`;
@@ -77,18 +77,28 @@ export async function renderHearingPack(snapshot: CaseRes, now = new Date()): Pr
     font.draw(first, shortDate.format(dateValue(hearingDate)), coverRight + 10, 71, 14, colours.onCover, "strong");
   }
 
-  // The cover's facts as the on-screen pack gives them: only what's saved, in its order and words,
-  // then the print design's practice count
-  const saved: [string, string | undefined][] = [
-    ["Hearing", hearingDate ? longDate.format(dateValue(hearingDate)) : undefined],
-    ["Application", type === "LTB_T6" ? "LTB Form T6, repairs" : undefined],
-    ["Tenant", details.tenantName],
-    ["Landlord", details.landlordName],
-    ["Address", details.unitAddress],
-    ["File number", details.fileNumber],
-    ["Practice so far", `${rounds.length} ${rounds.length === 1 ? "round" : "rounds"}`],
-  ];
-  const facts = saved.filter((fact): fact is [string, string] => Boolean(fact[1]));
+  // The cover's facts as the on-screen pack gives them: only what's saved, in the order and words of
+  // this kind of case, then the print design's practice count
+  const day = hearingDate ? longDate.format(dateValue(hearingDate)) : undefined;
+  const saved: Record<CaseType, [string, string | undefined][]> = {
+    LTB_T6: [
+      ["Hearing", day],
+      ["Application", "LTB Form T6, repairs"],
+      ["Tenant", details.tenantName],
+      ["Landlord", details.landlordName],
+      ["Address", details.unitAddress],
+      ["File number", details.fileNumber],
+    ],
+    SMALL_CLAIMS: [
+      ["Trial", day],
+      ["Court", "Small Claims Court"],
+      ["Plaintiff", details.plaintiffName],
+      ["Defendant", details.defendantName],
+      ["Claim number", details.fileNumber],
+    ],
+  };
+  const facts = [...saved[type], ["Practice so far", `${rounds.length} ${rounds.length === 1 ? "round" : "rounds"}`]]
+    .filter((fact): fact is [string, string] => Boolean(fact[1]));
 
   function pageAt(index: number) {
     const existing = doc.getPages()[index];
@@ -242,7 +252,7 @@ export async function renderHearingPack(snapshot: CaseRes, now = new Date()): Pr
       const label = "Free legal help";
       reserve(58);
       section(label);
-      for (const item of LEGAL_HELP) {
+      for (const item of legalHelpFor(type)) {
         const name = `${item.name} (${item.by})`;
         const linkHeight = lineHeight * (font.lines(name, w, bodySize, "strong").length + font.lines(item.url, w, bodySize).length);
         if (y + linkHeight > footerTop - 13) {
