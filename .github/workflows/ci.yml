@@ -251,7 +251,12 @@ jobs:
             echo "Deploying: started by hand, or no earlier successful API deploy to compare with."
             exit 0
           fi
-          code=$(git diff --name-only "$last" HEAD | grep -v -E '^(.*\.md|docs/.*|web/.*|infra/.*|\.github/.*|migrations/.*|amplify(\.site)?\.jsonc|.*/test/.*|.*\.test\.ts|ai/guard-set/.*|ai/scripts/.*)$' || true)
+          changed=$(git diff --name-only "$last" HEAD)
+          # The one web file the API bundles is copy.ts: the hearing pack PDF takes its legal help list and footer from it.
+          code=$(
+            echo "$changed" | grep -v -E '^(.*\.md|docs/.*|web/.*|infra/.*|\.github/.*|migrations/.*|amplify(\.site)?\.jsonc|.*/test/.*|.*\.test\.ts|ai/guard-set/.*|ai/scripts/.*)$' || true
+            echo "$changed" | grep -x -F 'web/src/copy.ts' || true
+          )
           if [ -n "$code" ]; then
             echo "deploy=true" >> "$GITHUB_OUTPUT"
             echo "Deploying: these changed since the last API deploy ($last):"
