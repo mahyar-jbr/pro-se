@@ -42,11 +42,11 @@ Every open ticket: who owns it, what it needs first, and where it stands. For ph
 |---|---|---|---|
 | 🧭 Coordination | Mahyar | 1 | 0 of 1 |
 | ☁️ Hosting | Mahyar | 2 | 2 of 2 |
-| 🤖 AI | Mahyar | 6 | 4 of 6 |
+| 🤖 AI | Mahyar | 8 | 4 of 8 |
 | 🎨 Front end | Mahyar | 13 | 10 of 13 |
 | 🗄️ Backend and data | Kasra | 1 | 0 of 1 |
 | 📣 Testers and writing | Kasra | 1 | 0 of 1 |
-| **Total** | | **24** | **16 of 24** |
+| **Total** | | **26** | **16 of 26** |
 
 | State | ID | Task | Owner | Size | Needs | Due | Done when |
 |---|---|---|---|---|---|---|---|
@@ -74,6 +74,8 @@ Every open ticket: who owns it, what it needs first, and where it stands. For ph
 | 🔨 | SB-129 | 🎨 Who it's for, who you're playing and how long it takes | Mahyar | S | SB-128 | Dec 23 | The landing says Pro Se is for people in Ontario; before the sample case it says who the person is playing; before any round it says about how long it takes and that they can end early and still get a score; End the round is a visible button; in words Mahyar approves |
 | ⬜ | SB-130 | 🎨 The small things a judge trips on | Mahyar | S | SB-129 | Dec 28 | On phones, Looks right is easy to reach; on the score page, the pack button comes before the tester questions; no new words |
 | ⬜ | SB-131 | 🤖 The other side sticks to the case | Mahyar | S | SB-126 | Dec 28 | In both kinds of case, the landlord's representative or the defendant never states a fact that isn't in the case facts, the timeline or the question bank, and uses a fallback line when it doesn't know; repeated plays on the live model count made-up facts before and after; the full guard set passes |
+| ⬜ | SB-132 | 🤖 The score's notes are fair | Mahyar | S | SB-126 | Dec 24 | A note on the Clarity card shows only when the whole answer supports it, the sentences around it included, so nobody is told to name an exhibit they named in the next sentence; with nothing true to say, there are fewer notes or none; tests come from real practice rounds |
+| ⬜ | SB-133 | 🤖 A question before the start gets an answer | Mahyar | S | SB-132 | Dec 24 | When the person answers "Do you have any questions before we start?" with a real question, the adjudicator replies in words Mahyar approves; "No" moves straight on; an advice question still gets the referral; T6 and Small Claims both have it |
 
 ## Next: freeze and submission (Jan 4 to 14)
 
