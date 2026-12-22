@@ -6,22 +6,8 @@
 import { ExternalLink, MessageSquare, Phone } from "lucide-react";
 import { ButtonAnchor } from "../../components/Button";
 import { GuidePage } from "../../components/Guide";
+import { CrisisWords, WithIcon } from "../../components/notices";
 import { CRISIS_LINE, LEGAL_HELP, PRODUCT_NAME, SMALL_CLAIMS_HELP, type LegalHelp } from "../../copy";
-
-/** A service's name with its icon kept on the last word's line, so a name that wraps never leaves the icon alone. */
-function NameWithIcon(props: { name: string }) {
-  const words = props.name.split(" ");
-  const last = words.pop();
-  return (
-    <>
-      {words.length > 0 && `${words.join(" ")} `}
-      <span className="help-list__last">
-        {last}
-        <ExternalLink aria-hidden="true" />
-      </span>
-    </>
-  );
-}
 
 /** A directory of index cards, each service's name its link. */
 function HelpList(props: { services: readonly LegalHelp[] }) {
@@ -30,7 +16,7 @@ function HelpList(props: { services: readonly LegalHelp[] }) {
       {props.services.map((h) => (
         <li key={h.url} className="help-list__item">
           <a className="help-list__name" href={h.url} target="_blank" rel="noreferrer">
-            <NameWithIcon name={h.name} />
+            <WithIcon words={h.name} icon={<ExternalLink aria-hidden="true" />} />
           </a>
           <span className="help-list__by">{h.by}</span>
           <p className="help-list__what">{h.what}</p>
@@ -56,7 +42,7 @@ export function FreeLegalHelp() {
         <HelpList services={SMALL_CLAIMS_HELP} />
       </section>
       <div className="guide-care" role="note">
-        <p>{CRISIS_LINE}</p>
+        <CrisisWords text={CRISIS_LINE} />
         <div className="guide-care__ways">
           <ButtonAnchor variant="secondary" full href="tel:988" icon={<Phone className="sb-icon" />}>
             Call or text 9-8-8

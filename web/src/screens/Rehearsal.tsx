@@ -20,7 +20,7 @@ import type { MouthSource } from "../components/cast";
 import { castFaces, castLines, type CastLine } from "../lib/cast";
 import { useOneTap } from "../components/useOneTap";
 import { useWide } from "../components/useWide";
-import { Loading, Notice } from "../components/notices";
+import { CrisisWords, Loading, Notice } from "../components/notices";
 import { ActionList, Dialog, Sheet } from "../components/overlays";
 import { formatDay, todayInToronto } from "../lib/dates";
 import { answerLabel, budgetLine, deciderRole, partsFor, wordBudget, wordCount } from "../lib/hearing";
@@ -1276,7 +1276,7 @@ function ReferralCard({ referral, ref, onResume }: { referral: Referral; ref?: R
       }
     >
       {onResume && <p>The round is paused. Take the time you need.</p>}
-      <p>{referral.text}</p>
+      <CrisisWords text={referral.text} />
     </Notice>
   );
 }
