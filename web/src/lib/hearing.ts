@@ -6,46 +6,156 @@ import type { CaseType, ClarityChecks, NextTurn, NextTurnInfo, Phase, Speaker } 
 import { TYPED_WORDS_PER_MINUTE } from "../../../api/contract";
 
 /**
- * The LTB's public order, as the user sees it: each part's name, who has the floor in it (How it
- * works' words), and its moment drawn over the room (public/art/room/moment-*.svg).
+ * A part of the hearing as the user sees it: its name, who has the floor in it (How it works'
+ * words), who is lit in its miniature room, and its moment drawn over the room
+ * (public/art/room/moment-*.svg).
  */
-export const PHASES: { id: Phase; label: string; line: string; moment: string }[] = [
-  { id: "roll_call", label: "Roll call", line: "The adjudicator confirms the file, the address and who is there.", moment: "roll-call" },
+export type Part = { id: Phase; label: string; line: string; speaking: Speaker; moment: string };
+
+/** The LTB's public order. */
+const T6_PARTS: Part[] = [
+  {
+    id: "roll_call",
+    label: "Roll call",
+    line: "The adjudicator confirms the file, the address and who is there.",
+    speaking: "adjudicator",
+    moment: "roll-call",
+  },
   {
     id: "procedure",
     label: "How the hearing will run",
     line: "The adjudicator explains the order and asks if you have questions.",
+    speaking: "adjudicator",
     moment: "procedure",
   },
   {
     id: "applicant_case",
     label: "Tenant's side",
     line: "You explain the problem. The adjudicator asks one question at a time.",
+    speaking: "user",
     moment: "tenant",
   },
   {
     id: "respondent_case",
     label: "Landlord's side",
     line: "The landlord's representative gives their side. You can ask them questions.",
+    speaking: "other_side",
     moment: "landlord",
   },
-  { id: "questions", label: "Questions", line: "The adjudicator can ask either side about dates and exhibits.", moment: "questions" },
-  { id: "closing", label: "Closing", line: "Each side gives a short summary.", moment: "closing" },
+  {
+    id: "questions",
+    label: "Questions",
+    line: "The adjudicator can ask either side about dates and exhibits.",
+    speaking: "adjudicator",
+    moment: "questions",
+  },
+  { id: "closing", label: "Closing", line: "Each side gives a short summary.", speaking: "user", moment: "closing" },
 ];
 
-/** What each speaker is called on screen, for each kind of hearing. */
-function speakerName(speaker: Speaker, caseType: CaseType = "LTB_T6"): string {
-  if (speaker === "user") return "You";
-  if (speaker === "adjudicator") return caseType === "SMALL_CLAIMS" ? "Deputy judge" : "Adjudicator";
-  return caseType === "SMALL_CLAIMS" ? "The other side" : "Landlord's representative";
+/**
+ * A Small Claims trial, as the person who sued, in docs/small-claims.md's order (SB-103). The
+ * defendant's questions come before the defendant's side, because cross-examination happens during
+ * the plaintiff's case. The trial reuses the hearing room, its cast and its moments.
+ */
+const SMALL_CLAIMS_PARTS: Part[] = [
+  {
+    id: "roll_call",
+    label: "Calling the case",
+    line: "The deputy judge names your claim and asks who is here for each side.",
+    speaking: "adjudicator",
+    moment: "roll-call",
+  },
+  {
+    id: "procedure",
+    label: "How the trial will run",
+    line: "The deputy judge explains the order. Documents go by exhibit number.",
+    speaking: "adjudicator",
+    moment: "procedure",
+  },
+  {
+    id: "applicant_case",
+    label: "Your side",
+    line: "You give your opening and your evidence. The deputy judge asks one question at a time.",
+    speaking: "user",
+    moment: "tenant",
+  },
+  {
+    id: "questions",
+    label: "The defendant's questions",
+    line: "The defendant asks you a question or two about your evidence.",
+    speaking: "other_side",
+    moment: "questions",
+  },
+  {
+    id: "respondent_case",
+    label: "The defendant's side",
+    line: "The defendant gives their side. You can ask them a question.",
+    speaking: "other_side",
+    moment: "landlord",
+  },
+  {
+    id: "closing",
+    label: "Closing",
+    line: "You sum up, then the defendant does. You may get a last word if the defendant brings up something new.",
+    speaking: "user",
+    moment: "closing",
+  },
+];
+
+/** The parts of a case's hearing, in its order. */
+export function partsFor(caseType: CaseType = "LTB_T6"): Part[] {
+  return caseType === "SMALL_CLAIMS" ? SMALL_CLAIMS_PARTS : T6_PARTS;
+}
+
+/** What the list of them is called: Small Claims Court holds a trial, the LTB a hearing. */
+export function partsTitle(caseType: CaseType = "LTB_T6"): string {
+  return caseType === "SMALL_CLAIMS" ? "Parts of the trial" : "Parts of the hearing";
+}
+
+/**
+ * What each speaker is called on screen, for each kind of hearing: in full (the record), and short
+ * for the room's nameplates. Small Claims' words are Mahyar's (D134): "The defendant" in the record,
+ * "Defendant" on its nameplate.
+ */
+const NAMES: Record<CaseType, Record<Speaker, { full: string; short: string }>> = {
+  LTB_T6: {
+    adjudicator: { full: "Adjudicator", short: "Adjudicator" },
+    other_side: { full: "Landlord's representative", short: "Landlord's rep" },
+    user: { full: "You", short: "You" },
+  },
+  SMALL_CLAIMS: {
+    adjudicator: { full: "Deputy judge", short: "Deputy judge" },
+    other_side: { full: "The defendant", short: "Defendant" },
+    user: { full: "You", short: "You" },
+  },
+};
+
+/** A speaker's name on screen: in the record and the answer box, or `short` on the room's nameplates. */
+export function speakerName(speaker: Speaker, caseType: CaseType = "LTB_T6", short = false): string {
+  const name = NAMES[caseType][speaker];
+  return short ? name.short : name.full;
+}
+
+/** Before you start: who runs the practice, and in what order. */
+export function briefLead(caseType: CaseType = "LTB_T6"): string {
+  return caseType === "SMALL_CLAIMS"
+    ? "The deputy judge runs your practice in the same order as a real Small Claims trial. You can pause at any time."
+    : "The adjudicator runs your practice in the same order as a real LTB hearing. You can pause at any time.";
+}
+
+/** Who the adjudicator is, said once beside their first line in the record. */
+export function deciderRole(caseType: CaseType = "LTB_T6"): string {
+  return caseType === "SMALL_CLAIMS" ? "the judge who decides" : "the Board member who decides";
 }
 
 /**
  * The label on the answer box, so the user always knows who they're talking to. An answer goes to
- * whoever asked: the other side, when they asked last (as the landlord's rep can in Questions).
+ * whoever asked: the other side, when they asked last (as the landlord's rep can in Questions, and
+ * the defendant in Small Claims' cross-examination).
  */
 export function answerLabel(turn: NextTurn, caseType: CaseType = "LTB_T6", askedBy?: Speaker): string {
-  const other = speakerName("other_side", caseType).toLowerCase();
+  // "The defendant" already has its article: "for the defendant", never "for the the defendant"
+  const other = speakerName("other_side", caseType).toLowerCase().replace(/^the /, "");
   if (turn === "question") return `Your question for the ${other}`;
   if (turn === "answer" && askedBy === "other_side") return `Your answer to the ${other}`;
   const to = speakerName("adjudicator", caseType).toLowerCase();

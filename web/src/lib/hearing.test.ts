@@ -1,5 +1,65 @@
-/** Tests for the hearing helpers: the answer box's label, marks on the person's own words, and timecodes. */
-import { answerLabel, markParts, timecode } from "./hearing";
+/** Tests for the hearing helpers: each kind of hearing's parts and names, the answer box's label, marks on the person's own words, and timecodes. */
+import { answerLabel, briefLead, deciderRole, markParts, partsFor, partsTitle, speakerName, timecode } from "./hearing";
+
+describe("each kind of hearing", () => {
+  it("keeps the LTB's order for T6, and the default", () => {
+    expect(partsFor().map((p) => p.id)).toEqual(["roll_call", "procedure", "applicant_case", "respondent_case", "questions", "closing"]);
+    expect(partsFor("LTB_T6")).toBe(partsFor());
+  });
+
+  it("puts the defendant's questions before their side in Small Claims (docs/small-claims.md)", () => {
+    const parts = partsFor("SMALL_CLAIMS");
+    expect(parts.map((p) => p.id)).toEqual(["roll_call", "procedure", "applicant_case", "questions", "respondent_case", "closing"]);
+    expect(parts.map((p) => p.label)).toEqual([
+      "Calling the case",
+      "How the trial will run",
+      "Your side",
+      "The defendant's questions",
+      "The defendant's side",
+      "Closing",
+    ]);
+    // The defendant has the floor while asking; the room and its moments are T6's own
+    expect(parts.find((p) => p.id === "questions")?.speaking).toBe("other_side");
+    expect(new Set(parts.map((p) => p.moment))).toEqual(new Set(partsFor().map((p) => p.moment)));
+  });
+
+  it("names the speakers for each kind, in full and on the nameplates", () => {
+    expect(speakerName("adjudicator")).toBe("Adjudicator");
+    expect(speakerName("other_side")).toBe("Landlord's representative");
+    expect(speakerName("other_side", "LTB_T6", true)).toBe("Landlord's rep");
+    expect(speakerName("adjudicator", "SMALL_CLAIMS")).toBe("Deputy judge");
+    expect(speakerName("other_side", "SMALL_CLAIMS")).toBe("The defendant");
+    expect(speakerName("other_side", "SMALL_CLAIMS", true)).toBe("Defendant");
+    expect(speakerName("user", "SMALL_CLAIMS")).toBe("You");
+  });
+
+  it("labels the answer box with who is listening", () => {
+    expect(answerLabel("opening")).toBe("Your opening, to the adjudicator");
+    expect(answerLabel("question")).toBe("Your question for the landlord's representative");
+    expect(answerLabel("opening", "SMALL_CLAIMS")).toBe("Your opening, to the deputy judge");
+    expect(answerLabel("answer", "SMALL_CLAIMS")).toBe("Your answer to the deputy judge");
+    expect(answerLabel("question", "SMALL_CLAIMS")).toBe("Your question for the defendant");
+    // An answer goes to whoever asked last
+    expect(answerLabel("answer", "SMALL_CLAIMS", "other_side")).toBe("Your answer to the defendant");
+    expect(answerLabel("answer", "SMALL_CLAIMS", "adjudicator")).toBe("Your answer to the deputy judge");
+    expect(answerLabel("answer", "LTB_T6", "other_side")).toBe("Your answer to the landlord's representative");
+    expect(answerLabel("opening", "SMALL_CLAIMS", "other_side")).toBe("Your opening, to the deputy judge");
+  });
+
+  it("calls the parts a trial's or a hearing's, by the court", () => {
+    expect(partsTitle()).toBe("Parts of the hearing");
+    expect(partsTitle("SMALL_CLAIMS")).toBe("Parts of the trial");
+  });
+
+  it("says who runs the practice, and who decides", () => {
+    expect(briefLead()).toBe("The adjudicator runs your practice in the same order as a real LTB hearing. You can pause at any time.");
+    expect(briefLead("SMALL_CLAIMS")).toBe(
+      "The deputy judge runs your practice in the same order as a real Small Claims trial. You can pause at any time.",
+    );
+    expect(deciderRole()).toBe("the Board member who decides");
+    expect(deciderRole("SMALL_CLAIMS")).toBe("the judge who decides");
+  });
+});
 
 describe("answerLabel", () => {
   it("names who the answer goes to: whoever asked last", () => {

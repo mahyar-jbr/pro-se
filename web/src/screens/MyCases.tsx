@@ -76,7 +76,7 @@ export function MyCases() {
         )}
         {state.status === "ready" &&
           (cases.length === 0 ? (
-            <EmptyShelf title="No cases yet" lead="Start one with your Notice of Hearing nearby.">
+            <EmptyShelf title="No cases yet" lead="Start one with your hearing or trial notice nearby.">
               <ButtonLink size="lg" icon={<Plus className="sb-icon" />} to="/cases/new" viewTransition>
                 Start a new case
               </ButtonLink>
@@ -95,6 +95,7 @@ export function MyCases() {
                   today={today}
                   rounds={c.roundCount}
                   lastClarity={c.lastClarity}
+                  caseType={c.type}
                 />
               ))}
             </CaseShelf>

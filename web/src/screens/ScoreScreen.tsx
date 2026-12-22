@@ -26,7 +26,7 @@ import { HearingRoom } from "../components/round";
 import { Survey } from "../components/Survey";
 import { useWide } from "../components/useWide";
 import { shortDay, todayInToronto } from "../lib/dates";
-import { PHASES } from "../lib/hearing";
+import { partsFor } from "../lib/hearing";
 import { markMove } from "../lib/nav";
 import { canSpeak, unlockSpeech } from "../voice/voice";
 import { unlockAudio } from "../voice/player";
@@ -79,13 +79,15 @@ export function ScoreScreen() {
   const first = scored[0];
   const firstRound = scored.length >= 2 && first && first.id !== roundId ? (first.clarity ?? null) : null;
   const previous = index > 0 ? (rounds[index - 1]?.clarity ?? null) : null;
-  const notReached = ended.endedAt ? PHASES.slice(PHASES.findIndex((p) => p.id === ended.endedAt) + 1) : [];
+  const caseType = caseState.status === "ready" ? caseState.data.type : undefined;
+  const parts = partsFor(caseType);
+  const notReached = ended.endedAt ? parts.slice(parts.findIndex((p) => p.id === ended.endedAt) + 1) : [];
 
   function nextRound() {
     if (canSpeak()) unlockSpeech(); // iPhone reads replies aloud only after a tap
     unlockAudio(); // the natural voices, where they're on
     markMove("forward");
-    navigate(`/cases/${caseId}/rehearse`, { state: { mode: savedMode() ?? "voice" }, viewTransition: true });
+    navigate(`/cases/${caseId}/rehearse`, { state: { mode: savedMode() ?? "voice", caseType }, viewTransition: true });
   }
 
   const ready = score.status === "ready" ? score.data : null;

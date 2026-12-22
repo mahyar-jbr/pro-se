@@ -7,7 +7,7 @@ import { MemoryRouter } from "react-router";
 import { App } from "../../App";
 import { configureApi } from "../../api/client";
 import { createMockFetch } from "../../api/mock";
-import { CRISIS_LINE, LEGAL_HELP } from "../../copy";
+import { CRISIS_LINE, LEGAL_HELP, SMALL_CLAIMS_HELP } from "../../copy";
 
 const VOICE_NOTICE =
   "When your browser supports it, your speech is turned into text on your device. Otherwise your browser's speech service may process it. You can always type instead.";
@@ -51,15 +51,39 @@ it("lists every free legal help link, opening in a new tab, with the crisis line
   expect(screen.getByRole("link", { name: "Call 9-1-1" }).getAttribute("href")).toBe("tel:911");
 });
 
-it("only links to https addresses", () => {
-  for (const help of LEGAL_HELP) expect(help.url.startsWith("https://")).toBe(true);
+it("lists Small Claims Court's own help under its name", () => {
+  renderAt("/free-legal-help");
+  const group = screen.getByRole("region", { name: "For Small Claims Court" });
+  const links = within(group).getAllByRole("link");
+  expect(links.map((a) => [a.textContent, a.getAttribute("href")])).toEqual(SMALL_CLAIMS_HELP.map((h) => [h.name, h.url]));
+  for (const link of links) expect(link.getAttribute("target")).toBe("_blank");
+  // The same hotline link as the AI's Small Claims referral
+  expect(within(group).getByRole("link", { name: "Free Legal Advice Hotline" }).getAttribute("href")).toBe("https://www.probonoontario.org/");
 });
 
-it("shows the hearing order on How it works", () => {
+it("only links to https addresses", () => {
+  for (const help of [...LEGAL_HELP, ...SMALL_CLAIMS_HELP]) expect(help.url.startsWith("https://")).toBe(true);
+});
+
+it("shows each kind of hearing's order on How it works", () => {
   renderAt("/how-it-works");
-  const lists = screen.getAllByRole("list");
-  const order = within(lists[1]!).getAllByRole("listitem").map((li) => li.querySelector("strong")?.textContent);
-  expect(order).toEqual(["Roll call.", "How the hearing will run.", "Tenant's side.", "Landlord's side.", "Questions.", "Closing."]);
+  const order = (name: string) =>
+    within(screen.getByRole("region", { name })).getAllByRole("listitem").map((li) => li.querySelector("strong")?.textContent);
+  expect(order("At the LTB")).toEqual(["Roll call.", "How the hearing will run.", "Tenant's side.", "Landlord's side.", "Questions.", "Closing."]);
+  expect(order("At Small Claims Court")).toEqual([
+    "Calling the case.",
+    "How the trial will run.",
+    "Your side.",
+    "The defendant's questions.",
+    "The defendant's side.",
+    "Closing.",
+  ]);
+  expect(screen.getByText("The same order as Steps to Justice's steps for a Small Claims trial.")).toBeTruthy();
+  // Each room in miniature names its own court's people
+  const rooms = (name: string) => [...screen.getByRole("region", { name }).querySelectorAll('[role="img"]')].map((room) => room.getAttribute("aria-label")).join(" ");
+  expect(rooms("At the LTB")).toMatch(/adjudicator/i);
+  expect(rooms("At Small Claims Court")).toMatch(/deputy judge.*defendant/i);
+  expect(rooms("At Small Claims Court")).not.toMatch(/adjudicator|landlord/i);
 });
 
 it("uses the approved voice notice on Privacy", () => {

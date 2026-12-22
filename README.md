@@ -36,13 +36,13 @@ flowchart LR
 ```
 *From your own files to a practice hearing, a score and a pack for the day.*
 
-1. **Pick** a hearing: LTB Form T6 (a tenant's application about repairs), Small Claims (later), or the sample case.
+1. **Pick** a hearing: LTB Form T6 (a tenant's application about repairs), a Small Claims Court trial where you sued, or the sample case.
 2. **Add evidence:** up to 10 files per case: photos, screenshots of texts, emails and PDFs (screenshots from one text thread can share one PDF). Claude, Anthropic's AI, reads each file into dated events and a numbered exhibit. You check and fix the timeline.
 3. **Rehearse** out loud, or by typing, with an AI adjudicator and an AI "other side", in the same order a real LTB hearing runs.
 4. **Get a Clarity score:** four checks on how you spoke, never on the merits of your case.
 5. **Take the hearing pack:** a PDF with your timeline, your exhibit list, your own notes, a hearing-day checklist and links to free legal help.
 
-We build LTB T6 end to end first. Small Claims comes after that works.
+LTB T6 came first. Small Claims Court trials, for the person who sued, came next; practising as the one being sued comes later.
 
 ## Try it in a minute
 

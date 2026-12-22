@@ -1,7 +1,8 @@
 /**
  * A fake backend in the browser, for building screens before the route stubs land.
  * Same scripts as the stubs: "should I" gives the referral, "test distress" the
- * crisis card, the 2nd turn two replies, the 5th turn ends the round.
+ * crisis card, the 2nd turn two replies, the 5th turn ends the round. A Small Claims
+ * case of your own runs a short trial in docs/small-claims.md's order instead.
  * Also: "test 429" (rate limit), "test error" (server error), "test offline" (network).
  * Dev only: the app loads it only when VITE_MOCK_API=1.
  */
@@ -9,6 +10,7 @@ import type {
   ApiError,
   ApiErrorCode,
   CaseListRes,
+  CaseType,
   CaseRes,
   CaseSummary,
   CreateCaseReq,
@@ -75,6 +77,8 @@ const seedEvents: Omit<TimelineEvent, "id">[] = [
 ];
 
 type MockRound = {
+  caseId: string;
+  caseType: CaseType;
   userTurns: number;
   seq: number;
   done: boolean;
@@ -316,11 +320,13 @@ export function createMockFetch({ delayMs = 400, deleteWaitMs = 6 * 60_000 }: Mo
     canExtendDelete: false,
     exhibits,
     timeline,
-    rounds: [...rounds.entries()].map(([id, r]) => ({
-      id,
-      startedAt: r.startedAt,
-      ...(r.score ? { clarity: r.score.clarity, checks: r.score.checks } : {}),
-    })),
+    rounds: [...rounds.entries()]
+      .filter(([, r]) => r.caseId === SAMPLE_ID)
+      .map(([id, r]) => ({
+        id,
+        startedAt: r.startedAt,
+        ...(r.score ? { clarity: r.score.clarity, checks: r.score.checks } : {}),
+      })),
   });
 
   const json = (status: number, body: unknown) =>
@@ -341,10 +347,14 @@ export function createMockFetch({ delayMs = 400, deleteWaitMs = 6 * 60_000 }: Mo
   }
 
   function startRound(req: StartRoundReq): Response {
-    if (req.caseId !== SAMPLE_ID) return fail(404, "not_found", "We couldn't find that case.");
-    if (!timeline.some((e) => e.approved)) return fail(400, "invalid_input", "Check your timeline first");
+    const own = req.caseId === SAMPLE_ID ? undefined : ownCases.get(req.caseId);
+    if (req.caseId !== SAMPLE_ID && !own) return fail(404, "not_found", "We couldn't find that case.");
+    if (!(own?.timeline ?? timeline).some((e) => e.approved)) return fail(400, "invalid_input", "Check your timeline first");
+    const caseType = own?.type ?? "LTB_T6";
     const roundId = crypto.randomUUID();
     const round: MockRound = {
+      caseId: req.caseId,
+      caseType,
       userTurns: 0,
       seq: 0,
       done: false,
@@ -353,17 +363,63 @@ export function createMockFetch({ delayMs = 400, deleteWaitMs = 6 * 60_000 }: Mo
       texts: [],
     };
     rounds.set(roundId, round);
-    return json(
-      200,
-      step(
+    own?.rounds.push({ id: roundId, startedAt: round.startedAt });
+    const d = own?.details ?? {};
+    // No second period after a name or address that already ends in one, as in the real bank (SB-17)
+    const ended = (s: string) => (/[.!?]$/.test(s) ? s : `${s}.`);
+    const first =
+      caseType === "SMALL_CLAIMS"
+        ? {
+            speaker: "adjudicator" as const,
+            text: `This is claim ${d.fileNumber ?? "SC-26-00001234-0000"}, ${d.plaintiffName ?? "the plaintiff"} against ${ended(d.defendantName ?? "the defendant")} Who is here for the plaintiff?`,
+            questionId: "sc.roll_call.plaintiff",
+          }
+        : {
+            speaker: "adjudicator" as const,
+            text: `This is file ${d.fileNumber ?? "TST-00000-26"}, for ${ended(d.unitAddress ?? "Unit 4, 88 Example Avenue, Toronto")} Who is here for the tenant?`,
+            questionId: "t6.roll_call.tenant",
+          };
+    return json(200, step(round, [first], { phase: "roll_call" }, roundId));
+  }
+
+  /** A short Small Claims trial in docs/small-claims.md's order: your side, the defendant's questions, their side, then closings. */
+  function smallClaimsStep(round: MockRound, roundId: string): RoundStepRes {
+    const answer = { turn: "answer" as const, timeLimitSec: TIME_LIMITS_SEC.answer };
+    if (round.userTurns === 1) {
+      return step(
+        round,
+        [{ speaker: "adjudicator", text: "Please give your opening. Tell me what happened, and what you're asking for.", questionId: "sc.applicant.opening" }],
+        { phase: "applicant_case", next: { turn: "opening", timeLimitSec: TIME_LIMITS_SEC.opening } },
+        roundId,
+      );
+    }
+    if (round.userTurns === 2) {
+      return step(
         round,
         [
-          { speaker: "adjudicator", text: "This is file TST-00000-26, for Unit 4, 88 Example Avenue, Toronto. Who is here for the tenant?", questionId: "t6.roll_call.tenant" },
+          { speaker: "adjudicator", text: "Does the defendant have any questions for the plaintiff?", questionId: "sc.questions.invite" },
+          { speaker: "other_side", text: "When did you first send me the invoice?" },
         ],
-        { phase: "roll_call" },
+        { phase: "questions", next: answer },
         roundId,
-      ),
-    );
+      );
+    }
+    if (round.userTurns === 3) {
+      return step(
+        round,
+        [
+          { speaker: "other_side", text: "The work wasn't finished, so I didn't pay the rest." },
+          { speaker: "adjudicator", text: "Do you have a question for the defendant?", questionId: "sc.respondent.questions_for" },
+        ],
+        { phase: "respondent_case", next: { turn: "question", timeLimitSec: TIME_LIMITS_SEC.question } },
+        roundId,
+      );
+    }
+    if (round.userTurns === 4) {
+      return step(round, [{ speaker: "adjudicator", text: "Please give your closing statement.", questionId: "sc.closing.plaintiff" }], { phase: "closing", next: answer }, roundId);
+    }
+    round.done = true;
+    return step(round, [{ speaker: "adjudicator", text: "Thank you. That's the end of this practice round." }], { phase: "closing", next: null, roundDone: true }, roundId);
   }
 
   function takeTurn(req: TurnReq): Response {
@@ -385,6 +441,8 @@ export function createMockFetch({ delayMs = 400, deleteWaitMs = 6 * 60_000 }: Mo
       res = step(round, [], { guard: "distress", referral: crisis }, req.roundId);
     } else if (/\bshould i\b|\bwill i win\b/.test(text)) {
       res = step(round, [{ speaker: "adjudicator", text: "I can't give advice in a hearing. Let's keep going when you're ready." }], { guard: "advice_request", referral: legalHelp }, req.roundId);
+    } else if (round.caseType === "SMALL_CLAIMS") {
+      res = smallClaimsStep(round, req.roundId);
     } else if (round.userTurns === 2) {
       res = step(
         round,
@@ -441,7 +499,8 @@ export function createMockFetch({ delayMs = 400, deleteWaitMs = 6 * 60_000 }: Mo
       route === "GET /cases" ||
       route === "POST /evidence/upload-url" ||
       /^POST \/evidence\//.test(route) ||
-      (/^(GET|PATCH|DELETE) \/cases\/[\w-]+$/.test(route) && !route.endsWith(`/cases/${SAMPLE_ID}`));
+      (/^(GET|PATCH|DELETE) \/cases\/[\w-]+$/.test(route) && !route.endsWith(`/cases/${SAMPLE_ID}`)) ||
+      (/^PUT \/cases\/[\w-]+\/timeline$/.test(route) && route !== `PUT /cases/${SAMPLE_ID}/timeline`);
     if (ownRoute && !signedIn) return fail(401, "unauthorized", "Sign in to see your own cases.");
     if (route === "GET /health") return json(200, { ok: true, version: "mock", db: "ok" } satisfies HealthRes);
     if (route === "POST /guest")
@@ -472,6 +531,13 @@ export function createMockFetch({ delayMs = 400, deleteWaitMs = 6 * 60_000 }: Mo
       timeline = (body as TimelineReq).events.map((e) => ({ ...e, id: `ev-${nextId++}` }));
       return json(200, { timeline });
     }
+    // Your own case's timeline, as you check and fix it, so its rounds can start
+    const ownTimeline = /^PUT \/cases\/([\w-]+)\/timeline$/.exec(route);
+    const timed = ownTimeline?.[1] ? ownCases.get(ownTimeline[1]) : undefined;
+    if (timed) {
+      timed.timeline = (body as TimelineReq).events.map((e) => ({ ...e, id: `ev-${nextId++}` }));
+      return json(200, { timeline: timed.timeline });
+    }
     if (route === "POST /rounds") return startRound(body as StartRoundReq);
     if (route === "POST /evidence/upload-url") return uploadUrl(body as UploadUrlReq);
     const read = /^POST \/evidence\/([\w-]+)\/read$/.exec(route);
@@ -484,6 +550,9 @@ export function createMockFetch({ delayMs = 400, deleteWaitMs = 6 * 60_000 }: Mo
       if (!round) return fail(404, "not_found", "We couldn't find that round.");
       round.done = true; // scoring ends an open round
       round.score ??= mockScore(round.texts, crypto.randomUUID());
+      // A round of your own case keeps its score on the case, as the sample's do
+      const saved = ownCases.get(round.caseId)?.rounds.find((r) => r.id === (body as ScoreReq).roundId);
+      if (saved) Object.assign(saved, { clarity: round.score.clarity, checks: round.score.checks });
       return json(200, round.score);
     }
     const pack = /^GET \/pack\/([\w-]+)$/.exec(route);

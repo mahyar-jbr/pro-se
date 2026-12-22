@@ -30,12 +30,24 @@ const scene = () => document.querySelector(".sb-micscene")!;
 const status = () => document.querySelector<HTMLElement>(".sb-miccheck__status")!;
 
 it("lists the four things the score listens for, delivery only", () => {
-  render(<ScoreChecks />);
+  render(<ScoreChecks caseType="LTB_T6" />);
   expect(screen.getAllByRole("term").map((t) => t.textContent)).toEqual(["Dates", "Exhibits", "Answers", "Time"]);
   const all = document.body.textContent ?? "";
   expect(all).toContain("Answer the question in your first sentence, then explain.");
   expect(all).toContain("Keep your opening under 3 minutes and each answer under 1.");
   expect(all).not.toContain("15 minutes");
+});
+
+it("gives an example from the person's own kind of case, unseen until that's known", () => {
+  const eg = () => [...document.querySelectorAll<HTMLElement>(".sb-brief__eg")];
+  const { rerender } = render(<ScoreChecks caseType={undefined} />);
+  expect(eg().map((e) => e.style.visibility)).toEqual(["hidden", "hidden"]); // they keep their place, so nothing jumps
+  rerender(<ScoreChecks caseType="LTB_T6" />);
+  expect(eg().map((e) => e.textContent)).toEqual(["“The heat stopped on November 3.”", "“My text to him is Exhibit 1.”"]);
+  expect(eg().map((e) => e.style.visibility)).toEqual(["", ""]);
+  rerender(<ScoreChecks caseType="SMALL_CLAIMS" />);
+  expect(eg().map((e) => e.textContent)).toEqual(["“The job was finished on September 12.”", "“My text to him is Exhibit 1.”"]);
+  expect(eg()[0]!.querySelector("mark")?.textContent).toBe("September 12");
 });
 
 it("explains first, then hears the person's own words before the round", async () => {

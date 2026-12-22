@@ -14,7 +14,7 @@ import { HEARING_DAY_CHECKLIST, HEARING_DAY_TITLE } from "../../../api/checklist
 import type { CaseRes, PackRes } from "../../../api/contract";
 import { ApiRequestError, MESSAGES, api, loadGuest } from "../api/client";
 import { useCase } from "../api/useCase";
-import { FOOTER_NOTE, LEGAL_HELP, PRODUCT_NAME } from "../copy";
+import { FOOTER_NOTE, PRODUCT_NAME, legalHelpFor } from "../copy";
 import { byDay, formatDay, mediumDay } from "../lib/dates";
 import { Button } from "../components/Button";
 import { Stub, usableExhibits } from "../components/casebits";
@@ -166,14 +166,26 @@ export function Pack() {
     }
   }
 
-  const facts = [
-    c.hearingDate && { term: "Hearing", value: formatDay(c.hearingDate) },
-    c.type === "LTB_T6" && { term: "Application", value: "LTB Form T6, repairs" },
-    c.details.tenantName && { term: "Tenant", value: c.details.tenantName },
-    c.details.landlordName && { term: "Landlord", value: c.details.landlordName },
-    c.details.unitAddress && { term: "Address", value: c.details.unitAddress },
-    c.details.fileNumber && { term: "File number", value: c.details.fileNumber },
-  ].filter((f): f is { term: string; value: string } => !!f);
+  // The cover's facts in each kind of case's own words
+  const claim = c.type === "SMALL_CLAIMS";
+  const facts = (
+    claim
+      ? [
+          c.hearingDate && { term: "Trial", value: formatDay(c.hearingDate) },
+          { term: "Court", value: "Small Claims Court" },
+          c.details.plaintiffName && { term: "Plaintiff", value: c.details.plaintiffName },
+          c.details.defendantName && { term: "Defendant", value: c.details.defendantName },
+          c.details.fileNumber && { term: "Claim number", value: c.details.fileNumber },
+        ]
+      : [
+          c.hearingDate && { term: "Hearing", value: formatDay(c.hearingDate) },
+          { term: "Application", value: "LTB Form T6, repairs" },
+          c.details.tenantName && { term: "Tenant", value: c.details.tenantName },
+          c.details.landlordName && { term: "Landlord", value: c.details.landlordName },
+          c.details.unitAddress && { term: "Address", value: c.details.unitAddress },
+          c.details.fileNumber && { term: "File number", value: c.details.fileNumber },
+        ]
+  ).filter((f): f is { term: string; value: string } => !!f);
 
   const heading = (id: SectionId, title: string) => (
     <h2 id={`pack-${id}`} className="pack-page__h">
@@ -333,7 +345,7 @@ export function Pack() {
       <section aria-labelledby="pack-help">
         {heading("help", "Free legal help")}
         <ul className="pack__help">
-          {LEGAL_HELP.map((h) => (
+          {legalHelpFor(c.type).map((h) => (
             <li key={h.url}>
               {h.name} ({h.by}): <span className="pack__url">{h.url}</span>
             </li>

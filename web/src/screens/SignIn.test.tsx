@@ -41,7 +41,7 @@ it("asks for sign-in before My cases, then comes back to it", async () => {
   await createAccount();
   expect(await screen.findByRole("heading", { name: "My cases" })).toBeTruthy();
   expect(await screen.findByRole("heading", { name: "No cases yet" })).toBeTruthy();
-  expect(screen.getByText("Start one with your Notice of Hearing nearby.")).toBeTruthy();
+  expect(screen.getByText("Start one with your hearing or trial notice nearby.")).toBeTruthy();
   // Both ways in: a case of your own, or the sample
   expect(screen.getByRole("link", { name: "Start a new case" }).getAttribute("href")).toBe("/cases/new");
   expect(screen.getByRole("link", { name: "Try the sample case" }).getAttribute("href")).toBe("/sample");

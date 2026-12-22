@@ -116,7 +116,7 @@ export const CONSENT_POINTS = [
   "Your files are private to your account. We use them only to build your timeline and run your practice hearing.",
   "Files are stored with AWS in the United States.",
   "Your files and practice answers go to Claude, an AI made by Anthropic, in the United States, to read them and run your practice. Anthropic doesn't use them to train its AI.",
-  "Lines from the adjudicator and the landlord's representative go to Amazon Polly, AWS's voice service, in the United States, to be read aloud.",
+  "Lines from the practice adjudicator or deputy judge and the other side go to Amazon Polly, AWS's voice service, in the United States, to be read aloud.",
   "Text that looks like an account or card number is hidden in what we save.",
   `${DELETE_RULE} ${DELETE_EXTENSION}`,
   "The AI never gives legal advice and never predicts how your hearing will go.",
