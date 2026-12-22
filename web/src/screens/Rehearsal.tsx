@@ -732,6 +732,8 @@ export function Rehearsal() {
     submissionRef.current = null;
     stopVoice();
     setDraft(NO_ANSWER); // an answer that wasn't sent ends with its round
+    setRefused(null);
+    if (!micBlocked) setVoiceProblem(null); // a blocked mic still is in the next round, and it says why
     setProgress("ended");
     setProblem(null);
     setFocusTarget("end");

@@ -381,6 +381,16 @@ it("asks for text before sending", async () => {
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
+it("doesn't ask for text again when the next round begins", async () => {
+  await approveTimeline();
+  await startRound();
+  await userEvent.click(screen.getByRole("button", { name: "Send answer" }));
+  await endRound();
+  await userEvent.click(screen.getByRole("button", { name: "Start a new round" }));
+  await screen.findByRole("textbox");
+  expect(screen.queryByText("Type your answer first.")).toBeNull();
+});
+
 describe("an answer that's too long to send", () => {
   const box = () => screen.getByRole("textbox") as HTMLTextAreaElement;
   const write = (value: string) => fireEvent.change(box(), { target: { value } });
@@ -438,6 +448,7 @@ describe("an answer that's too long to send", () => {
     await userEvent.click(screen.getByRole("button", { name: "Start a new round" }));
     await screen.findByRole("textbox");
     expect(box().value).toBe("");
+    write("a".repeat(4_001)); // nothing is wrong with this one until it's sent
     expect(screen.queryByRole("alert")).toBeNull();
   });
 });

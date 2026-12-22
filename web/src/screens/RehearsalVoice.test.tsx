@@ -273,6 +273,34 @@ it("drops to typing when the mic is refused", async () => {
   await screen.findByText("Typing instead.", { selector: ".sb-turn__text" });
 });
 
+/** Ends a round that has no answer yet, and starts the next. */
+async function endAndStartAgain() {
+  await leaveAndEnd();
+  await userEvent.click(await screen.findByRole("button", { name: "Start a new round" }));
+}
+
+it("starts the next round without the last one's trouble with the mic", async () => {
+  await setup();
+  await startRound();
+  await userEvent.click(await screen.findByRole("button", { name: "Start answering" }));
+  await tapStop();
+  await screen.findByText("We didn't catch that. Try again, or type your answer.");
+  await endAndStartAgain();
+  await screen.findByRole("button", { name: "Start answering" });
+  expect(screen.getByText("Tap the mic and answer out loud.")).toBeTruthy();
+});
+
+it("still says why there's no mic in the next round, when it was refused", async () => {
+  await setup();
+  await startRound();
+  await userEvent.click(await screen.findByRole("button", { name: "Start answering" }));
+  FakeRecognition.latest.fail("not-allowed");
+  await screen.findByText("Your browser didn't allow the microphone. You can type your answer instead.");
+  await endAndStartAgain();
+  await screen.findByRole("textbox");
+  expect(screen.getByText("Your browser didn't allow the microphone. You can type your answer instead.")).toBeTruthy();
+});
+
 it("stays quiet with Read replies aloud off, and remembers it", async () => {
   const speech = await setup({ readAloud: false });
   await startRound();
@@ -455,6 +483,10 @@ async function speakUp(...heard: [settled?: string, guessing?: string]) {
 }
 const tapStop = () => tap("Stop and send your answer");
 const settle = (rec: FakeRecognition) => act(async () => rec.endByItself());
+async function leaveAndEnd() {
+  await tap("Leave the round");
+  await userEvent.click(within(await screen.findByRole("dialog", { name: "Leave this round?" })).getByRole("button", { name: "End the round" }));
+}
 
 it("sends an answer even when the mic was left on for longer than the server counts", async () => {
   await setup();
@@ -1276,10 +1308,6 @@ describe("an answer that was interrupted", () => {
   async function pauseAndGoOn() {
     await tap("Pause the round");
     await tap("Keep practising");
-  }
-  async function leaveAndEnd() {
-    await tap("Leave the round");
-    await userEvent.click(within(await screen.findByRole("dialog", { name: "Leave this round?" })).getByRole("button", { name: "End the round" }));
   }
 
   it.each<[string, string, (rec: FakeRecognition) => unknown]>([
