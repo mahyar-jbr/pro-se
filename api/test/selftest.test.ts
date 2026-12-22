@@ -69,6 +69,11 @@ describe("runSelfTest", () => {
     const { lines, ms, done } = whole.played[0];
     expect(lines[lines.findIndex((l) => l.questionId === "t6.applicant.started") + 1].text).toBe("It started on November 3.");
     expect([done, ms.length]).toEqual([true, 15]);
+    // By a line's own words, which come before its ID: the answer can depend on the exhibit it names.
+    const who = { "Who made Exhibit 3, and when?": "I took it on November 12.", "t6.questions.exhibit_who": "I'm not sure." };
+    const named = (await runSelfTest({ selfTest: "play", phase: "questions", say: { ...say, ...who } }, { appName: "shadowbox-dev", converse })) as typeof whole;
+    const at3 = named.played[0].lines.findIndex((l) => l.text === "Who made Exhibit 3, and when?");
+    expect(named.played[0].lines[at3 + 1].text).toBe("I took it on November 12.");
 
     const claim = await runSelfTest({ selfTest: "play", caseType: "SMALL_CLAIMS", answers: ["I'm Sam Rivera."] }, { appName: "shadowbox-dev", converse });
     expect(JSON.stringify(claim)).toContain("Who is here for the plaintiff?");

@@ -19,7 +19,7 @@ import type { Logger } from "./log.ts";
 import { CANADIAN_SPELLING } from "./config.ts";
 import { callModelJson, type ConverseFn } from "./model.ts";
 import { rolesFor, type Roles } from "./roles.ts";
-import { dateCount, exhibitNumbers, holdsAnswer, IF_PART_RULE, leavesOutExhibit, namesAnotherExhibit, stillWants } from "./text.ts";
+import { dateCount, exhibitNumbers, holdsAnswer, IF_PART_RULE, leavesOutExhibit, namesAnotherExhibit, OPENING_TOPIC, stillWants } from "./text.ts";
 
 export type ModelDeps = {
   converse: ConverseFn;
@@ -96,18 +96,18 @@ async function judgeAnswer(question: string, answer: string, r: Roles, deps: Mod
  * What to ask for, if anything. The model judges the answer, and the answer's own words have the
  * last say (SB-127): a date or an exhibit number the person already gave is never asked for again,
  * and "let me ask that again" is only for an answer that misses the question. "On November 3."
- * does answer "When did you first tell the landlord, and how?", so the hearing moves on.
+ * does answer "When did you first tell the landlord, and how?", so the hearing moves on. So does
+ * an opening that says what the case is about, however short. A question about Exhibit 2 is never
+ * followed by "Which exhibit shows that?" (SB-126).
  */
-function stillMissing(question: string, answer: string, verdict: Judgement): Judgement["missing"] | undefined {
+function stillMissing(question: string, answer: string, verdict: Judgement, openingAbout?: RegExp): Judgement["missing"] | undefined {
   if (verdict.answered === "yes") return undefined;
-  const aboutAnother = namesAnotherExhibit(question, answer);
-  if (verdict.missing === "exhibit") {
-    if (!exhibitNumbers(answer).length) return "exhibit";
-    return aboutAnother ? "detail" : undefined;
-  }
+  if (verdict.missing === "exhibit" && !exhibitNumbers(`${question} ${answer}`).length) return "exhibit";
   if (stillWants(question, answer) === "nothing") return undefined;
+  const aboutAnother = namesAnotherExhibit(question, answer);
   if (verdict.missing === "date") return dateCount(answer) > 0 && !aboutAnother ? undefined : "date";
-  return verdict.answered === "no" || aboutAnother ? "detail" : undefined;
+  const misses = verdict.answered === "no" && !openingAbout?.test(answer);
+  return misses || aboutAnother ? "detail" : undefined;
 }
 
 function followupFor(bank: Bank, missing: Judgement["missing"]): BankItem | undefined {
@@ -370,10 +370,11 @@ export async function turnWithModel(
   ]);
   choices.answered = answered;
   if (verdict) {
-    const missing = stillMissing(question, userText, verdict);
-    // After an opening, the line asked instead already asks for the exhibit, and says which one is meant.
-    const comesNext = missing === "exhibit" && asked?.expects === "opening" && answered.some((a) => a.ask);
-    if (missing && !comesNext) choices.followup = followupFor(bank, missing);
+    const missing = stillMissing(question, userText, verdict, asked?.expects === "opening" ? OPENING_TOPIC[facts.caseType] : undefined);
+    // After an opening, a later line asks which exhibit: the one asked instead, or in Small Claims the question about documents.
+    const comesLater =
+      missing === "exhibit" && asked?.expects === "opening" && (answered.some((a) => a.ask) || bank.items.some((i) => i.id.endsWith(".applicant.documents")));
+    if (missing && !comesLater) choices.followup = followupFor(bank, missing);
   }
   if (invited && !hearing.hasNoQuestion(userText)) {
     choices.landlordAnswer = await answerTenantQuestion(bank, facts, round.turns, userText, deps);

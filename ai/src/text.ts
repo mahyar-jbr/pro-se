@@ -2,6 +2,7 @@
 // exhibit numbers, and whether a question still wants a date once it's answered. The hearing and
 // the score share these, so what counts on the score card is never asked for again (SB-127), and
 // a question is left out only when the person's own words hold its answer (SB-126).
+import type { CaseType } from "../../api/contract.ts";
 
 const MONTH =
   "(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)";
@@ -13,7 +14,7 @@ const DATE_PATTERNS = [
   /\b\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\b/g,
 ];
 const DATE = `(?:${DATE_PATTERNS.map((re) => re.source).join("|")})`;
-const WHEN_QUESTION = /\b(when|what date|which date|exact date|how long)\b/i;
+const WHEN_QUESTION = /\b(when|what date|which date|exact date|what is the date|how long)\b/i;
 // Speech-to-text often writes a small number as a word: "exhibit two", "exhibit number two".
 const NUMBER_WORDS = "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty".split(" ");
 const NUMBER = `(?:\\d+|(?:${NUMBER_WORDS.join("|")})\\b)`;
@@ -107,19 +108,26 @@ function goesOn(answer: string): boolean | undefined {
 export const IF_PART_RULE =
   "A part of the question that starts with If needs an answer only when it applies: 'Yes, it is still cold' fully answers 'Is the problem still happening today? If it stopped, on what date?', and so does 'No, it stopped on December 14'.";
 
+// Questions that any date answers: "it" is whatever the case is about, and an exhibit has one date.
+const ANY_DATE = /^(?:when did it happen|what is the date on exhibit \S+)\?$/i;
+
 /**
  * What a question that asks for a date still wants, going by the answer's own words:
  * - "date": the answer owes one and gives none.
  * - "nothing": the question is fully answered. "Is the problem still happening today? If it
  *   stopped, on what date?" wants a date only when it stopped, so "Yes, it is still cold" is a
- *   full answer, and so is "No, it stopped on December 14".
+ *   full answer, and so is "No, it stopped on December 14". So is any date for "When did it
+ *   happen?" or, unless it's about another exhibit, for "What is the date on Exhibit 2?".
  * - "unknown": the rules can't tell, or the question doesn't ask for a date.
  */
 export function stillWants(question: string, answer: string): "date" | "nothing" | "unknown" {
   const asksWhen = sentences(questionPart(question)).filter((s) => WHEN_QUESTION.test(s));
   if (!asksWhen.length) return "unknown";
   const dated = dateCount(answer) > 0;
-  if (asksWhen.some((s) => !/^if\b/i.test(s))) return dated ? "unknown" : "date";
+  if (asksWhen.some((s) => !/^if\b/i.test(s))) {
+    if (!dated) return "date";
+    return asksWhen.every((s) => ANY_DATE.test(s)) && !namesAnotherExhibit(question, answer) ? "nothing" : "unknown";
+  }
   const going = goesOn(answer);
   if (going === undefined) return "unknown";
   return going || dated ? "nothing" : "date";
@@ -132,7 +140,7 @@ function saysWhenItEnded(said: string): boolean {
 }
 
 /** What a T6 application is about: something wrong in the unit or the building. */
-export const PROBLEM = new RegExp(
+const PROBLEM = new RegExp(
   `\\b(?:${[
     "heat\\w*|cold|freez\\w*|leak\\w*|water|flood\\w*|mou?ld\\w*|damp|humid\\w*|smell\\w*|odou?rs?|noise|noisy|garbage|sewage",
     "pests?|mice|mouse|rats?|(?:cock)?roach\\w*|(?:bed ?)?bugs?|ants?",
@@ -144,6 +152,13 @@ export const PROBLEM = new RegExp(
   ].join("|")})\\b`,
   "i",
 );
+
+// What a Small Claims opening is about: the money, the goods or the deal behind the claim (SB-104).
+const CLAIM_TOPIC =
+  /\b(claim\w*|owe\w*|paid|pay\w*|money|refund\w*|deposit|invoice\w*|bill\w*|loan\w*|lent|contract\w*|agree\w*|quote\w*|work|job|services?|damage\w*|repairs?|goods|property|returned?|cost\w*|dollars?)\b|\$\s?\d/i;
+
+/** What an opening statement must be about, by case type: the problem in the unit, or what the claim is for. */
+export const OPENING_TOPIC: Record<CaseType, RegExp> = { LTB_T6: PROBLEM, SMALL_CLAIMS: CLAIM_TOPIC };
 
 const WHAT_PROBLEM = /\bwhat (?:exactly )?is the problem\b/i;
 const HOW_MUCH = /\bhow much\b/i;

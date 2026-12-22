@@ -263,6 +263,35 @@ describe("fair answers are treated fairly (SB-127)", () => {
     expect(await afterTold("I sent a text.", { answered: "partly", missing: "date" })).toBe("t6.followup.exact_date");
   });
 
+  // Dev replays, Dec 22: each of these fair answers got "Let me ask that again" or "Which exhibit shows that?".
+  it("moves on when the answer gives what was asked, whatever the model says", async () => {
+    const claim: CaseFacts = { ...facts, caseType: "SMALL_CLAIMS" };
+    const next = async (caseFacts: CaseFacts, phase: Phase, question: string, id: string, answer: string, verdict: Verdict) => {
+      const turns: Turn[] = [{ seq: 1, speaker: "adjudicator", text: question, questionId: id }];
+      return (await turnWithModel(caseFacts, { phase, turns }, answer, fakeNova(judging("", verdict)).deps)).replies[0].questionId;
+    };
+    const opening = ["Let's begin with the plaintiff. Please give your opening statement.", "sc.applicant.opening"] as const;
+    for (const said of ["This claim is about a deposit I paid for a kitchen renovation.", "I'm claiming $2,400 from the defendant.", "I lent the defendant my bike and they won't give it back."]) {
+      expect(await next(claim, "applicant_case", ...opening, said, { answered: "no", missing: "detail" }), said).toBe("sc.applicant.oath");
+    }
+    expect(await next(claim, "applicant_case", ...opening, "Where do I start.", { answered: "no", missing: "detail" })).toBe("sc.followup.answer_first");
+    // Which documents show it is a question of its own in Small Claims, so the opening isn't stopped for a number.
+    expect(await next(claim, "applicant_case", ...opening, "I'm claiming $2,400, and I have the receipt.", { answered: "partly", missing: "exhibit" })).toBe("sc.applicant.oath");
+    const filed = ["Let's begin with the tenant. Please tell me why you filed this application.", "t6.applicant.why_filed"] as const;
+    expect(await next(facts, "applicant_case", ...filed, "The heat was off, and I have a photo.", { answered: "partly", missing: "exhibit" })).toBe("t6.followup.which_exhibit");
+    expect(await next(facts, "applicant_case", ...filed, "This is about the mould in my bathroom.", { answered: "no", missing: "none" })).toBe("t6.applicant.problem");
+
+    const when = ["When did it happen?", "sc.applicant.when"] as const;
+    const dates = "I paid the deposit on August 4, 2026, and the work was supposed to start on September 8, 2026.";
+    for (const missing of ["detail", "date", "none"] as const) expect(await next(claim, "applicant_case", ...when, dates, { answered: "no", missing })).toBe("sc.applicant.defendant_part");
+    expect(await next(claim, "applicant_case", ...when, "The defendant never came.", { answered: "no", missing: "date" })).toBe("sc.followup.exact_date");
+
+    // The question names the exhibit, so its number isn't missing.
+    const who = ["Who made Exhibit 2, and when?", "t6.questions.exhibit_who"] as const;
+    expect(await next(facts, "questions", ...who, "The property manager wrote it on November 10, 2026.", { answered: "partly", missing: "exhibit" })).toBe("t6.closing.tenant");
+    expect(await next(facts, "questions", ...who, "It shows there was no heat.", { answered: "no", missing: "exhibit" })).toBe("t6.followup.answer_first");
+  });
+
   it("asks again when the answer is about another exhibit than the one asked about", async () => {
     const stock = "Yes, that is right. It is in Exhibit 4 from November 17.";
     const ask = async (question: string, id: string, verdict: Verdict) => {

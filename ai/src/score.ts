@@ -22,7 +22,7 @@ import { rolesFor, type Roles } from "./roles.ts";
 import { checkReply } from "./guard.ts";
 import { callModelJson, type ConverseFn } from "./model.ts";
 import type { Logger } from "./log.ts";
-import { asksNothing, dateCount, exhibitNumbers, IF_PART_RULE, PROBLEM, questionPart, sentences, stillWants } from "./text.ts";
+import { asksNothing, dateCount, exhibitNumbers, IF_PART_RULE, OPENING_TOPIC, questionPart, sentences, stillWants } from "./text.ts";
 
 export type ScoreDeps = { converse: ConverseFn; log?: Logger };
 
@@ -179,13 +179,6 @@ const Verdicts = z.object({
 });
 type Answered = "yes" | "partly" | "no";
 
-// What a Small Claims opening is about: the money, the goods or the deal behind the claim (SB-104).
-const CLAIM_TOPIC =
-  /\b(claim\w*|owe\w*|paid|pay\w*|money|refund\w*|deposit|invoice\w*|bill\w*|loan\w*|lent|contract\w*|agree\w*|quote\w*|work|job|services?|damage\w*|repairs?|goods|property|returned?|cost\w*|dollars?)\b|\$\s?\d/i;
-
-/** What an opening statement must be about, by case type: the problem in the unit, or what the claim is for. */
-const OPENING_TOPIC: Record<CaseType, RegExp> = { LTB_T6: PROBLEM, SMALL_CLAIMS: CLAIM_TOPIC };
-
 /** The scorer model's rule for an opening statement, by case type. */
 const OPENING_RULE: Record<CaseType, string> = {
   LTB_T6:
@@ -231,7 +224,7 @@ async function answersCheck(
   deps?: ScoreDeps,
 ): Promise<number> {
   const r: Roles = rolesFor(caseType);
-  const topic = OPENING_TOPIC[caseType] ?? PROBLEM;
+  const topic = OPENING_TOPIC[caseType] ?? OPENING_TOPIC.LTB_T6;
   const judged = ps.filter(
     (p) =>
       p.asked?.speaker === "adjudicator" &&

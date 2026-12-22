@@ -13,7 +13,8 @@
 //       these made-up answers, played from that part of the hearing, with the lines that came back
 //       (SB-127). "caseType":"SMALL_CLAIMS" plays a fictional claim; "score":true adds the score.
 //       "say":{"t6.applicant.started":"On November 3.","*":"No."} answers by question instead, so a
-//       round that leaves questions out still gets the right answers (SB-126).
+//       round that leaves questions out still gets the right answers (SB-126). A line's own words work
+//       too, for a question that names an exhibit: {"Who made Exhibit 2, and when?":"I did, on May 1."}
 //
 // Results are counts, timings and dates; only "play" returns lines, all about a fictional case,
 // and none are logged. Every model call also logs its own line of counts.
@@ -36,7 +37,7 @@ export type SelfTestEvent = {
   selfTest: (typeof TESTS)[number];
   siteUrl?: string;
   count?: number;
-  /** For "play": what to say (in order, or by the question that waits), from which part, how many times, and whether to score it. */
+  /** For "play": what to say (in order, or by the question that waits, as its words or its ID), from which part, how many times, and whether to score it. */
   answers?: string[];
   say?: Record<string, string>;
   phase?: Phase;
@@ -181,7 +182,8 @@ export async function runSelfTest(
       };
       save(step.replies);
       for (let n = 0; n < LIMITS.userTurnsPerRound && !step.roundDone; n++) {
-        const text = answers[n] ?? say[turns.at(-1)?.questionId ?? ""] ?? say["*"];
+        const waits = turns.at(-1);
+        const text = answers[n] ?? say[waits?.text ?? ""] ?? say[waits?.questionId ?? ""] ?? say["*"];
         if (!text) break;
         const started = Date.now();
         step = await ai.turn(facts, { phase: step.phase, turns: [...turns] }, text);

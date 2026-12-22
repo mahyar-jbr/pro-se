@@ -41,6 +41,11 @@ describe("any other question", () => {
   it("wants a date when it asks when and the answer gives none", () => {
     expect(stillWants("When did the problem start?", "A while ago.")).toBe("date");
     expect(stillWants("When did the problem start?", "On November 3, 2026.")).toBe("unknown");
+    // Any date answers these two, unless it's another exhibit's.
+    expect(stillWants("When did it happen?", "I paid on August 4, 2026, and they were to start on September 8.")).toBe("nothing");
+    expect(stillWants("When did it happen?", "Last summer.")).toBe("date");
+    expect(stillWants("I have a question for the tenant. What is the date on Exhibit 2?", "It's from November 10.")).toBe("nothing");
+    expect(stillWants("I have a question for the tenant. What is the date on Exhibit 2?", "Exhibit 4 is from November 17.")).toBe("unknown");
     expect(stillWants("What did the landlord do after you told them?", "Nothing.")).toBe("unknown");
     // "When you mention a document" isn't a question about when.
     expect(stillWants("When you mention a document or a photo, please give its exhibit number. Do you have any questions before we start?", "No.")).toBe("unknown");
