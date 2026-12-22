@@ -465,11 +465,22 @@ textarea.sb-field__input { min-height: 132px; resize: vertical; }
 }
 .sb-actionbar__note { margin: 0; font-size: 1rem; line-height: 1.375rem; color: var(--ink-soft); text-align: center; }
 .sb-actionbar__buttons { display: grid; gap: var(--space-2); }
+.sb-actionbar .sb-notice { max-width: none; margin: 0; padding: var(--space-3); }
+
+/* What takes focus is never left under the pinned bar. What's in the bar is always in view already,
+   so focus going there doesn't move the page. */
+@media (max-width: 959.98px) and (min-height: 30rem) {
+  html:has(.sb-actionbar) { scroll-padding-bottom: calc(10.5rem + env(safe-area-inset-bottom, 0px)); }
+  .sb-actionbar * { scroll-margin-bottom: calc(-10.5rem - env(safe-area-inset-bottom, 0px)); }
+}
+/* A very short window (a phone on its side) keeps its room: the bar waits at the page's end */
+@media (max-height: 29.98rem) { .sb-actionbar { position: static; } }
 
 
 /* ---------- Sheet, dialog and scrim ---------- */
 
-.sb-sheet-layer, .sb-dialog-layer { position: fixed; inset: 0; z-index: 20; display: grid; }
+/* One row, as tall as the window: a sheet's or a dialog's 100% is the window's, so its end is always in reach */
+.sb-sheet-layer, .sb-dialog-layer { position: fixed; inset: 0; z-index: 20; display: grid; grid-template-rows: minmax(0, 1fr); }
 .sb-sheet-layer { align-items: end; }
 .sb-dialog-layer { align-items: center; justify-items: center; padding: var(--space-4); }
 .sb-scrim { position: absolute; inset: 0; background: var(--scrim); animation: sb-fade var(--duration-fast) ease backwards; transition: opacity var(--duration-fast) ease; }
@@ -521,6 +532,8 @@ textarea.sb-field__input { min-height: 132px; resize: vertical; }
   gap: var(--space-3);
   width: 100%;
   max-width: 24rem;
+  max-height: 100%;
+  overflow-y: auto;
   padding: var(--space-5) var(--space-4) var(--space-4);
   border-radius: 16px;
   background: var(--paper);
@@ -737,11 +750,13 @@ textarea.sb-field__input { min-height: 132px; resize: vertical; }
 
 /* ---------- Case header and the calendar stub ---------- */
 
-.sb-casehead { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-4); align-items: start; max-width: var(--page-max); }
-.sb-casehead__text { display: grid; gap: var(--space-1); min-width: 0; }
+/* The leaf hangs at the right with the words beside it; on a phone the longer lines run on under it */
+.sb-casehead { display: flow-root; max-width: var(--page-max); }
+.sb-casehead > .sb-stub { float: right; margin: 0 0 var(--space-1) var(--space-4); }
 .sb-casehead__kind { margin: 0; font-size: 1rem; line-height: 1.375rem; color: var(--ink-soft); }
-.sb-casehead__title { margin: 0; font-family: var(--font-serif); font-size: 2rem; line-height: 2.375rem; font-weight: 600; letter-spacing: -0.015em; text-wrap: balance; overflow-wrap: anywhere; }
-.sb-casehead__date { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); margin: var(--space-1) 0 0; font-size: 1rem; line-height: 1.5rem; }
+.sb-casehead__title { margin: var(--space-1) 0 0; font-family: var(--font-serif); font-size: 2rem; line-height: 2.375rem; font-weight: 600; letter-spacing: -0.015em; text-wrap: wrap; overflow-wrap: anywhere; }
+@media (min-width: 600px) { .sb-casehead__title { text-wrap: balance; } }
+.sb-casehead__date { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); margin: var(--space-2) 0 0; font-size: 1rem; line-height: 1.5rem; }
 
 /* A tear-off calendar leaf: month band, the day large, the weekday under it */
 .sb-stub {

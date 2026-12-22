@@ -544,12 +544,6 @@
   font-weight: var(--weight-strong);
 }
 
-.pack .sb-actionbar .sb-notice {
-  max-width: none;
-  margin: 0;
-  padding: var(--space-3);
-}
-
 /* With reduced motion the page changes at once, and the edges hold still */
 @media (prefers-reduced-motion: reduce) {
   .pack-page.is-leaving,

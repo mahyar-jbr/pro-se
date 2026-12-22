@@ -5,7 +5,8 @@
  * still to check is in pencil, its day on the ribbon in outline, and Looks right inks them in one
  * after another. On a laptop the binder lies open: the calendar ribbon and Looks right on the left
  * page, the events on the right. A phone puts the work first: while anything is to check, the list,
- * then the sketched ribbon on the way to Looks right; once all is checked, the inked ribbon on top.
+ * then the sketched ribbon, with Looks right in the bar pinned under them; once all is checked, the
+ * inked ribbon on top.
  */
 import { useEffect, useId, useRef, useState, type CSSProperties, type SubmitEvent } from "react";
 import { Check, Pencil, Plus, Trash2 } from "lucide-react";
@@ -14,6 +15,7 @@ import { ApiRequestError, MESSAGES, api } from "../api/client";
 import { byDay, formatDay, isDay, mediumDay } from "../lib/dates";
 import { Button, IconButton } from "./Button";
 import { TextField } from "./fields";
+import { ActionBar } from "./frame";
 import { Notice, StatusChip } from "./notices";
 import { Sheet } from "./overlays";
 import { CalendarRibbon } from "./CalendarRibbon";
@@ -109,11 +111,12 @@ export function Timeline(props: {
   // The rows Looks right is inking, in their turn, until they're done
   const [inking, setInking] = useState<Record<string, number>>({});
   const inkCount = Object.keys(inking).length;
+  // They keep their turns until the save is in, however long it takes: that's when the ink starts
   useEffect(() => {
-    if (inkCount === 0) return;
+    if (inkCount === 0 || saving) return;
     const done = setTimeout(() => setInking({}), inkTime(inkCount) + 200);
     return () => clearTimeout(done);
-  }, [inkCount]);
+  }, [inkCount, saving]);
   const live = useRef(true);
   useEffect(() => {
     live.current = true;
@@ -129,6 +132,8 @@ export function Timeline(props: {
 
   const toCheck = events.filter((e) => !e.approved).length;
   const allChecked = events.length > 0 && toCheck === 0;
+  // There's checking to do, or the ink is still going in
+  const checking = events.length > 0 && (!allChecked || inkCount > 0);
 
   function open(target: TimelineEvent | "new") {
     setError(null);
@@ -212,26 +217,35 @@ export function Timeline(props: {
     </Button>
   );
 
-  // Looks right, with what happened last. A save that fails in the sheet says so in the sheet.
+  // What happened last. A save that fails in the sheet says so in the sheet.
+  const failed = error && editing === null && (
+    <Notice kind="error" title="That didn't save" level={3}>
+      <p>{error}</p>
+    </Notice>
+  );
+  const saved = status && (
+    <Notice kind="done" className="timeline__status" focusable ref={statusRef}>
+      <p>{status}</p>
+    </Notice>
+  );
+
+  const looksRight = !allChecked && events.length > 0 && (
+    <Button size="lg" full={!wide} icon={<Check className="sb-icon" />} onClick={() => void approveAll()} loading={saving && editing === null}>
+      {saving && editing === null ? "Saving…" : "Looks right"}
+    </Button>
+  );
+  const hint = "Rehearsal opens once your timeline looks right.";
+
+  // In the page: on a laptop always, on a phone once there's nothing left to check
   const check = (
     <>
-      {error && editing === null && (
-        <Notice kind="error" title="That didn't save" level={3}>
-          <p>{error}</p>
-        </Notice>
-      )}
+      {failed}
       {allChecked && <p className="timeline__done">Your timeline is checked.</p>}
-      {status && (
-        <Notice kind="done" className="timeline__status" focusable ref={statusRef}>
-          <p>{status}</p>
-        </Notice>
-      )}
-      {!allChecked && events.length > 0 && (
+      {saved}
+      {looksRight && (
         <div className="timeline__check">
-          <Button size="lg" full={!wide} icon={<Check className="sb-icon" />} onClick={() => void approveAll()} loading={saving && editing === null}>
-            {saving && editing === null ? "Saving…" : "Looks right"}
-          </Button>
-          <p className="timeline__hint">Rehearsal opens once your timeline looks right.</p>
+          {looksRight}
+          <p className="timeline__hint">{hint}</p>
         </div>
       )}
     </>
@@ -260,10 +274,9 @@ export function Timeline(props: {
 
   // A laptop opens the binder: the ribbon and Looks right on the left page, the events on the right.
   // The ribbon shows from the first event, sketched in pencil, so nothing pops in as events are checked.
-  // On a phone it waits under the list while there's checking to do (and while the ink goes in), then
-  // sits on top once all is checked: the first screen shows the first event to check.
+  // On a phone it waits under the list while there's checking to do, then sits on top: the first
+  // screen shows the first event to check.
   const ribbon = events.length > 0 && <CalendarRibbon events={events} hearingDate={props.hearingDate} />;
-  const ribbonOnTop = allChecked && inkCount === 0;
   const page =
     wide && events.length > 0 ? (
       <div className="case-spread timeline-spread">
@@ -285,18 +298,25 @@ export function Timeline(props: {
     ) : (
       <div className="timeline">
         {intro}
-        {ribbonOnTop && ribbon}
+        {!checking && ribbon}
         {list}
-        {!ribbonOnTop && ribbon}
+        {checking && ribbon}
         {add}
-        {check}
+        {!checking && check}
       </div>
     );
 
-  // The sheet sits outside both, so turning a tablet across the laptop width keeps what's typed in it
+  // The sheet sits outside both, so turning a tablet across the laptop width keeps what's typed in it.
+  // The bar is outside the page's column too: inside it, it couldn't stay at the window's edge.
   return (
     <>
       {page}
+      {!wide && checking && (
+        <ActionBar note={failed || saved ? undefined : hint}>
+          {failed || saved}
+          {looksRight}
+        </ActionBar>
+      )}
       {sheet}
     </>
   );

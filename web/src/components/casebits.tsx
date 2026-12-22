@@ -6,7 +6,7 @@ import { useId, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import type { CaseType, Exhibit } from "../../../api/contract";
 import { Plus } from "lucide-react";
-import { hearingLine, leafParts } from "../lib/dates";
+import { hearingLine, keepDates, leafParts } from "../lib/dates";
 import { markMove } from "../lib/nav";
 import { StatusChip } from "./notices";
 
@@ -27,9 +27,10 @@ export function CaseHeader(props: { kind: ReactNode; title: string; hearingDate?
   const line = props.hearingDate ? hearingLine(props.hearingDate, props.today, false, props.caseType) : null;
   return (
     <div className="sb-casehead">
+      {props.hearingDate && <Stub date={props.hearingDate} />}
       <div className="sb-casehead__text">
         <p className="sb-casehead__kind">{props.kind}</p>
-        <h1 className="sb-casehead__title">{props.title}</h1>
+        <h1 className="sb-casehead__title">{keepDates(props.title)}</h1>
         {line && props.hearingDate && (
           <p className="sb-casehead__date">
             <span>
@@ -40,7 +41,6 @@ export function CaseHeader(props: { kind: ReactNode; title: string; hearingDate?
           </p>
         )}
       </div>
-      {props.hearingDate && <Stub date={props.hearingDate} />}
     </div>
   );
 }
