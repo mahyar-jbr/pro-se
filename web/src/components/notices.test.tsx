@@ -2,7 +2,8 @@
 import { act, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { AppBar } from "./frame";
-import { Loading, Notice, OfflineLine } from "./notices";
+import { CRISIS_LINE } from "../copy";
+import { CrisisWords, Loading, Notice, OfflineLine } from "./notices";
 
 const OFFLINE = "You're offline. Your case is safe; practice needs a connection.";
 
@@ -17,6 +18,18 @@ afterEach(() => {
   // Back to jsdom's own value
   delete (navigator as unknown as Record<string, unknown>).onLine;
   vi.useRealTimers();
+});
+
+it("keeps each number to call whole at the end of a line, and a link's arrow beside its last word", () => {
+  const { container } = render(
+    <>
+      <CrisisWords text={CRISIS_LINE} />
+      <Notice kind="help" title="Free legal help" links={[{ label: "Law Society Referral Service", href: "https://lso.ca/" }, { label: "Legal Aid", href: "tel:211", external: false }]} />
+    </>,
+  );
+  expect(container.querySelector("p")!.textContent).toBe(CRISIS_LINE); // word for word
+  expect([...container.querySelectorAll("p .sb-keep")].map((n) => n.textContent)).toEqual(["9-8-8", "9-1-1"]);
+  expect([...container.querySelectorAll("a svg")].map((arrow) => arrow.closest(".sb-keep")!.textContent)).toEqual(["Service"]);
 });
 
 it("says something is done politely, with a drawn check and no alert", () => {

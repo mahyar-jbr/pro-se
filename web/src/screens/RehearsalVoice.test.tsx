@@ -10,6 +10,9 @@ import { configurePlayer } from "../voice/player";
 import { configureVoice } from "../voice/voice";
 import { Rehearsal } from "./Rehearsal";
 
+/** The crisis line, word for word, in one paragraph. */
+const crisisLine = (_: string, el: Element | null) => el?.tagName === "P" && el.textContent === CRISIS_TEXT;
+
 const voices = [
   { name: "Clara", lang: "en-CA", localService: true },
   { name: "Sam", lang: "en-US", localService: true },
@@ -227,6 +230,11 @@ function layOut(wide: boolean, theirs = 400) {
       answerBox = to;
       act(() => resized.forEach((tell) => tell()));
     },
+    /** Android's keyboard comes up or goes: the window ends here now. The record and the box keep their size, so only the window says so. */
+    keyboard(to: number) {
+      answerBox = to;
+      act(() => void window.dispatchEvent(new Event("resize")));
+    },
     /** The newest line with these words is whole: under the record's top edge (a phone's bar), and above the answer box. */
     inView(text: string) {
       const line = screen.getAllByText(text, { selector: ".sb-turn__text" }).at(-1)!.getBoundingClientRect();
@@ -308,6 +316,9 @@ it.each([
     layout.scroll(200);
     layout.grow(400); // a longer answer
     expect(layout.inView(question)).toBe(true);
+    layout.keyboard(320);
+    expect(layout.inView(question)).toBe(true);
+    layout.keyboard(400);
     layout.slip(100); // new words in place of old make the box small for a moment
     await userEvent.type(box(), " take so long?");
     expect(layout.inView(question)).toBe(true);
@@ -318,7 +329,7 @@ it.each([
     fireEvent.change(box(), { target: { value: "I don't feel safe." } });
     await tap("Send answer");
     await userEvent.click(await screen.findByRole("button", { name: "Keep practising" }));
-    expect(screen.getByText(CRISIS_TEXT)).toBeTruthy(); // the care card is in the record now, under your words
+    expect(screen.getByText(crisisLine)).toBeTruthy(); // the care card is in the record now, under your words
     expect(layout.inView(refusal)).toBe(true); // and the line to answer is the one before them
   } finally {
     layout.undo();
@@ -835,7 +846,7 @@ describe("from Stop to the reply", () => {
     const rec = await speakUp("I don't feel safe.");
     await tapStop();
     await settle(rec);
-    const card = (await screen.findByText(CRISIS_TEXT)).closest(".sb-notice");
+    const card = (await screen.findByText(crisisLine)).closest(".sb-notice");
     await vi.waitFor(() => expect(document.activeElement).toBe(card));
     expect(speech.spoken.at(-1)!.text).toBe("Let's pause here. Take all the time you need.");
     expect(speech.isSpeaking()).toBe(true); // read at once, with the card up
@@ -862,7 +873,7 @@ describe("from Stop to the reply", () => {
     page("hidden");
     expect(pausedSheet()).toBeTruthy();
     reply.open();
-    await screen.findByText(CRISIS_TEXT);
+    await screen.findByText(crisisLine);
     page("visible");
     await vi.waitFor(() => expect(pausedSheet()).toBeNull()); // the card has taken its place
     expect(speech.spoken.at(-1)!.text).toBe("Let's pause here. Take all the time you need.");
@@ -965,7 +976,7 @@ describe("from Stop to the reply", () => {
           const rec = await speakUp("I don't feel safe.");
           await tapStop();
           await settle(rec);
-          await screen.findByText(CRISIS_TEXT);
+          await screen.findByText(crisisLine);
         },
       ],
     ])("you're on the mic when the button you pressed has gone: %s, %s", async (name, _, goThere) => {

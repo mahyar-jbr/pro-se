@@ -161,7 +161,7 @@ it("compares round 1 with the latest round", async () => {
   expect(await within(card).findByText(`Round 1: ${first}. This round: ${latest}.`)).toBeTruthy();
 });
 
-it("on a laptop, opens the binder: the card and your rounds on the left page, the buttons at the foot of the right", async () => {
+it("on a laptop, opens the binder: the card and your rounds on the left page, what's next before the tester questions on the right", async () => {
   vi.stubGlobal("matchMedia", (query: string) => ({ matches: true, media: query, addEventListener() {}, removeEventListener() {} }));
   try {
     renderAt(`/cases/${caseId}/rehearse`);
@@ -172,7 +172,9 @@ it("on a laptop, opens the binder: the card and your rounds on the left page, th
     expect(within(left).getByRole("heading", { name: "Your rounds" })).toBeTruthy();
     const right = document.querySelector<HTMLElement>(".between__side")!;
     expect(within(right).getByRole("list", { name: "Clarity" })).toBeTruthy();
-    expect(within(right).getByRole("button", { name: "Start round 2" })).toBeTruthy();
+    const survey = within(right).getByRole("form", { name: "Two quick questions" });
+    for (const next of [within(right).getByRole("button", { name: "Start round 2" }), within(right).getByRole("link", { name: "Get the hearing pack" })])
+      expect(next.compareDocumentPosition(survey) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(document.querySelector(".sb-actionbar")).toBeNull(); // no bar pinned to the window
   } finally {
     vi.unstubAllGlobals();

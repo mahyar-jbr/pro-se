@@ -3,8 +3,9 @@
  * listens for, then the way in. On a first round that's the microphone check, or typing. Once this
  * device has a way of answering, it's Start round N that way, with the check (and typing, after a
  * spoken round) a tap away. The cover shows the room in morning light before anyone sits down,
- * only your seat ready, with the parts of the hearing along its edge. On a laptop the binder lies
- * open: the room and the way in on the left page, the four checks on the right.
+ * only your seat ready, with the parts of the hearing along its edge. A phone keeps the way in at
+ * the window's edge. On a laptop the binder lies open: the room and the way in on the left page, the
+ * four checks on the right.
  */
 import { useLocation, useParams } from "react-router";
 import { Keyboard, Lock, Mic } from "lucide-react";
@@ -13,7 +14,7 @@ import { loadGuest } from "../api/client";
 import { useCase } from "../api/useCase";
 import { ScoreChecks, nextRoundLabel, saveMode, savedMode, useStartRound, type AnswerMode } from "../components/BeforeRound";
 import { Button, ButtonLink } from "../components/Button";
-import { AppBar, Masthead } from "../components/frame";
+import { ActionBar, AppBar, Masthead } from "../components/frame";
 import { HearingRoom, PhaseTrack } from "../components/round";
 import { useWide } from "../components/useWide";
 import { usePageTitle } from "../components/newPage";
@@ -40,35 +41,31 @@ export function BeforeStart() {
 
   const room = <HearingRoom speaking={null} listening={false} lit empty />;
 
-  const ways = (
-    <div className="before__ways">
-      {mode ? (
-        <>
-          <Button size="lg" full icon={mode === "voice" ? <Mic className="sb-icon" /> : <Keyboard className="sb-icon" />} onClick={() => start(mode)}>
-            {round ? `Start round ${round}` : "Start a new round"}
-          </Button>
-          <div className="before__quiet">
-            <ButtonLink variant="quiet" icon={<Mic className="sb-icon" />} to={`/cases/${id}/mic`}>
-              Check your microphone
-            </ButtonLink>
-            {mode === "voice" && (
-              <Button variant="quiet" icon={<Keyboard className="sb-icon" />} onClick={() => start("typed")}>
-                Type my answers
-              </Button>
-            )}
-          </div>
-        </>
-      ) : (
-        <>
-          <ButtonLink size="lg" full icon={<Mic className="sb-icon" />} to={`/cases/${id}/mic`}>
-            Check your microphone
-          </ButtonLink>
-          <Button variant="secondary" size="lg" full icon={<Keyboard className="sb-icon" />} onClick={() => start("typed")}>
+  const ways = mode ? (
+    <>
+      <Button size="lg" full icon={mode === "voice" ? <Mic className="sb-icon" /> : <Keyboard className="sb-icon" />} onClick={() => start(mode)}>
+        {round ? `Start round ${round}` : "Start a new round"}
+      </Button>
+      <div className="before__quiet">
+        <ButtonLink variant="quiet" icon={<Mic className="sb-icon" />} to={`/cases/${id}/mic`}>
+          Check your microphone
+        </ButtonLink>
+        {mode === "voice" && (
+          <Button variant="quiet" icon={<Keyboard className="sb-icon" />} onClick={() => start("typed")}>
             Type my answers
           </Button>
-        </>
-      )}
-    </div>
+        )}
+      </div>
+    </>
+  ) : (
+    <>
+      <ButtonLink size="lg" full icon={<Mic className="sb-icon" />} to={`/cases/${id}/mic`}>
+        Check your microphone
+      </ButtonLink>
+      <Button variant="secondary" size="lg" full icon={<Keyboard className="sb-icon" />} onClick={() => start("typed")}>
+        Type my answers
+      </Button>
+    </>
   );
 
   return (
@@ -82,9 +79,9 @@ export function BeforeStart() {
           <section className="binder-spread__page binder-spread__page--left before__left" aria-labelledby="before-title">
             <h1 id="before-title">Before you start</h1>
             {isGuest && <p className="before__role">{SAMPLE_ROLE}</p>}
-            <p className="before__lead">{caseType && briefLead(caseType)}</p>
             <p className="before__lead">{ROUND_LENGTH}</p>
-            {wide && ways}
+            <p className="before__lead">{caseType && briefLead(caseType)}</p>
+            {wide && <div className="before__ways">{ways}</div>}
             {wide && room}
           </section>
           <section className="binder-spread__page binder-spread__page--right before__right" aria-labelledby="before-checks">
@@ -95,7 +92,6 @@ export function BeforeStart() {
               <span>{SCORE_CAPTION}</span>
             </p>
             {isGuest && <p className="sb-brief__note">{GUEST_NOTE}</p>}
-            {!wide && ways}
           </section>
           <span className="sb-rings binder-spread__rings" aria-hidden="true">
             <i />
@@ -103,6 +99,7 @@ export function BeforeStart() {
             <i />
           </span>
       </div>
+      {!wide && <ActionBar>{ways}</ActionBar>}
     </div>
   );
 }

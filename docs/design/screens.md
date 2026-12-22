@@ -26,8 +26,8 @@ Forward moves slide in from the right and back moves from the left. Tabs change 
 ## 1. First visit, with the sample case
 
 1. **Landing.** The backend is woken as the page loads. The last line above its two buttons says who Pro Se is for. **Try the sample case** reads "Getting the sample case ready…" while a guest token is made, then opens the made-up case of Sam Rivera on its Timeline tab.
-2. **TimelineCheck.** Six events, already read from sample files. The person reads them and taps **Looks right**.
-3. **BeforeRound.** Who the person is playing (on the sample case only), how the round runs, about how long it takes and that it can end early, then what the score listens for. **Start round 1**. On a laptop the buttons come right after those lines, above the room's picture, so a short window shows them too.
+2. **TimelineCheck.** Six events, already read from sample files. The person reads them and taps **Looks right**. On a phone it's in the action bar from the first moment, and what was saved last, or didn't save, shows over it.
+3. **BeforeRound.** Who the person is playing (on the sample case only), about how long a round takes and that it can end early, how it runs, then what the score listens for. **Start round 1**. On a phone the buttons are in the action bar, and a shorter window shows less of the room, so the first two lines stay in view over them. On a laptop the buttons come right after those lines, above the room's picture, so a short window shows them too.
 4. **MicSetup**, the first time on this device. Then the round.
 5. **BetweenRounds.** The score, notes for next time, and the guest note: "Your practice answers are saved for 24 hours, then deleted."
 
@@ -89,7 +89,7 @@ ready ──tap mic──► listening ──tap stop──► waiting ──►
 
 ## 8. Between rounds, and the day itself
 
-- **BetweenRounds:** the Clarity card reveals itself once, then the round history, two optional questions for testers, and the action bar with **Start round N+1** and **Get the hearing pack**.
+- **BetweenRounds:** the Clarity card reveals itself once, then the round history and two optional questions for testers. **Start round N+1** and **Get the hearing pack** never wait behind those questions: they're in the action bar on a phone, and above the questions on a laptop.
 - **HearingPack:** a PDF to print or keep on the phone, made from the checked timeline and the exhibits. It downloads as `pro-se-hearing-pack.pdf`. When it's ready, a slip by the button says so and its link takes focus: in the bottom bar on a phone, beside the buttons on a laptop. If it can't be made, the error shows there and takes focus instead. Someone who has gone on to something else keeps their place, and a screen reader tells them.
 - **After the hearing date:** the case header reads "Hearing was on…" and practice stays open until the case is deleted.
 

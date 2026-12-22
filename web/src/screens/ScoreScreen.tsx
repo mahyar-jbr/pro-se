@@ -1,8 +1,9 @@
 /**
  * Between rounds: how clearly the person spoke, the four checks, the scorer's notes for next time,
- * the rounds so far, the two tester questions, and Start round N+1 or Get the hearing pack. On a
- * laptop the binder lies open: the Clarity card and your rounds on the left page, the rest on the
- * right. Behind the cover the hearing room rests, empty, under a night scrim.
+ * the rounds so far, Start round N+1 or Get the hearing pack, and the two tester questions, which
+ * never come before what's next. On a laptop the binder lies open: the Clarity card and your rounds
+ * on the left page, the rest on the right. Behind the cover the hearing room rests, empty, under a
+ * night scrim.
  *
  * Just after a round, the score is revealed on one clock for the whole page: the caption and an
  * empty ruler (a), the first two checks ink in as the ruler travels halfway (b), the other two and
@@ -203,19 +204,19 @@ export function ScoreScreen() {
         {/* On a laptop this is the right page; on a phone it adds no box. */}
         <div className="between__side">
           {ready && <ClarityChecks score={ready} titleId={titleId} />}
-          {ready && (
+          {ready && ready.highlights.length > 0 && (
             <div className="between__later">
               <ClarityNotes score={ready} round={round} />
             </div>
           )}
           {notReached.length > 0 && <p className="between__note between__later">Not reached this round: {notReached.map((p) => p.label).join(", ")}.</p>}
           {!wide && roundList}
+          {wide && <div className="between__actions">{actions}</div>}
           {ready && (
             <div className="between__later">
               <Survey metricsId={ready.metricsId} />
             </div>
           )}
-          {wide && <div className="between__actions">{actions}</div>}
           {isGuest && <p className="between__guest between__later">{GUEST_NOTE}</p>}
         </div>
       </div>
