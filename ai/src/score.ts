@@ -17,6 +17,7 @@ import {
   type Turn,
 } from "../../api/contract.ts";
 import { getBank, type BankItem } from "./bank.ts";
+import { countLeftOut } from "./hearing.ts";
 import { rolesFor, type Roles } from "./roles.ts";
 import { checkReply } from "./guard.ts";
 import { callModelJson, type ConverseFn } from "./model.ts";
@@ -153,8 +154,9 @@ function exhibitsCheck(ps: Pair[], found: Candidate[], readable: ReadonlySet<num
   return numbered + unnumbered === 0 ? 25 : toPoints(numbered / (numbered + unnumbered));
 }
 
-// Time: each answer against its limit, from mic time or from words at 150 a minute.
-function timeCheck(ps: Pair[], found: Candidate[]): number {
+// Time: each answer against its limit, from mic time or from words at 150 a minute. A question the
+// person had already answered counts as on time.
+function timeCheck(ps: Pair[], found: Candidate[], leftOut: number): number {
   if (!ps.length) return 0;
   let total = 0;
   for (const p of ps) {
@@ -169,7 +171,7 @@ function timeCheck(ps: Pair[], found: Candidate[]): number {
       found.push({ kind: "time", turn: p.index, quote: quote(p.answer.text), note: `This ran ${said}. Aim for under ${aim}.` });
     }
   }
-  return toPoints(total / ps.length);
+  return toPoints((total + leftOut) / (ps.length + leftOut));
 }
 
 const Verdicts = z.object({
@@ -220,8 +222,17 @@ function ruleVerdict(question: string, answer: string, opening: boolean, readabl
 // the landlord's side questions, and the closing summary, aren't answers to a question.
 const JUDGED_PHASES = new Set(["roll_call", "procedure", "applicant_case", "questions", "any"]);
 
-// Answers: the adjudicator's questions in the tenant's side, the questions phase and followups.
-async function answersCheck(ps: Pair[], found: Candidate[], readable: ReadonlySet<number>, caseType: CaseType, deps?: ScoreDeps): Promise<number> {
+// Answers: the adjudicator's questions in the tenant's side, the questions phase and followups. A question
+// left out because the person had already answered it counts as answered (SB-126): saying it all in the
+// opening must never score lower than waiting to be asked, and one slip weighs the same either way.
+async function answersCheck(
+  ps: Pair[],
+  found: Candidate[],
+  readable: ReadonlySet<number>,
+  caseType: CaseType,
+  leftOut: number,
+  deps?: ScoreDeps,
+): Promise<number> {
   const r: Roles = rolesFor(caseType);
   const topic = OPENING_TOPIC[caseType] ?? PROBLEM;
   const judged = ps.filter(
@@ -295,7 +306,7 @@ async function answersCheck(ps: Pair[], found: Candidate[], readable: ReadonlySe
       });
     }
   }
-  return toPoints(points / judged.length);
+  return toPoints((points + leftOut) / (judged.length + leftOut));
 }
 
 /** Up to 3 highlights, one of each kind first, skipping any quote that reads like a judgment. */
@@ -322,12 +333,13 @@ export async function scoreRound(input: ScoreInput, deps?: ScoreDeps): Promise<S
 
   const found: Candidate[] = [];
   const readable = new Set(input.exhibits.map(({ number }) => number));
-  const answers = await answersCheck(ps, found, readable, input.caseType, deps);
+  const leftOut = countLeftOut(bank, input.transcript);
+  const answers = await answersCheck(ps, found, readable, input.caseType, leftOut, deps);
   const checks: ClarityChecks = {
     dates: datesCheck(ps, found),
     exhibits: exhibitsCheck(ps, found, readable),
     answers,
-    time: timeCheck(ps, found),
+    time: timeCheck(ps, found, leftOut),
   };
   return { checks, highlights: pickHighlights(found) };
 }

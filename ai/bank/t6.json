@@ -1,7 +1,7 @@
 {
   "version": 1,
   "caseType": "LTB_T6",
-  "about": "Practice hearing lines for a Form T6 (tenant application about maintenance), in the order of an LTB video hearing. Items of kind question and statement run in the order listed: a line that expects \"none\" runs straight into the next one, and a line that expects a user turn ends the step. Items of kind position, answer and followup are pools: the hearing logic picks a position or two for the landlord's side (after the handoff), an answer when the tenant asks the other side a question, and a followup when an answer misses the question. Code fills each slot from the approved case facts and uses the fallback when a slot has no value. Nothing here advises, judges or predicts.",
+  "about": "Practice hearing lines for a Form T6 (tenant application about maintenance), in the order of an LTB video hearing. Items of kind question and statement run in the order listed: a line that expects \"none\" runs straight into the next one, and a line that expects a user turn ends the step. Items of kind position, answer and followup are pools: the hearing logic picks a position or two for the landlord's side (after the handoff), an answer when the tenant asks the other side a question, and a followup when an answer misses the question. The adjudicator can leave out a question marked canSkip when the person has already answered it: the aside says so, once, and a line with insteadOf is asked in that question's place when all that's missing is the exhibit number. Code fills each slot from the approved case facts and uses the fallback when a slot has no value. Nothing here advises, judges or predicts.",
   "slotFields": {
     "details.fileNumber": "The case's LTB file number, if the user gave one",
     "details.unitAddress": "The rental unit's address, if the user gave one",
@@ -107,6 +107,7 @@
       "speaker": "adjudicator",
       "kind": "question",
       "expects": "answer",
+      "canSkip": true,
       "text": "What exactly is the problem in the unit?",
       "slots": {},
       "source": "t6-form"
@@ -117,6 +118,7 @@
       "speaker": "adjudicator",
       "kind": "question",
       "expects": "answer",
+      "canSkip": true,
       "text": "When did the problem start?",
       "slots": {},
       "source": "t6-form"
@@ -127,9 +129,21 @@
       "speaker": "adjudicator",
       "kind": "question",
       "expects": "answer",
+      "canSkip": true,
       "text": "When did you first tell the landlord about the problem, and how?",
       "slots": {},
       "source": "maintenance-brochure"
+    },
+    {
+      "id": "t6.applicant.told_exhibit",
+      "phase": "applicant_case",
+      "speaker": "adjudicator",
+      "kind": "question",
+      "expects": "answer",
+      "insteadOf": "t6.applicant.told_landlord",
+      "text": "You said when you first told the landlord. Which exhibit shows that?",
+      "slots": {},
+      "source": "evidence-direction"
     },
     {
       "id": "t6.applicant.landlord_response",
@@ -137,6 +151,7 @@
       "speaker": "adjudicator",
       "kind": "question",
       "expects": "answer",
+      "canSkip": true,
       "text": "What did the landlord do after you told them?",
       "slots": {},
       "source": "maintenance-brochure"
@@ -147,6 +162,7 @@
       "speaker": "adjudicator",
       "kind": "question",
       "expects": "answer",
+      "canSkip": true,
       "text": "Is the problem still happening today? If it stopped, on what date?",
       "slots": {},
       "source": "t6-form"
@@ -157,6 +173,7 @@
       "speaker": "adjudicator",
       "kind": "question",
       "expects": "answer",
+      "canSkip": true,
       "text": "How did the problem affect your use of the unit?",
       "slots": {},
       "source": "t6-form"
@@ -167,6 +184,7 @@
       "speaker": "adjudicator",
       "kind": "question",
       "expects": "answer",
+      "canSkip": true,
       "text": "What are you asking the Board to order?",
       "slots": {},
       "source": "t6-form"
@@ -294,6 +312,16 @@
       "kind": "followup",
       "expects": "answer",
       "text": "Let me ask that again. Please answer the question first, then add anything else.",
+      "slots": {},
+      "source": "hearing-day"
+    },
+    {
+      "id": "t6.aside.already_answered",
+      "phase": "applicant_case",
+      "speaker": "adjudicator",
+      "kind": "aside",
+      "expects": "none",
+      "text": "Thank you. You've already answered some of my questions.",
       "slots": {},
       "source": "hearing-day"
     },

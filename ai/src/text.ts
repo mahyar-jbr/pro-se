@@ -1,6 +1,7 @@
-// What a line asks and what an answer says, read by rules alone: sentences, dates, exhibit
-// numbers, and whether a question still wants a date once it's answered. The hearing and the
-// score share these, so what counts on the score card is never asked for again (SB-127).
+// What a line asks and what an answer says, read by rules alone: sentences, dates, amounts,
+// exhibit numbers, and whether a question still wants a date once it's answered. The hearing and
+// the score share these, so what counts on the score card is never asked for again (SB-127), and
+// a question is left out only when the person's own words hold its answer (SB-126).
 
 const MONTH =
   "(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)";
@@ -11,6 +12,7 @@ const DATE_PATTERNS = [
   /\b\d{4}-\d{2}-\d{2}\b/g,
   /\b\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\b/g,
 ];
+const DATE = `(?:${DATE_PATTERNS.map((re) => re.source).join("|")})`;
 const WHEN_QUESTION = /\b(when|what date|which date|exact date|how long)\b/i;
 const EXHIBIT_NUMBER = /\bexhibit\s*#?\s*(\d+)/gi;
 
@@ -59,6 +61,11 @@ const GOES_ON =
   /\b(?:still|ongoing|on-going|continu(?:es|ing|ed)|never|nobody|no one|nothing(?: has|[’']s)? changed|on and off|off and on|comes and goes|not (?:yet|fixed|repaired|resolved|working|stopped)|(?:has|have|is|was|does|did)(?:n[’']?t| not) (?:(?:yet|been|really|even) )*(?:stop|end|fix|repair|resolv|work|chang)\w*)\b/i;
 const ENDED =
   /\b(?:stopped(?! working)|ended|fixed|repaired|resolved|no longer|not any ?more|(?:works?|working|on|back|fine|okay|ok) (?:now|again)|back on)\b/i;
+// A stretch of time with an end: "from November 3 to December 14", "it lasted until December 14".
+const ENDED_ON = new RegExp(
+  `(?:\\bfrom\\b.{1,40}?\\b(?:to|through)|\\bbetween\\s+${DATE}\\s+and|${DATE}\\s*(?:to|through|-|\\u2013)|\\b(?:until|till))\\s*(?:about\\s+|around\\s+)?${DATE}`,
+  "i",
+);
 const SAYS_YES = /^(?:yes|yeah|yep|yup)\b/i;
 const SAYS_NO = /^(?:no|nope|nah)(?:$|[.,!;]|\s+(?:it|it[’']s|that|the|they|we|not)\b)/i;
 
@@ -67,7 +74,7 @@ function goesOn(answer: string): boolean | undefined {
   const text = answer.trim();
   if (GOES_ON.test(text)) return true;
   const yes = SAYS_YES.test(text);
-  if (ENDED.test(text)) return yes ? undefined : false;
+  if (ENDED.test(text) || ENDED_ON.test(text)) return yes ? undefined : false;
   if (yes) return true;
   return SAYS_NO.test(text) ? false : undefined;
 }
@@ -92,4 +99,45 @@ export function stillWants(question: string, answer: string): "date" | "nothing"
   const going = goesOn(answer);
   if (going === undefined) return "unknown";
   return going || dated ? "nothing" : "date";
+}
+
+const HOW_MUCH = /\bhow much\b/i;
+const AMOUNT = /\$\s?\d|\bdollars?\b/i;
+
+/**
+ * Whether these words can answer the question, going by what it asks for: a date for "when", an
+ * amount for "how much", and for "Is the problem still happening today?", that it goes on or when
+ * it stopped. The model says which words answer a question; this has the last say (SB-126).
+ */
+export function holdsAnswer(question: string, said: string): boolean {
+  if (!said.trim()) return false;
+  const asks = questionPart(question);
+  const asksWhen = sentences(asks).filter((s) => WHEN_QUESTION.test(s));
+  const wants = stillWants(question, said);
+  if (wants === "date") return false;
+  if (asksWhen.length && asksWhen.every((s) => /^if\b/i.test(s)) && wants !== "nothing") return false;
+  return !HOW_MUCH.test(asks) || AMOUNT.test(said);
+}
+
+// Ways of telling someone that leave something to show, by kind.
+const IN_WRITING = [
+  /\b(?:text(?:s|ed|ing)?|messag(?:e|es|ed|ing)|sms)\b/i,
+  /\be-?mail(?:s|ed|ing)?\b/i,
+  /\b(?:letters?|wrote|written|in writing|notes?|notices?|forms?|work orders?|(?:maintenance|repair|online) requests?)\b/i,
+  /\b(?:photos?|pictures?|screenshots?)\b/i,
+];
+
+/**
+ * Whether the sentences at `at` tell of something in writing whose exhibit number the person never
+ * gave. The number counts in the same sentence, in the next one ("I texted them. That's Exhibit 1."),
+ * or wherever they name the same kind of thing ("The text is Exhibit 1."), but not when the next
+ * sentence is about another kind ("I texted them. The photo is Exhibit 3.").
+ */
+export function leavesOutExhibit(said: string[], at: number[]): boolean {
+  const numbered = (i: number) => exhibitNumbers(said[i] ?? "").length > 0;
+  const kindsIn = (i: number) => IN_WRITING.filter((kind) => kind.test(said[i] ?? ""));
+  const numberFor = (kind: RegExp, i: number) =>
+    numbered(i) || (numbered(i + 1) && (kind.test(said[i + 1]) || !kindsIn(i + 1).length));
+  const kinds = at.flatMap(kindsIn);
+  return kinds.length > 0 && !kinds.some((kind) => said.some((s, i) => kind.test(s) && numberFor(kind, i)));
 }

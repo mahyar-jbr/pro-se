@@ -18,17 +18,19 @@ const facts: CaseFacts = {
   exhibits: [{ number: 1, title: "Text to the property manager" }],
 };
 
-type Kind = "judge" | "positions" | "answer" | "screen" | "lineCheck";
+type Kind = "judge" | "already" | "positions" | "answer" | "screen" | "lineCheck";
 const kindOf = (input: ConverseCommandInput): Kind => {
   const system = input.system?.[0]?.text ?? "";
   if (system.includes("You check one thing")) return "judge";
+  if (system.includes("has already answered.")) return "already";
   if (system.includes("Pick the one or two positions")) return "positions";
   if (system.includes("You screen one message")) return "screen";
   if (system.includes("You check one line")) return "lineCheck";
   return "answer";
 };
-// The Nova guard lets everything through unless a test says otherwise.
+// The Nova guard lets everything through, and nothing is answered ahead of time, unless a test says otherwise.
 const guardDefaults: Partial<Record<Kind, (input: ConverseCommandInput) => unknown>> = {
+  already: () => ({ already: [] }),
   screen: () => ({ flag: "none" }),
   lineCheck: () => ({ allow: true }),
 };
@@ -119,7 +121,7 @@ describe("followups", () => {
     const nova = fakeNova({ judge: () => new Error("ThrottlingException") });
     const { steps } = await play(nova.deps, ["The heat stopped on November 3, 2026."]);
     expect(steps[1].replies[0].questionId).toBe("t6.applicant.problem");
-    expect(nova.logs[0]).toMatchObject({ outcome: "fallback", job: "followup" });
+    expect(nova.logs.find((l) => l.job === "followup")).toMatchObject({ outcome: "fallback" });
   });
 
   it("doesn't call Nova for roll call or the procedure", async () => {
@@ -319,12 +321,14 @@ describe("fair answers are treated fairly (SB-127)", () => {
 
 describe("50 turns", () => {
   it("stays schema-valid when every first answer from Nova is broken and the retry works", async () => {
-    let attempt = 0;
-    const brokenFirst =
-      (good: () => unknown) =>
-      () => (attempt++ % 2 === 0 ? { nonsense: true } : good());
+    // Counted for each kind of call, because two kinds can run side by side.
+    const brokenFirst = (good: () => unknown) => {
+      let attempt = 0;
+      return () => (attempt++ % 2 === 0 ? { nonsense: true } : good());
+    };
     const nova = fakeNova({
       judge: brokenFirst(() => ({ answered: "yes", missing: "none" })),
+      already: brokenFirst(() => ({ already: [] })),
       positions: brokenFirst(() => ({ ids: ["t6.other.first_told"] })),
       answer: brokenFirst(() => ({ text: "We responded as soon as we could." })),
       screen: brokenFirst(() => ({ flag: "none" })),

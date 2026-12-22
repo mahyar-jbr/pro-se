@@ -19,13 +19,15 @@ const converse: ConverseFn = async (input) => {
   const system = input.system?.[0]?.text ?? "";
   const answer = system.includes("You check one thing")
     ? { answered: "yes", missing: "none" }
-    : system.includes("Pick the one or two positions")
-      ? { ids: [] }
-      : system.includes("You screen one message")
-        ? { flag: "none" }
-        : system.includes("You check one line")
-          ? { allow: true }
-          : { text: "We sent a technician as soon as we could." };
+    : system.includes("has already answered.")
+      ? { already: [] }
+      : system.includes("Pick the one or two positions")
+        ? { ids: [] }
+        : system.includes("You screen one message")
+          ? { flag: "none" }
+          : system.includes("You check one line")
+            ? { allow: true }
+            : { text: "We sent a technician as soon as we could." };
   return {
     output: { message: { role: "assistant", content: [{ toolUse: { toolUseId: "t", name: "answer", input: answer } }] } },
     usage: { inputTokens: 100, outputTokens: 10, totalTokens: 110 },
@@ -60,6 +62,13 @@ describe("runSelfTest", () => {
     expect(played[0].lines[at].text).toBe(said);
     expect(played[0].lines[at + 1]).toEqual({ speaker: "other_side", text: "We sent a technician as soon as we could." });
     expect(played[0]).toMatchObject({ guards: [], done: false, score: { checks: { time: 25 } } });
+
+    // By question: one answer has its own words, the rest get "*", and the round runs to its end.
+    const say = { "t6.applicant.started": "It started on November 3.", "*": "Exhibit 1, from November 3." };
+    const whole = (await runSelfTest({ selfTest: "play", say }, { appName: "shadowbox-dev", converse })) as typeof t6 & { played: { lines: { text: string; questionId?: string }[]; ms: number[]; done: boolean }[] };
+    const { lines, ms, done } = whole.played[0];
+    expect(lines[lines.findIndex((l) => l.questionId === "t6.applicant.started") + 1].text).toBe("It started on November 3.");
+    expect([done, ms.length]).toEqual([true, 15]);
 
     const claim = await runSelfTest({ selfTest: "play", caseType: "SMALL_CLAIMS", answers: ["I'm Sam Rivera."] }, { appName: "shadowbox-dev", converse });
     expect(JSON.stringify(claim)).toContain("Who is here for the plaintiff?");

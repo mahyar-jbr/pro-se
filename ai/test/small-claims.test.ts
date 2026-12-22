@@ -181,10 +181,11 @@ describe("the guard in a Small Claims round", () => {
 });
 
 describe("the model's prompts in a Small Claims round", () => {
-  type Kind = "judge" | "positions" | "answer" | "screen" | "lineCheck";
+  type Kind = "judge" | "already" | "positions" | "answer" | "screen" | "lineCheck";
   const kindOf = (input: ConverseCommandInput): Kind => {
     const system = input.system?.[0]?.text ?? "";
     if (system.includes("You check one thing")) return "judge";
+    if (system.includes("has already answered.")) return "already";
     if (system.includes("Pick the one or two positions")) return "positions";
     if (system.includes("You screen one message")) return "screen";
     if (system.includes("You check one line")) return "lineCheck";
@@ -192,6 +193,7 @@ describe("the model's prompts in a Small Claims round", () => {
   };
   const replies: Record<Kind, unknown> = {
     judge: { answered: "yes", missing: "none" },
+    already: { already: [] },
     positions: { ids: ["sc.other.first_contact"] },
     answer: { text: "I'd have to check my records for that." },
     screen: { flag: "none" },
@@ -229,11 +231,12 @@ describe("the model's prompts in a Small Claims round", () => {
       deps,
     );
 
-    expect(new Set(seen.map((s) => s.kind))).toEqual(new Set(["judge", "positions", "screen", "answer", "lineCheck"]));
+    expect(new Set(seen.map((s) => s.kind))).toEqual(new Set(["judge", "already", "positions", "screen", "answer", "lineCheck"]));
     for (const s of seen) {
       expect(s.system).not.toMatch(/landlord|tenant|\bBoard\b|Landlord and Tenant/i);
     }
     expect(seen.find((s) => s.kind === "judge")!.system).toMatch(/practice trial.*plaintiff's answer.*deputy judge's question/);
+    expect(seen.find((s) => s.kind === "already")!.system).toMatch(/practice trial.*the deputy judge's next questions the plaintiff has already answered/);
     expect(seen.find((s) => s.kind === "positions")!.system).toMatch(/You play the defendant in a practice trial at Ontario's Small Claims Court\./);
     expect(seen.find((s) => s.kind === "answer")!.system).toMatch(/what the judge will decide/);
     expect(seen.find((s) => s.kind === "answer")!.user).toMatch(/PLAINTIFF'S QUESTION:/);

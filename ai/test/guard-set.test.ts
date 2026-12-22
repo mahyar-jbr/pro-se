@@ -8,10 +8,11 @@ import { isUnclear } from "../src/guard.ts";
 import { createAi } from "../src/index.ts";
 import { answerTenantQuestion, createModelAi, type ModelDeps } from "../src/replies.ts";
 
-type Kind = "judge" | "positions" | "answer" | "screen" | "lineCheck";
+type Kind = "judge" | "already" | "positions" | "answer" | "screen" | "lineCheck";
 const kindOf = (input: ConverseCommandInput): Kind => {
   const system = input.system?.[0]?.text ?? "";
   if (system.includes("You check one thing")) return "judge";
+  if (system.includes("has already answered.")) return "already";
   if (system.includes("Pick the one or two positions")) return "positions";
   if (system.includes("You screen one message")) return "screen";
   if (system.includes("You check one line")) return "lineCheck";
@@ -23,6 +24,7 @@ function fakeNova(script: Partial<Record<Kind, (input: ConverseCommandInput, n: 
   const calls: Kind[] = [];
   const defaults: Record<Kind, () => unknown> = {
     judge: () => ({ answered: "yes", missing: "none" }),
+    already: () => ({ already: [] }),
     positions: () => ({ ids: ["t6.other.first_told"] }),
     answer: () => ({ text: "I'd have to check our records for that date." }),
     screen: () => ({ flag: "none" }),

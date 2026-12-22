@@ -1,0 +1,455 @@
+// SB-126: the adjudicator listens. A question the person has already answered is left out, code has the
+// last word on what counts as answered, and saying it all at once never lowers the score. The openings
+// are from FE's guest rounds on the live site, Dec 22, when every one of these questions was still asked.
+import type { ConverseCommandInput, ConverseCommandOutput } from "@aws-sdk/client-bedrock-runtime";
+import { describe, expect, it } from "vitest";
+import { LIMITS, type AiStep, type CaseFacts, type Phase, type Turn } from "../../api/contract.ts";
+import { getBank } from "../src/bank.ts";
+import { countLeftOut, openRound, turn } from "../src/hearing.ts";
+import { turnWithModel, type ModelDeps } from "../src/replies.ts";
+import { scoreRound } from "../src/score.ts";
+import { holdsAnswer, leavesOutExhibit, sentences } from "../src/text.ts";
+
+const heat: CaseFacts = {
+  caseType: "LTB_T6",
+  title: "No heat in Unit 4 (sample case)",
+  details: { fileNumber: "SAMPLE-T6-0001", unitAddress: "Unit 4, 88 Example Avenue, Toronto", landlordName: "Example Property Management Ltd." },
+  events: [
+    { date: "2026-11-03", what: "The tenant texts the property manager that the heat isn't working.", exhibitNumber: 1 },
+    { date: "2026-12-14", what: "The heat works again." },
+  ],
+  exhibits: [1, 2, 3, 4, 5, 6].map((n) => ({ number: n, title: `Exhibit title ${n}` })),
+};
+const claim: CaseFacts = {
+  caseType: "SMALL_CLAIMS",
+  title: "Deposit not returned (fictional)",
+  details: { plaintiffName: "Sam Rivera", defendantName: "Example Renovations Ltd." },
+  events: [{ date: "2026-08-04", what: "The plaintiff pays a $2,400 deposit for a kitchen renovation.", exhibitNumber: 1 }],
+  exhibits: [1, 2, 3].map((n) => ({ number: n, title: `Exhibit title ${n}` })),
+};
+
+const LAPTOP =
+  "I filed because my apartment had no heat for weeks. On November 3 I texted the property manager, that is Exhibit 1. On November 12 I took a photo of the thermostat and it was 15 degrees. The city inspected later that month and said the heating was not working.";
+const PHONE =
+  "There was no heat in my unit from November 3 to December 14. I texted the property manager on November 3, Exhibit 1. The city inspected on November 24, Exhibit 5.";
+const COMPLETE =
+  "There was no heat in my unit from November 3 to December 14. I texted the property manager on November 3, that's Exhibit 1. On November 10 they booked a technician, Exhibit 2, but nobody came. We slept in our coats and couldn't use the bedroom. I'm asking the Board for a rent abatement.";
+const CLAIM_OPENING =
+  "I'm claiming $2,400, the deposit I paid the defendant for a kitchen renovation. I paid it on August 4, 2026, Exhibit 1. The defendant never started the work and kept the deposit.";
+
+const messageOf = (input: ConverseCommandInput) => input.messages?.[0]?.content?.[0]?.text ?? "";
+const answer = (value: unknown) =>
+  ({
+    output: { message: { role: "assistant", content: [{ toolUse: { toolUseId: "t", name: "answer", input: value as never } }] } },
+    usage: { inputTokens: 300, outputTokens: 20, totalTokens: 320 },
+    stopReason: "tool_use",
+    metrics: { latencyMs: 300 },
+    $metadata: {},
+  }) as ConverseCommandOutput;
+
+type Script = {
+  /** By the start of a question: the sentences the model says answer it. */
+  hears?: Record<string, RegExp>;
+  /** The model's whole reply about what's already answered, or an error. */
+  already?: (message: string) => unknown;
+  judge?: (message: string) => unknown;
+};
+
+/** A fake model. It keeps what it was sent about already answered questions. */
+function model(script: Script = {}) {
+  const sent: string[] = [];
+  const deps: ModelDeps = {
+    converse: async (input) => {
+      const system = input.system?.[0]?.text ?? "";
+      const text = messageOf(input);
+      if (system.includes("has already answered.")) {
+        sent.push(text);
+        const reply = script.already
+          ? script.already(text)
+          : {
+              already: [...text.matchAll(/^Q(\d+): (.+)$/gm)].flatMap(([, q, question]) => {
+                const said = Object.entries(script.hears ?? {}).find(([start]) => question.startsWith(start))?.[1];
+                const at = said ? [...text.matchAll(/^S(\d+): (.+)$/gm)].filter(([, , s]) => said.test(s)).map(([, n]) => Number(n)) : [];
+                return at.length ? [{ question: Number(q), sentences: at }] : [];
+              }),
+            };
+        if (reply instanceof Error) throw reply;
+        return answer(reply);
+      }
+      if (system.includes("You check one thing")) return answer(script.judge?.(text) ?? { answered: "yes", missing: "none" });
+      if (system.includes("Pick the one or two positions")) return answer({ ids: ["none"] });
+      if (system.includes("You screen one message")) return answer({ flag: "none" });
+      if (system.includes("You check one line")) return answer({ allow: true });
+      return answer({ text: "I'd have to check our records for that." });
+    },
+    log: () => {},
+  };
+  return { deps, sent };
+}
+
+/** Plays a round the way the route does. `say` gives the words for the line that waits, by its question ID. */
+async function play(facts: CaseFacts, deps: ModelDeps, say: (id: string, n: number) => string, opts: { startPhase?: Phase; max?: number } = {}) {
+  const turns: Turn[] = [];
+  const steps: AiStep[] = [];
+  const save = (s: AiStep) => {
+    steps.push(s);
+    s.replies.forEach((r) => turns.push({ seq: turns.length + 1, ...r }));
+  };
+  save(openRound(facts, { startPhase: opts.startPhase }));
+  for (let n = 1; !steps.at(-1)!.roundDone && n <= (opts.max ?? 30); n++) {
+    const text = say(turns.at(-1)!.questionId ?? "", n);
+    const step = await turnWithModel(facts, { phase: steps.at(-1)!.phase, turns: [...turns] }, text, deps);
+    turns.push({ seq: turns.length + 1, speaker: "user", text });
+    save(step);
+  }
+  const ids = turns.map((t) => t.questionId);
+  return { turns, steps, ids, answers: turns.filter((t) => t.speaker === "user").length, asked: (name: string) => ids.filter((id) => id?.endsWith(`.${name}`)).length };
+}
+
+/** Plain answers, one fact each, for the questions that are still asked. */
+const T6_ANSWERS: Record<string, string> = {
+  "t6.roll_call.open": "I'm Sam Rivera, the tenant.",
+  "t6.procedure.exhibits_and_questions": "No questions.",
+  "t6.applicant.why_filed": "I filed because there was no heat in my unit.",
+  "t6.applicant.problem": "There was no heat in the unit.",
+  "t6.applicant.started": "It started on November 3.",
+  "t6.applicant.told_landlord": "On November 3 I texted the property manager, that's Exhibit 1.",
+  "t6.applicant.told_exhibit": "Exhibit 1.",
+  "t6.applicant.landlord_response": "On November 10 they booked a technician, Exhibit 2, but nobody came.",
+  "t6.applicant.still_happening": "No, it stopped on December 14.",
+  "t6.applicant.effect": "We slept in our coats and couldn't use the bedroom.",
+  "t6.applicant.remedy": "I'm asking the Board for a rent abatement.",
+  "t6.respondent.tenant_questions": "No, I have no questions.",
+  "t6.questions.other_contact": "No, I only sent the text in Exhibit 1.",
+  "t6.questions.exhibit_date": "It's dated November 12.",
+  "t6.questions.exhibit_who": "I made it on November 17.",
+  "t6.closing.tenant": "There was no heat from November 3 to December 14, and Exhibit 1 is my text about it.",
+};
+const says = (opening: string, more: Record<string, string> = {}) => (id: string) =>
+  more[id] ?? (id === "t6.applicant.why_filed" ? opening : T6_ANSWERS[id]) ?? "On November 3, that's Exhibit 1.";
+
+const HEARS = {
+  "What exactly is the problem": /no heat/,
+  "When did the problem start": /started on|from November 3/,
+  "When did you first tell the landlord": /texted the property manager/,
+  "What did the landlord do": /booked a technician/,
+  "Is the problem still happening": /to December 14|stopped on/,
+  "How did the problem affect": /slept in our coats/,
+  "What are you asking the Board": /asking the Board/,
+};
+
+describe("questions the person has already answered", () => {
+  it("are all still asked, 15 answers in, when the opening only names the problem and the model hears nothing", async () => {
+    expect((await play(heat, model().deps, says("I filed about my unit."))).answers).toBe(15);
+  });
+
+  it("are left out after FE's laptop opening: the problem and the first text", async () => {
+    const { turns, answers, asked } = await play(heat, model({ hears: HEARS }).deps, says(LAPTOP));
+    expect([asked("problem"), asked("told_landlord"), asked("started")]).toEqual([0, 0, 1]);
+    const at = turns.findIndex((t) => t.text === LAPTOP);
+    expect(turns.slice(at + 1, at + 3).map((t) => t.text)).toEqual([
+      "Thank you. You've already answered some of my questions.",
+      "When did the problem start?",
+    ]);
+    expect(answers).toBe(13);
+  });
+
+  it("are left out after FE's phone opening: when it started, when it stopped and the first text too", async () => {
+    const { answers, asked } = await play(heat, model({ hears: HEARS }).deps, says(PHONE));
+    expect(["problem", "started", "told_landlord", "still_happening"].map(asked)).toEqual([0, 0, 0, 0]);
+    expect(answers).toBe(11);
+  });
+
+  it("are all left out after a complete opening, so the score is 8 answers away", async () => {
+    const { answers, asked, turns } = await play(heat, model({ hears: HEARS }).deps, says(COMPLETE));
+    expect(["problem", "started", "told_landlord", "landlord_response", "still_happening", "effect", "remedy"].map(asked)).toEqual([0, 0, 0, 0, 0, 0, 0]);
+    expect(answers).toBe(8);
+    // The other side comes next. "Thank you" is in that line already, so nothing else is said first.
+    const at = turns.findIndex((t) => t.text === COMPLETE);
+    expect(turns[at + 1].questionId).toBe("t6.respondent.handoff");
+    expect(asked("already_answered")).toBe(0);
+  });
+
+  it("are left out later in the round too, and the adjudicator says so only once", async () => {
+    const { asked, turns } = await play(
+      heat,
+      model({ hears: HEARS }).deps,
+      says("I filed because there was no heat in my unit.", {
+        "t6.applicant.started": "It started on November 3 and I texted the property manager that day, November 3, Exhibit 1.",
+        "t6.applicant.landlord_response": "On November 10 they booked a technician, Exhibit 2, and it stopped on December 14.",
+      }),
+    );
+    expect([asked("problem"), asked("told_landlord"), asked("still_happening")]).toEqual([0, 0, 0]);
+    expect(asked("already_answered")).toBe(1);
+    expect(turns.filter((t) => t.text.includes("already answered"))).toHaveLength(1);
+  });
+
+  it("work the same way in Small Claims, where the evidence always starts with what happened", async () => {
+    const { deps } = model({ hears: { "When did it happen": /paid it on/, "What did the defendant do": /never started/, "How much money": /claiming \$/ } });
+    const { answers, asked, turns } = await play(claim, deps, (id) => (id === "sc.applicant.opening" ? CLAIM_OPENING : "On August 4, 2026 I paid the deposit, that's Exhibit 1."));
+    expect(["what_happened", "documents", "when", "defendant_part", "amount"].map(asked)).toEqual([1, 1, 0, 0, 0]);
+    // In a real trial an opening isn't evidence, so that question comes right after the oath.
+    const at = turns.findIndex((t) => t.text === CLAIM_OPENING);
+    expect(turns.slice(at + 1, at + 3).map((t) => t.questionId)).toEqual(["sc.applicant.oath", "sc.applicant.what_happened"]);
+    expect(turns.slice(at + 4, at + 6).map((t) => t.questionId)).toEqual(["sc.aside.already_answered", "sc.applicant.documents"]);
+    expect(answers).toBe(11);
+  });
+
+  it("never reach past the user's own side", () => {
+    for (const caseType of ["LTB_T6", "SMALL_CLAIMS"] as const) {
+      const canSkip = getBank(caseType).items.filter((i) => i.canSkip);
+      expect(canSkip.length).toBeGreaterThan(0);
+      expect(canSkip.every((i) => i.phase === "applicant_case" && i.speaker === "adjudicator" && i.expects === "answer")).toBe(true);
+    }
+  });
+});
+
+describe("the exhibit number is what's missing", () => {
+  const NO_NUMBER = "There was no heat in my unit from November 3 to December 14. On November 3 I texted the property manager.";
+
+  it("so the adjudicator asks for it, once, instead of when and how", async () => {
+    const { turns, asked } = await play(heat, model({ hears: HEARS }).deps, says(NO_NUMBER));
+    const at = turns.findIndex((t) => t.text === NO_NUMBER);
+    expect(turns.slice(at + 1, at + 3).map((t) => t.text)).toEqual([
+      "Thank you. You've already answered some of my questions.",
+      "You said when you first told the landlord. Which exhibit shows that?",
+    ]);
+    expect([asked("told_exhibit"), asked("told_landlord")]).toEqual([1, 0]);
+    // The hearing goes on from the question it replaced.
+    expect(turns[at + 4].questionId).toBe("t6.applicant.landlord_response");
+  });
+
+  it("doesn't ask 'Which exhibit shows that?' as well after the opening", async () => {
+    const judge = (text: string) => (text.includes(NO_NUMBER) ? { answered: "partly", missing: "exhibit" } : { answered: "yes", missing: "none" });
+    const { asked } = await play(heat, model({ hears: HEARS, judge }).deps, says(NO_NUMBER));
+    expect([asked("which_exhibit"), asked("told_exhibit")]).toEqual([0, 1]);
+  });
+
+  it("still asks 'Which exhibit shows that?' when the opening leaves out another document's number", async () => {
+    const opening = `${LAPTOP} I also have a letter.`;
+    const judge = (text: string) => (text.includes("I also have a letter.") ? { answered: "partly", missing: "detail" } : { answered: "yes", missing: "none" });
+    expect((await play(heat, model({ hears: HEARS, judge }).deps, says(opening))).asked("told_exhibit")).toBe(0);
+    const photo = "There was no heat in my unit. I have a photo of the thermostat.";
+    const missing = (text: string) => (text.includes(photo) ? { answered: "partly", missing: "exhibit" } : { answered: "yes", missing: "none" });
+    expect((await play(heat, model({ hears: HEARS, judge: missing }).deps, says(photo))).asked("which_exhibit")).toBe(1);
+  });
+
+  it("doesn't ask when there's nothing to number: a phone call, or a case with no exhibits", async () => {
+    const called = "There was no heat in my unit from November 3 to December 14. I called the property manager on November 3.";
+    const hears = { ...HEARS, "When did you first tell the landlord": /called the property manager|texted the property manager/ };
+    const noExhibits: CaseFacts = { ...heat, exhibits: [] };
+    for (const [facts, opening] of [[heat, called], [noExhibits, NO_NUMBER]] as const) {
+      const { asked } = await play(facts, model({ hears }).deps, says(opening));
+      expect([asked("told_exhibit"), asked("told_landlord")]).toEqual([0, 0]);
+    }
+  });
+
+  it("finds the number wherever the person gave it for that document", () => {
+    const left = (text: string, at = 0) => leavesOutExhibit(sentences(text), [at]);
+    expect(left("On November 3 I texted the property manager.")).toBe(true);
+    expect(left("I put in a maintenance request on November 3.")).toBe(true);
+    expect(left("On November 3 I texted the property manager, that is Exhibit 1.")).toBe(false);
+    expect(left("I texted them on November 3. That's Exhibit 1.")).toBe(false);
+    expect(left("I texted them on November 3. It got colder. The text is Exhibit 1.")).toBe(false);
+    expect(left("I texted them on November 3. On November 12 I took a photo, Exhibit 3.")).toBe(true);
+    expect(left("I called them on November 3.")).toBe(false);
+  });
+});
+
+describe("code has the last word", () => {
+  /** The model says these sentences answer every question still to come. */
+  const claimsAll = (sentence: number) => (text: string) => ({
+    already: [...text.matchAll(/^Q(\d+): /gm)].map(([, q]) => ({ question: Number(q), sentences: [sentence] })),
+  });
+  const next = async (opening: string, script: Script, facts = heat) => {
+    const turns: Turn[] = openRound(facts, { startPhase: "applicant_case" }).replies.map((r, i) => ({ seq: i + 1, ...r }));
+    return (await turnWithModel(facts, { phase: "applicant_case", turns }, opening, model(script).deps)).replies.map((r) => r.questionId);
+  };
+
+  it("asks every question when the model fails", async () => {
+    const { answers, asked } = await play(heat, model({ already: () => new Error("overloaded") }).deps, says(COMPLETE));
+    expect(answers).toBe(15);
+    expect(asked("already_answered")).toBe(0);
+  });
+
+  it("asks when anyway if the words the model points at hold no date", async () => {
+    expect(await next("There is no heat in my unit.", { already: claimsAll(1) })).toEqual(["t6.aside.already_answered", "t6.applicant.started"]);
+  });
+
+  it("asks anyway if the model points at nothing the person said", async () => {
+    for (const at of [0, 9, -1]) expect(await next(COMPLETE, { already: claimsAll(at) })).toEqual(["t6.applicant.problem"]);
+    expect(await next(COMPLETE, { already: () => ({ already: [{ question: 1, sentences: [] }, { question: 12, sentences: [1] }] }) })).toEqual(["t6.applicant.problem"]);
+  });
+
+  it("knows what a question asks for", () => {
+    const still = "Is the problem still happening today? If it stopped, on what date?";
+    const amount = "How much money are you claiming, or what goods do you want returned, and why?";
+    expect(holdsAnswer("When did the problem start?", "The heat went off.")).toBe(false);
+    expect(holdsAnswer("When did the problem start?", "The heat went off on November 3.")).toBe(true);
+    expect(holdsAnswer(still, "The heat went off on November 3.")).toBe(false);
+    for (const said of ["It's still off today.", "There was no heat from Nov. 3 to Dec. 14.", "It lasted until December 14.", "It stopped on December 14."])
+      expect(holdsAnswer(still, said), said).toBe(true);
+    expect(holdsAnswer(amount, "I want my deposit back.")).toBe(false);
+    expect(holdsAnswer(amount, "I'm claiming $2,400, the deposit.")).toBe(true);
+    expect(holdsAnswer("What exactly is the problem in the unit?", "")).toBe(false);
+  });
+
+  it("sends the model only the person's own case: no roll call, no questions, nothing the guard stopped", async () => {
+    const { deps, sent } = model();
+    let stopped = false;
+    await play(heat, deps, (id, n) => {
+      if (id === "t6.applicant.problem" && !stopped) {
+        stopped = true;
+        return "Will I win? A rent abatement is what I want.";
+      }
+      if (id === "t6.applicant.started") return "Can you hear me? It started on November 3.";
+      return says(PHONE)(id) + (n === 1 ? " I live in Unit 4." : "");
+    }, { max: 7 });
+    const last = sent.at(-1)!;
+    expect(last).toContain("(asked: Let's begin with the tenant. Please tell me why you filed this application.)\nS1: There was no heat in my unit from November 3 to December 14.");
+    expect(last).toContain("(asked: When did the problem start?)\nS5: It started on November 3.");
+    expect(last).not.toMatch(/Unit 4|No questions|rent abatement|Can you hear me|property management/i);
+    // Only what's still to come, in order.
+    expect(last.match(/^Q\d+: .+$/gm)).toEqual([
+      "Q1: What did the landlord do after you told them?",
+      "Q2: Is the problem still happening today? If it stopped, on what date?",
+      "Q3: How did the problem affect your use of the unit?",
+      "Q4: What are you asking the Board to order?",
+    ]);
+  });
+
+  it("asks nothing of the model outside the person's own side", async () => {
+    const { deps, sent } = model();
+    await play(heat, deps, says(PHONE), { startPhase: "respondent_case" });
+    expect(sent).toEqual([]);
+  });
+});
+
+describe("a correction later in the round", () => {
+  it("counts from the next question on: nothing is remembered as answered", async () => {
+    // After the correction the model no longer hears an answer, so the question that was covered is asked.
+    const already = (text: string) => ({
+      already: text.includes("I got that wrong") ? [] : [...text.matchAll(/^Q(\d+): When did you first tell/gm)].map(([, q]) => ({ question: Number(q), sentences: [2] })),
+    });
+    const { asked } = await play(heat, model({ already }).deps, says(PHONE, { "t6.applicant.started": "It started on November 3. I got that wrong about the text, I'd have to look." }));
+    expect(asked("told_landlord")).toBe(1);
+  });
+
+  it("is never contradicted: after a question is left out, the adjudicator says no date and no fact as settled", async () => {
+    const { turns, asked } = await play(heat, model({ hears: HEARS }).deps, says(PHONE, {
+      "t6.applicant.landlord_response": "Actually, I first texted them on November 5, not November 3. On November 10 they booked a technician, Exhibit 2.",
+    }));
+    expect(asked("told_landlord")).toBe(0);
+    const at = turns.findIndex((t) => t.text === PHONE);
+    for (const t of turns.slice(at).filter((t) => t.speaker === "adjudicator")) expect(t.text).not.toMatch(/November|December|\d{4}|text|heat/i);
+  });
+
+  it("can't be contradicted by any line: the adjudicator's lines carry only names, file numbers and exhibit numbers", () => {
+    for (const caseType of ["LTB_T6", "SMALL_CLAIMS"] as const) {
+      const fields = getBank(caseType).items.filter((i) => i.speaker === "adjudicator").flatMap((i) => Object.values(i.slots));
+      for (const f of fields) expect(["details.fileNumber", "details.unitAddress", "details.plaintiffName", "details.defendantName", "exhibit.number"]).toContain(f);
+    }
+  });
+});
+
+describe("the score when questions are left out", () => {
+  const score = (turns: Turn[], caseType = heat.caseType, exhibits = heat.exhibits) => scoreRound({ caseType, transcript: turns, exhibits });
+  const checks = ["dates", "exhibits", "answers", "time"] as const;
+  // The facts of COMPLETE, one question at a time.
+  const oneByOne = () => play(heat, model().deps, says("I filed because there was no heat in my unit."));
+  const allAtOnce = (more: Record<string, string> = {}) => play(heat, model({ hears: HEARS }).deps, says(COMPLETE, more));
+
+  it("is at least as high for the same facts in the opening as for one question at a time", async () => {
+    const slow = await oneByOne();
+    const quick = await allAtOnce();
+    expect([slow.answers, quick.answers]).toEqual([15, 8]);
+    const [a, b] = [await score(slow.turns), await score(quick.turns)];
+    for (const c of checks) expect(b.checks[c], c).toBeGreaterThanOrEqual(a.checks[c]);
+  });
+
+  it("takes off no more for a slip or a slow answer than it does after 15 answers", async () => {
+    const slips = {
+      "t6.questions.exhibit_who": "I'm not sure about that one.",
+      "t6.closing.tenant": "There was no heat from November 3 to December 14, and Exhibit 1 is my text about it. ".repeat(12),
+    };
+    const slow = await play(heat, model().deps, says("I filed because there was no heat in my unit.", slips));
+    const quick = await allAtOnce(slips);
+    const [a, b] = [await score(slow.turns), await score(quick.turns)];
+    expect(a.checks.answers).toBeLessThan(25);
+    expect(a.checks.time).toBeLessThan(25);
+    for (const c of ["answers", "time"] as const) expect(b.checks[c], c).toBeGreaterThanOrEqual(a.checks[c]);
+  });
+
+  it("gives Small Claims the same credit", async () => {
+    const bank = getBank("SMALL_CLAIMS");
+    const { deps } = model({ hears: { "When did it happen": /paid it on/, "What did the defendant do": /never started/, "How much money": /claiming \$/ } });
+    const { turns } = await play(claim, deps, (id) => (id === "sc.applicant.opening" ? CLAIM_OPENING : "On August 4, 2026 I paid the deposit, that's Exhibit 1."));
+    expect(countLeftOut(bank, turns)).toBe(3);
+    expect((await score(turns, "SMALL_CLAIMS", claim.exhibits)).checks.time).toBe(25);
+  });
+
+  it("gives no credit for lines a round never reached", async () => {
+    const bank = getBank("LTB_T6");
+    // Started at the landlord's side, or ended early.
+    expect(countLeftOut(bank, (await play(heat, model().deps, says(PHONE), { startPhase: "respondent_case" })).turns)).toBe(0);
+    expect(countLeftOut(bank, (await play(heat, model().deps, says(PHONE), { max: 4 })).turns)).toBe(0);
+    // Cut off by the turn limit, in the middle of the tenant's side.
+    const turns: Turn[] = [];
+    for (let i = 0; i < LIMITS.userTurnsPerRound - 1; i++) {
+      turns.push({ seq: turns.length + 1, speaker: "adjudicator", text: "How did the problem affect your use of the unit?", questionId: "t6.applicant.effect" });
+      turns.push({ seq: turns.length + 1, speaker: "user", text: "We were cold." });
+    }
+    const end = turn(heat, { phase: "applicant_case", turns }, "We were cold.");
+    expect(end.roundDone).toBe(true);
+    expect(countLeftOut(bank, [...turns, { seq: 40, speaker: "user", text: "We were cold." }, ...end.replies.map((r, i) => ({ seq: 41 + i, ...r }))])).toBe(0);
+  });
+
+  it("gives no credit for a jump the person's words don't explain", () => {
+    const line = (id: string): Turn => ({ seq: 1, speaker: "adjudicator", text: getBank("LTB_T6").items.find((i) => i.id === id)!.text, questionId: id });
+    const said = (text: string): Turn => ({ seq: 2, speaker: "user", text });
+    const jump = (words: string) => countLeftOut(getBank("LTB_T6"), [line("t6.applicant.problem"), said(words), line("t6.applicant.told_landlord")]);
+    expect(jump("There's no heat.")).toBe(0);
+    expect(jump("There's been no heat since November 3.")).toBe(1);
+  });
+});
+
+describe("the adjudicator's own questions about exhibits", () => {
+  const upTo = (facts: CaseFacts, words: string) => {
+    let step = openRound(facts, { startPhase: "questions" });
+    const turns: Turn[] = step.replies.map((r, i) => ({ seq: i + 1, ...r }));
+    for (let i = 0; i < 2; i++) {
+      step = turn(facts, { phase: "questions", turns: [...turns] }, words);
+      turns.push({ seq: turns.length + 1, speaker: "user", text: words });
+      step.replies.forEach((r) => turns.push({ seq: turns.length + 1, ...r }));
+    }
+    return turns.filter((t) => t.questionId?.includes("exhibit_")).map((t) => t.text);
+  };
+
+  it("are about two exhibits, so 'and when?' isn't asked of the one whose date was just given", () => {
+    expect(upTo(heat, "It's dated November 3.")).toEqual(["I have a question for the tenant. What is the date on Exhibit 1?", "Who made Exhibit 2, and when?"]);
+    // Everything named already: still two different ones.
+    expect(upTo(heat, "Exhibits are Exhibit 1, Exhibit 2, Exhibit 3, Exhibit 4, Exhibit 5 and Exhibit 6.")).toEqual([
+      "I have a question for the tenant. What is the date on Exhibit 1?",
+      "Who made Exhibit 2, and when?",
+    ]);
+  });
+
+  it("are about the same one when there's only one", () => {
+    expect(upTo({ ...heat, exhibits: heat.exhibits.slice(0, 1) }, "It's dated November 3.")).toEqual([
+      "I have a question for the tenant. What is the date on Exhibit 1?",
+      "Who made Exhibit 1, and when?",
+    ]);
+  });
+});
+
+describe("after the guard steps in, the same question comes back word for word", () => {
+  it.each([
+    ["t6.applicant.told_exhibit", "You said when you first told the landlord. Which exhibit shows that?"],
+    ["t6.questions.exhibit_date", "I have a question for the tenant. What is the date on Exhibit 2?"],
+  ])("%s", (questionId, text) => {
+    const turns: Turn[] = [{ seq: 1, speaker: "adjudicator", text, questionId }];
+    const step = turn(heat, { phase: "applicant_case", turns }, "Exhibit 2. Will I win?");
+    expect(step.guard).toBe("outcome_request");
+    expect(step.replies.at(-1)).toEqual({ speaker: "adjudicator", text, questionId });
+  });
+});
