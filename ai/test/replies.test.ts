@@ -163,7 +163,7 @@ describe("the landlord's side", () => {
 
   it("answers the tenant's question in role, cut to 40 words", async () => {
     const long = `You texted the property manager on November 3, 2026. ${"You texted that the heat wasn't working. ".repeat(8)}`;
-    const nova = fakeNova({ ...ok, answer: () => ({ facts: [1], text: long, rest: false }) });
+    const nova = fakeNova({ ...ok, answer: () => ({ facts: [1], text: long, whole: true }) });
     const { steps } = await play(nova.deps, [...toLandlordSide, "Why did it take until December 14 to fix?"]);
     const i = steps.findIndex((s) => s.next?.turn === "question");
     const answer = steps[i + 1].replies[0];
@@ -178,7 +178,7 @@ describe("the landlord's side", () => {
       ...ok,
       answer: (input) => {
         systems.push(input.system?.[0]?.text ?? "");
-        return { facts: [2], text: "The heat worked again on December 14, 2026.", rest: false };
+        return { facts: [2], text: "The heat worked again on December 14, 2026.", whole: true };
       },
     });
     await play(nova.deps, [...toLandlordSide, "Why did it take until December 14 to fix?"]);
@@ -187,7 +187,7 @@ describe("the landlord's side", () => {
   });
 
   it("replaces an answer that judges the case with a safe one from the bank", async () => {
-    const nova = fakeNova({ ...ok, answer: () => ({ facts: [1], text: "Honestly, you will lose this case.", rest: false }) });
+    const nova = fakeNova({ ...ok, answer: () => ({ facts: [1], text: "Honestly, you will lose this case.", whole: true }) });
     const { steps } = await play(nova.deps, [...toLandlordSide, "Why did it take so long?"]);
     const i = steps.findIndex((s) => s.next?.turn === "question");
     expect(steps[i + 1].replies[0].text).toBe("I'd have to check our records for that. I don't have the details with me today.");
@@ -314,7 +314,7 @@ describe("fair answers are treated fairly (SB-127)", () => {
     const FAIR = ["Why did the technician not come?", "Why did it take until December 14 to fix the heat?"];
 
     it.each(FAIR)("lets the landlord's side answer %j even when the model calls it off topic", async (question) => {
-      const nova = fakeNova({ ...ok, screen: () => ({ flag: "off_topic" }), answer: () => ({ facts: [2], text: "The heat worked again on December 14, 2026.", rest: false }) });
+      const nova = fakeNova({ ...ok, screen: () => ({ flag: "off_topic" }), answer: () => ({ facts: [2], text: "The heat worked again on December 14, 2026.", whole: true }) });
       const { steps } = await play(nova.deps, [question], "respondent_case");
       expect(steps[1].guard).toBeNull();
       expect(steps[1].replies[0]).toEqual({ speaker: "other_side", text: "The heat worked again on December 14, 2026." });
@@ -323,7 +323,7 @@ describe("fair answers are treated fairly (SB-127)", () => {
 
     it("tells the model the person was just invited to ask, and only then", async () => {
       const systems: string[] = [];
-      const nova = fakeNova({ ...ok, screen: (input) => (systems.push(input.system?.[0]?.text ?? ""), { flag: "none" }), answer: () => ({ facts: [], text: "", rest: true }) });
+      const nova = fakeNova({ ...ok, screen: (input) => (systems.push(input.system?.[0]?.text ?? ""), { flag: "none" }), answer: () => ({ facts: [], text: "", whole: false }) });
       await play(nova.deps, [FAIR[0]], "respondent_case");
       await play(nova.deps, ["Can you repeat the question?"], "applicant_case");
       expect(systems).toHaveLength(2);
@@ -341,7 +341,7 @@ describe("fair answers are treated fairly (SB-127)", () => {
     });
 
     it("moves on after 'No, I don't have any questions.', with no made-up answer", async () => {
-      const nova = fakeNova({ ...ok, answer: () => ({ facts: [1], text: "You texted us on November 3, 2026.", rest: false }) });
+      const nova = fakeNova({ ...ok, answer: () => ({ facts: [1], text: "You texted us on November 3, 2026.", whole: true }) });
       const { steps } = await play(nova.deps, ["No, I don't have any questions."], "respondent_case");
       expect(steps[1].replies.map((r) => r.questionId)).toEqual(["t6.questions.landlord_asks", "t6.questions.other_contact"]);
       expect(nova.calls).not.toContain("answer");
@@ -364,7 +364,7 @@ describe("the other side sticks to the case (SB-131)", () => {
   };
   const T6 = { facts, unknown: "I'd have to check our records for that. I don't have the details with me today." };
   const SC = { facts: claim, unknown: "I'd have to check my records for that. I don't have the details with me today." };
-  type Said = { facts: number[]; text: string; rest?: boolean };
+  type Said = { facts: number[]; text: string; whole?: boolean };
 
   /** Asks the other side one question. The model gives `said` in turn, and the check on its line gives `allow`. */
   async function ask(c: CaseFacts, said: (Said | Error)[], allow: (line: string) => boolean = () => true, turns: Turn[] = []) {
@@ -375,10 +375,10 @@ describe("the other side sticks to the case (SB-131)", () => {
         const kind = kindOf(input);
         const text = input.messages?.[0]?.content?.[0]?.text ?? "";
         prompts.push({ kind, text });
-        if (kind === "lineCheck") return tool({ why: "", allow: allow(text.split("LINE:")[1]) });
+        if (kind === "lineCheck") return tool({ why: "", allow: allow(text.split("\nLINE:")[1]) });
         const next = said[Math.min(n++, said.length - 1)];
         if (next instanceof Error) throw next;
-        return tool({ rest: false, ...next });
+        return tool({ whole: true, ...next });
       },
       log: () => {},
     };
@@ -408,7 +408,7 @@ describe("the other side sticks to the case (SB-131)", () => {
       { facts: [1], text: "You bought the laptop from me on October 3, 2026, for $650 cash." },
     ]);
     expect(answer).toBe("You bought the laptop from me on October 3, 2026, for $650 cash.");
-    expect(written[1]).toContain('Your last answer was: "You bought the laptop from me as is on October 3, 2026, for $600." These words aren\'t in the lines, so leave them out: as is, $600. Answer again');
+    expect(written[1]).toContain('Your last answer was: "You bought the laptop from me as is on October 3, 2026, for $600." These words aren\'t in the lines: as is, $600. Say the same again without them');
     expect(checked).toHaveLength(1);
   });
 
@@ -422,14 +422,16 @@ describe("the other side sticks to the case (SB-131)", () => {
     expect([answer, written.length, checked.length]).toEqual([c.unknown, 2, 0]);
   });
 
-  it("has the line checked against the facts behind it and no others, with the people named", async () => {
+  it("has the line checked against the facts behind it, with the people named and the timeline to see who is who", async () => {
     const said: Turn[] = [{ seq: 1, speaker: "other_side", text: "I don't agree with the amount the plaintiff is claiming.", questionId: "sc.other.amount_too_high" }];
     const { answer, written, checked } = await ask(claim, [{ facts: [2], text: "I messaged you on October 7, 2026 that the laptop shuts down." }], (line) => !line.includes("the defendant messaged the plaintiff"), said);
     expect(answer).toBe(SC.unknown);
     expect(checked).toHaveLength(2);
     expect(written[0]).toContain("\n3. the defendant don't agree with the amount the plaintiff is claiming.\n");
     expect(checked[0]).toBe(
-      "FACTS:\n1. October 7, 2026: The plaintiff messages the defendant that the laptop shuts down. (Exhibit 1: Message to the defendant)\n\n" +
+      "CASE: Used laptop (fictional)\nTIMELINE:\n1. October 3, 2026: The plaintiff buys a used laptop from the defendant for $650 cash.\n" +
+        "2. October 7, 2026: The plaintiff messages the defendant that the laptop shuts down. (Exhibit 1: Message to the defendant)\n\n" +
+        "FACTS:\n1. October 7, 2026: The plaintiff messages the defendant that the laptop shuts down. (Exhibit 1: Message to the defendant)\n\n" +
         "LINE:\n<<<\nthe defendant messaged the plaintiff on October 7, 2026 that the laptop shuts down.\n>>>",
     );
   });
@@ -446,10 +448,23 @@ describe("the other side sticks to the case (SB-131)", () => {
     expect((await ask(facts, [{ facts: [3], text: again }])).answer).toBe(T6.unknown);
   });
 
+  it("knows its own side by the name in the case, and the person only as the tenant or the plaintiff", async () => {
+    const named: CaseFacts = {
+      ...claim,
+      details: { plaintiffName: "Aisha Khan", defendantName: "QuickHaul Movers Ltd." },
+      events: [{ date: "2026-08-02", what: "Aisha Khan emailed QuickHaul with photos of a cracked mirror." }],
+    };
+    const { answer, written, checked } = await ask(named, [{ facts: [1], text: "You emailed me on August 2, 2026 with photos of a cracked mirror." }]);
+    expect(answer).toBe("You emailed me on August 2, 2026 with photos of a cracked mirror.");
+    expect(written[0]).toContain("CASE: Used laptop (fictional)\nYOUR SIDE: QuickHaul Movers Ltd.\n\nWHAT YOU KNOW:\n1. August 2, 2026: the plaintiff emailed QuickHaul with photos of a cracked mirror.");
+    expect(written.concat(checked).join()).not.toContain("Aisha");
+    expect((await ask(claim, [{ facts: [], text: "" }])).written[0]).not.toContain("YOUR SIDE");
+  });
+
   it("says when part of the question is still open, within the word limit", async () => {
-    const { answer } = await ask(facts, [{ facts: [2], text: "The heat worked again on December 14, 2026.", rest: true }]);
+    const { answer } = await ask(facts, [{ facts: [2], text: "The heat worked again on December 14, 2026.", whole: false }]);
     expect(answer).toBe("The heat worked again on December 14, 2026. I'd have to check our records for the rest.");
-    const long = await ask(claim, [{ facts: [2], text: "You messaged me on October 7, 2026 that the laptop shuts down. ".repeat(4), rest: true }]);
+    const long = await ask(claim, [{ facts: [2], text: "You messaged me on October 7, 2026 that the laptop shuts down. ".repeat(4), whole: false }]);
     expect(long.answer.endsWith("I'd have to check my records for the rest.")).toBe(true);
     expect(long.answer.split(" ").length).toBeLessThanOrEqual(40);
   });
@@ -527,7 +542,7 @@ describe("50 turns", () => {
       judge: brokenFirst(() => ({ answered: "yes", missing: "none" })),
       already: brokenFirst(() => ({ questions: [] })),
       positions: brokenFirst(() => ({ ids: ["t6.other.first_told"], told: 1, fixed: 2 })),
-      answer: brokenFirst(() => ({ facts: [2], text: "The heat worked again on December 14, 2026.", rest: true })),
+      answer: brokenFirst(() => ({ facts: [2], text: "The heat worked again on December 14, 2026.", whole: false })),
       screen: brokenFirst(() => ({ flag: "none" })),
       lineCheck: brokenFirst(() => ({ why: "", allow: true })),
     });

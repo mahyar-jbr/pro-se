@@ -26,29 +26,45 @@ export function withNames(text: string, self: Named, you?: Named): string {
     .join("");
 }
 
-/** What each side is called in the case's details, when the person gave it. */
-export function namesOnFile({ caseType, details }: CaseFacts): { user?: string; other?: string } {
-  const [user, other] = caseType === "SMALL_CLAIMS" ? [details.plaintiffName, details.defendantName] : [details.tenantName, details.landlordName];
-  return { ...(user?.trim() ? { user: user.trim() } : {}), ...(other?.trim() ? { other: other.trim() } : {}) };
-}
+const MONTHS = "january february march april may june july august september october november december".split(" ");
 
 const COMPANY = "(?:,?\\s+(?:ltd|inc|corp|co|llc|llp|limited|incorporated|corporation)\\b\\.?)";
+const PERSON = /^\p{Lu}[\p{L}'’-]+(?: \p{Lu}\.?)?(?: \p{Lu}[\p{L}'’-]+){1,2}$/u;
+const literal = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/['’]/g, "['’]");
+
+/**
+ * The ways a timeline may write a side's name from the case's details: in full, without "Inc.", and for a
+ * person also "Sam", "Rivera" or "Ms. Rivera", but not "Sam Lee". A name both sides share says nothing.
+ */
+function waysToWrite(name = "", others = ""): RegExp[] {
+  const bare = name.trim().replace(new RegExp(`${COMPANY}$`, "i"), "");
+  if (!bare) return [];
+  const people = bare.split(/\s*(?:,|&|\band\b)\s*/);
+  const all = bare === name.trim() && people.every((p) => PERSON.test(p)) ? people : [];
+  const parts = all.flatMap((p) => p.split(" ")).filter((p) => p.length > 2 && !others.split(/\P{L}+/u).includes(p) && !MONTHS.includes(p.toLowerCase()));
+  return [
+    ...[bare, ...all].map((n) => new RegExp(`(?<![\\p{L}\\d])${literal(n)}${COMPANY}?(?![\\p{L}\\d])`, "giu")),
+    ...parts.map((n) => new RegExp(`(?<![\\p{L}\\d])(?:(?:Mr|Mrs|Ms|Mx|Miss|Dr)\\.? )?${literal(n)}(?![\\p{L}\\d]| [\\p{Lu}\\d])`, "gu")),
+  ];
+}
+
+/** The other side's name in the case's details. */
+export const otherSideName = ({ caseType, details }: CaseFacts): string => (caseType === "SMALL_CLAIMS" ? details.defendantName : details.landlordName)?.trim() ?? "";
 
 /**
  * Puts a timeline's words in the third person. People write their own timeline, so its "I" is the person
- * practising, and a full name from the case's details is the side it belongs to.
+ * practising, and a name from the case's details is the side it belongs to.
  */
 function inOneVoice(facts: CaseFacts): (text: string) => string {
   const { user } = rolesFor(facts.caseType);
-  const names = namesOnFile(facts);
-  const sides = [
-    [names.user, `the ${user}`],
-    [names.other, facts.caseType === "SMALL_CLAIMS" ? "the defendant" : "the landlord"],
-  ].flatMap(([name, side]) => {
-    const bare = name?.replace(new RegExp(`${COMPANY}$`, "i"), "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    return bare ? [{ name: new RegExp(`(?<![\\p{L}\\d])${bare}${COMPANY}?(?![\\p{L}\\d])`, "giu"), side: side! }] : [];
-  });
-  return (text) => withNames(sides.reduce((t, { name, side }) => t.replace(name, side), text), { name: `the ${user}`, own: `the ${user}'s` });
+  const smallClaims = facts.caseType === "SMALL_CLAIMS";
+  const mine = smallClaims ? facts.details.plaintiffName : facts.details.tenantName;
+  const theirs = otherSideName(facts);
+  const names = [
+    ...waysToWrite(mine, theirs).map((name) => ({ name, is: `the ${user}` })),
+    ...waysToWrite(theirs, mine).map((name) => ({ name, is: smallClaims ? "the defendant" : "the landlord" })),
+  ];
+  return (text) => withNames(names.reduce((t, { name, is }) => t.replace(name, is), text), { name: `the ${user}`, own: `the ${user}'s` });
 }
 
 /**
@@ -69,7 +85,6 @@ export function factsOnFile(facts: CaseFacts): Fact[] {
   ];
 }
 
-const MONTHS = "january february march april may june july august september october november december".split(" ");
 const MONTH = `(${MONTHS.map((m) => `${m.slice(0, 3)}(?:${m.slice(3)}|t)?`).join("|")})`;
 const MONTH_FIRST = new RegExp(`\\b${MONTH}\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b(?:,?\\s+(\\d{4})\\b)?`, "gi");
 const DAY_FIRST = new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?${MONTH}\\b(?:,?\\s+(\\d{4})\\b)?`, "gi");
@@ -89,18 +104,19 @@ function takeDates(text: string): { dates: string[]; rest: string } {
 }
 const sameDate = (a: string, b: string) => a.endsWith(b) || b.endsWith(a);
 
-// Verbs whose past isn't "-ed", so "you bought it" is the timeline's "The plaintiff buys it".
-const VERBS =
-  "pay paid|send sent|tell told|say said|buy bought|write wrote written|come came|go went gone|take took taken|give gave given|get got gotten|" +
+// Verbs whose past isn't "-ed", so "you bought it" is the timeline's "The plaintiff buys it", and other words for the same thing.
+const SAME =
+  "pay paid|send sent|tell told|say said|buy bought|write wrote written|come came|go goes went gone|take took taken|give gave given|get got gotten|" +
   "make made|find found|leave left|hold held|keep kept|break broke broken|steal stole stolen|begin began begun|see saw seen|speak spoke spoken|" +
   "meet met|lend lent|sell sold|bring brought|lose lost|build built|fall fell fallen|run ran|drive drove driven|sit sat|feel felt|ring rang rung|" +
   "show shown|forget forgot forgotten|choose chose chosen|tear tore torn|throw threw thrown|freeze froze frozen|hide hid hidden|deal dealt|" +
-  "spend spent|sleep slept|burn burnt|be am is are was were been|do does did done|have has had|will would|can could|not no";
-const BASE = new Map(VERBS.split("|").flatMap((forms) => forms.split(" ").map((form, _i, [base]) => [form, base] as const)));
+  "spend spent|sleep slept|burn burnt|be am is are was were been|do does did done|have has had|will would|can could|not no|" +
+  "super superintendent|photo photograph picture|fridge refrigerator|tv television";
+const BASE = new Map(SAME.split("|").flatMap((forms) => forms.split(" ").map((form, _i, [base]) => [form, base] as const)));
 
 /** A word without its ending: "replaces", "replaced" and "replacing" all give "replac". */
 function stem(word: string): string {
-  let w = BASE.get(word) ?? word;
+  let w = BASE.get(word) ?? BASE.get(word.replace(/s$/, "")) ?? word;
   if (/\d/.test(w)) return w;
   if (/(?:ies|ied)$/.test(w) && w.length > 4) return `${w.slice(0, -3)}y`;
   if (/..(?:ing|ed)$/.test(w) && w.length > 4) w = w.replace(/(?:ing|ed)$/, "").replace(/([bdfgmnprt])\1$/, "$1");

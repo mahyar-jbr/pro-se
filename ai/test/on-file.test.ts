@@ -64,6 +64,33 @@ describe("what's on file", () => {
     expect(withNames("We paid US$40 for a filter, i.e. a new one", self)).toBe("the defendant paid US$40 for a filter, i.e. a new one");
   });
 
+  it.each([
+    ["LTB_T6", { tenantName: "Sam Rivera", landlordName: "Example Property Management Ltd." }, [
+      ["Sam texted the property manager at 7:42 AM", "the tenant texted the property manager at 7:42 AM"],
+      ["Sam Rivera emailed Example Property Management Ltd. about it", "the tenant emailed the landlord about it"],
+      ["Example Property Management replied to Ms. Rivera", "the landlord replied to the tenant"],
+      ["Mr. Rivera's unit had no heat", "the tenant's unit had no heat"],
+      // someone else, a longer name, and a day of the month
+      ["Sam Lee and Samantha came by", "Sam Lee and Samantha came by"],
+    ]],
+    ["SMALL_CLAIMS", { plaintiffName: "Maria Lopez and Juan Lopez", defendantName: "Jordan O'Neil" }, [
+      ["Maria paid Jordan $400", "the plaintiff paid the defendant $400"],
+      ["Juan Lopez texted Mr. O\u2019Neil", "the plaintiff texted the defendant"],
+    ]],
+    // A name both sides share says nothing, and "May 3" is a date.
+    ["SMALL_CLAIMS", { plaintiffName: "May Chen", defendantName: "Leo Chen" }, [
+      ["May 3 payment to Leo", "May 3 payment to the defendant"],
+      ["Chen wrote back", "Chen wrote back"],
+      ["Leo Chen wrote to May Chen", "the defendant wrote to the plaintiff"],
+    ]],
+    ["SMALL_CLAIMS", { plaintiffName: "Ann Bell", defendantName: "Bell & Sons Inc." }, [["Ann Bell paid Bell & Sons", "the plaintiff paid the defendant"]]],
+    ["LTB_T6", {}, [["Sam texted me", "Sam texted the tenant"]]],
+  ] as const)("knows the two sides by their names in the case's details: %s %j", (caseType, details, rows) => {
+    for (const [what, text] of rows) {
+      expect(factsOnFile({ ...facts(caseType, [["2026-11-03", what, 1]], [`Email: ${what}`]), details })[0].text).toBe(`${text} (Exhibit 1: Email: ${text})`);
+    }
+  });
+
   it("rests an answer on the facts it points at and on the dates it names", () => {
     const file = factsOnFile(mice);
     expect(factsBehind("The superintendent put down two traps.", file, [3])).toEqual([file[2]]);
@@ -133,6 +160,19 @@ describe("the dates the other side's positions name", () => {
     const c = t6("The tenant moves in.", "Emailed the landlord re leak", "Leak repaired", "The tenant files a T6.");
     expect(datesOnFile(c, { told: 2, fixed: 3 })).toEqual({ told: "2026-06-02", fixed: "2026-06-03" });
     expect(datesOnFile(sc("The plaintiff pays a deposit.", "The plaintiff asks for the deposit back in writing."), { told: 2, fixed: 0 })).toEqual({ told: "2026-06-02" });
+  });
+
+  it("knows who told whom when the timeline uses names", () => {
+    const deck: CaseFacts = {
+      ...facts("SMALL_CLAIMS", [
+        ["2026-04-11", "Jordan texts that the deck will be finished by the end of April."],
+        ["2026-05-09", "Marcus texts Jordan that the railing is missing."],
+      ]),
+      details: { plaintiffName: "Marcus Bell", defendantName: "Jordan Lee" },
+    };
+    expect(datesOnFile(deck)).toEqual({ told: "2026-05-09" });
+    expect(datesOnFile(deck, { told: 2, fixed: 0 })).toEqual({ told: "2026-05-09" });
+    expect(datesOnFile(deck, { told: 1, fixed: 0 })).toEqual({});
   });
 
   it("gives no date for an event that doesn't say so, whatever the model picks", () => {

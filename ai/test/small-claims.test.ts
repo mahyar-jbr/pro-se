@@ -195,7 +195,7 @@ describe("the model's prompts in a Small Claims round", () => {
     judge: { answered: "yes", missing: "none" },
     already: { questions: [] },
     positions: { ids: ["sc.other.first_contact"], told: 2, fixed: 0 },
-    answer: { facts: [2], text: "On September 15, 2026, you emailed me that no work had started.", rest: true },
+    answer: { facts: [2], text: "On September 15, 2026, you emailed me that no work had started.", whole: false },
     screen: { flag: "none" },
     lineCheck: { why: "", allow: true },
   };
@@ -254,7 +254,7 @@ describe("fair answers in a Small Claims round (SB-127)", () => {
           ? judge
           : system.includes("You check one line")
             ? { why: "", allow: true }
-            : { facts: [2], text: "On September 15, 2026, you emailed me that no work had started.", rest: true };
+            : { facts: [2], text: "On September 15, 2026, you emailed me that no work had started.", whole: false };
       return {
         output: { message: { role: "assistant", content: [{ toolUse: { toolUseId: "t", name: "answer", input: value as never } }] } },
         usage: { inputTokens: 300, outputTokens: 10, totalTokens: 310 },

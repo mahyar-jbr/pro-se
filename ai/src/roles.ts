@@ -20,7 +20,7 @@ export type Roles = {
   decider: string;
   /** A rule for positions that put blame on the user, when the bank has such positions. */
   positionRule?: string;
-  /** Who "we" or "I" is when the other side speaks, and what else a timeline may call them (SB-131). */
+  /** Who "we" or "I" is when the other side speaks, and what a timeline may call each side (SB-131). */
   side: Named & { about: string };
   /** How the other side speaks of themselves, in the prompt that writes their answer. */
   self: string;
@@ -42,7 +42,7 @@ export const ROLES: Record<CaseType, Roles> = {
     side: {
       name: "the landlord's side",
       own: "the landlord's",
-      about: "The landlord's side is the landlord and anyone who works for them, such as a property manager, a building manager, a superintendent or a handyman.",
+      about: "The landlord's side is the landlord and anyone who works for them, such as a property manager, a building manager, a superintendent or a handyman. The resident or the occupant is the tenant.",
     },
     self: "we and our for the landlord's side",
     records: "our records",
@@ -58,7 +58,7 @@ export const ROLES: Record<CaseType, Roles> = {
     side: {
       name: "the defendant",
       own: "the defendant's",
-      about: "The plaintiff may call the defendant by a name or by what they do, such as the contractor, the client or the shop.",
+      about: "The client, the customer, the contractor, the shop and the like may be either side: go by what the case is about.",
     },
     self: "I and my for yourself",
     records: "my records",

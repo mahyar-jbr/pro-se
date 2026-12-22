@@ -26,7 +26,7 @@ function fakeNova(script: Partial<Record<Kind, (input: ConverseCommandInput, n: 
     judge: () => ({ answered: "yes", missing: "none" }),
     already: () => ({ questions: [] }),
     positions: () => ({ ids: ["t6.other.first_told"], told: 1, fixed: 0 }),
-    answer: () => ({ facts: [1], text: "On November 10, we sent a technician.", rest: false }),
+    answer: () => ({ facts: [1], text: "On November 10, we sent a technician.", whole: true }),
     screen: () => ({ flag: "none" }),
     lineCheck: () => ({ why: "", allow: true }),
   };
@@ -152,7 +152,7 @@ describe("the Nova check on the landlord's answer", () => {
 
   it("regenerates once when the check blocks the first answer", async () => {
     const nova = fakeNova({
-      answer: (_i, n) => ({ facts: [1], text: `${n === 1 ? "You" : "We"} sent a technician on November 10.`, rest: false }),
+      answer: (_i, n) => ({ facts: [1], text: `${n === 1 ? "You" : "We"} sent a technician on November 10.`, whole: true }),
       lineCheck: (input) => ({ why: "", allow: !messageOf(input).includes("the tenant sent a technician") }),
     });
     const text = await answerTenantQuestion(bank, facts, turns, "When did you send someone?", nova.deps);
