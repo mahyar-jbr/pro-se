@@ -42,11 +42,11 @@ Every open ticket: who owns it, what it needs first, and where it stands. For ph
 |---|---|---|---|
 | 🧭 Coordination | Mahyar | 1 | 0 of 1 |
 | ☁️ Hosting | Mahyar | 2 | 2 of 2 |
-| 🤖 AI | Mahyar | 5 | 3 of 5 |
+| 🤖 AI | Mahyar | 6 | 4 of 6 |
 | 🎨 Front end | Mahyar | 13 | 9 of 13 |
 | 🗄️ Backend and data | Kasra | 1 | 0 of 1 |
 | 📣 Testers and writing | Kasra | 1 | 0 of 1 |
-| **Total** | | **23** | **14 of 23** |
+| **Total** | | **24** | **15 of 24** |
 
 | State | ID | Task | Owner | Size | Needs | Due | Done when |
 |---|---|---|---|---|---|---|---|
@@ -73,6 +73,7 @@ Every open ticket: who owns it, what it needs first, and where it stands. For ph
 | 🔨 | SB-128 | 🎨 The question stays in view | Mahyar | S | none | Dec 23 | When it's the person's turn, the question they have to answer is fully in view above the answer box, after the first answer and after every long reply; checked at 1366x650, 1440x790, 1512x860, 1728x990 and on phones in Chromium and WebKit; no new words |
 | ⬜ | SB-129 | 🎨 Who it's for, who you're playing and how long it takes | Mahyar | S | SB-128 | Dec 23 | The landing says Pro Se is for people in Ontario; before the sample case it says who the person is playing; before any round it says about how long it takes and that they can end early and still get a score; End the round is a visible button; in words Mahyar approves |
 | ⬜ | SB-130 | 🎨 The small things a judge trips on | Mahyar | S | SB-129 | Dec 28 | On phones, Looks right is easy to reach and the reply to "Will I win?" stays in view; on the score page, the pack button comes before the tester questions; no new words |
+| ⬜ | SB-131 | 🤖 The other side sticks to the case | Mahyar | S | SB-126 | Dec 28 | In both kinds of case, the landlord's representative or the defendant never states a fact that isn't in the case facts, the timeline or the question bank, and uses a fallback line when it doesn't know; repeated plays on the live model count made-up facts before and after; the full guard set passes |
 
 ## Next: freeze and submission (Jan 4 to 14)
 
