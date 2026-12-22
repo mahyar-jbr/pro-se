@@ -111,7 +111,7 @@ Three faces, each with one job. All are open-licensed and self-hosted from npm (
 - Almost everything you tap is `tap-min` (48px) in both directions, and nothing is under 44px: Apple asks for 44pt and Android for 48dp, and we meet both. The mic is `mic-size` (72px).
 - Key screens open on a cover (`Masthead`): the case, a round, between rounds, My cases, the landing page. Forms, like New case, open on a plain page. The first card under a cover may lift onto its edge by `space-7`.
 - The record has a 52px timecode margin set off by a hairline; every turn's text starts at the same edge, and notices that arrive in a round sit in that text column.
-- One thing pins to the bottom of a screen at a time: the `AnswerDock` in a round, or an `ActionBar` where a screen ends in one decision. On a laptop an `ActionBar` sits where its content ends instead, with its buttons at their own width. The newest line of the record always sits above the dock, never under it. Both pad themselves for the phone's safe area. Keep the focused element clear of them.
+- One thing pins to the bottom of a screen at a time: the `AnswerDock` in a round, or an `ActionBar` where a screen ends in one decision. On a laptop an `ActionBar` sits where its content ends instead, with its buttons at their own width. The question to answer, or the words being spoken, always sit above the dock, never under it. Both pad themselves for the phone's safe area. Keep the focused element clear of them.
 - The main action sits in the bottom half of the screen, in reach of a thumb. The app bar holds only going back and small tools.
 
 ## Shape, borders and depth

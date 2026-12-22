@@ -658,11 +658,14 @@
     min-height: 760px;
   }
 
-  /* The room starts just inside the words' column edge; the shade keeps the words on solid night */
+  /* The room starts just inside the words' column edge; the shade keeps the words on solid night. The
+     shade starts 2px before the room: at some zooms the room's edge falls between two pixels, and a
+     sliver of it would show as a line down the words. */
   .landing-hero__room {
     position: absolute;
     inset: 0 0 0 calc(max(var(--gutter-wide), (100% - var(--wide-max)) / 2) + var(--copy-w) - 60px);
     aspect-ratio: auto;
+    overflow: visible;
   }
 
   .landing-hero__still,
@@ -671,6 +674,7 @@
   }
 
   .landing-hero__room::after {
+    left: -2px;
     background:
       linear-gradient(90deg, var(--night) 0, var(--night) 92px, rgba(18, 17, 20, 0) calc(92px + 14vw)),
       linear-gradient(180deg, color-mix(in srgb, var(--night-solid) 66%, transparent), transparent 20%);
