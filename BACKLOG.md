@@ -41,10 +41,10 @@ Nobody is waiting on anyone right now.
 | 🧭 Coordination | Mahyar | 1 | 0 of 1 |
 | ☁️ Hosting | Mahyar | 2 | 2 of 2 |
 | 🤖 AI | Mahyar | 8 | 4 of 8 |
-| 🎨 Front end | Mahyar | 14 | 13 of 14 |
+| 🎨 Front end | Mahyar | 14 | 14 of 14 |
 | 🗄️ Backend and data | Kasra | 3 | 1 of 3 |
 | 📣 Testers and writing | Kasra | 1 | 0 of 1 |
-| **Total** | | **29** | **20 of 29** |
+| **Total** | | **29** | **21 of 29** |
 
 | State | ID | Task | Owner | Size | Needs | Due | Done when |
 |---|---|---|---|---|---|---|---|
@@ -75,7 +75,7 @@ Nobody is waiting on anyone right now.
 | 🔨 | SB-132 | 🤖 The score's notes are fair | Mahyar | S | SB-126 | Dec 24 | A note on the Clarity card shows only when the whole answer supports it, the sentences around it included, so nobody is told to name an exhibit they named in the next sentence; with nothing true to say, there are fewer notes or none; tests come from real practice rounds |
 | ⬜ | SB-133 | 🤖 A question before the start gets an answer | Mahyar | S | SB-132 | Dec 24 | When the person answers "Do you have any questions before we start?" with a real question, the adjudicator replies in words Mahyar approves; "No" moves straight on; an advice question still gets the referral; T6 and Small Claims both have it |
 | ⬜ | SB-134 | 🗄️ Same-day events keep their order | Mahyar | S | SB-131 | Dec 28 | Timeline events on the same day stay in the order they were added, before and after a save, on screen, in the round and in the hearing pack; a test covers it |
-| ⬜ | SB-135 | 🎨 A stuck sound never stops the round | Mahyar | S | SB-130 | Dec 28 | If a spoken line's sound never ends, the round moves on by itself with the caption showing, and nobody has to press Skip; no new words; a test covers it |
+| ✅ | SB-135 | 🎨 A stuck sound never stops the round | Mahyar | S | SB-130 | Dec 28 | If a spoken line's sound never ends, the round moves on by itself with the caption showing, and nobody has to press Skip; no new words; a test covers it |
 | ⬜ | SB-136 | 🗄️ No new round on a case being deleted | Mahyar | S | SB-134 | Jan 8 | While a deleted case waits for its files to clear, starting a round on it gets the same answer as a deleted case, for T6 and Small Claims; a test covers it |
 
 ## Next: freeze and submission (Jan 4 to 14)

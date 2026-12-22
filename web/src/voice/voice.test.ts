@@ -1,6 +1,6 @@
 /** Tests for the voice module, with fake speech engines. */
-import { FakeRecognition, fakeRecognitionCtor } from "./fakes";
-import { Listener, configureVoice, listenProblem, onDeviceStatus, pickVoices } from "./voice";
+import { FakeRecognition, fakeRecognitionCtor, fakeSynth } from "./fakes";
+import { Listener, configureVoice, listenProblem, onDeviceStatus, pickVoices, speak, stopSpeaking } from "./voice";
 
 const voice = (name: string, lang: string, localService = true) => ({ name, lang, localService }) as SpeechSynthesisVoice;
 
@@ -34,6 +34,52 @@ describe("pickVoices", () => {
   it("gives nothing when no English voice is on the device, so nothing is read aloud", () => {
     expect(pickVoices([voice("Google US English", "en-US", false), voice("Thomas", "fr-FR")])).toBeNull();
     expect(pickVoices([])).toBeNull();
+  });
+});
+
+describe("speak, on a voice that never says it has finished", () => {
+  const clara = { voice: voice("Clara", "en-CA"), pitch: 1, rate: 1 };
+  const question = "When did you first tell the landlord about the heat, and how did you tell them?"; // about 5 seconds
+  let engine: ReturnType<typeof fakeSynth>;
+  let over: string[];
+  const read = (name: string, text = question) => void speak(text, clara).then((spoken) => over.push(`${name}: ${spoken}`));
+  beforeEach(() => {
+    vi.useFakeTimers();
+    engine = fakeSynth([], true);
+    configureVoice({ synth: engine.synth, makeUtterance: engine.makeUtterance });
+    over = [];
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it("gives the line up and lets go of the voice, but never cuts one that's only slow", async () => {
+    read("the question");
+    await vi.advanceTimersByTimeAsync(18_000); // less than a third of the usual pace
+    expect(over).toEqual([]);
+    expect(engine.isSpeaking()).toBe(true);
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(over).toEqual(["the question: false"]);
+    expect(engine.isSpeaking()).toBe(false); // it isn't heard later, over an answer
+  });
+
+  it("gives a long line longer", async () => {
+    read("three questions", [question, question, question].join(" "));
+    await vi.advanceTimersByTimeAsync(48_000);
+    expect(over).toEqual([]);
+  });
+
+  it("never cuts the next line with the time limit of one that ended or was skipped", async () => {
+    read("ended");
+    engine.finish();
+    engine.synth.cancel = () => {}; // a browser that drops the line and says nothing
+    read("skipped");
+    stopSpeaking();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(over).toEqual(["ended: true", "skipped: true"]);
+    const cut = vi.spyOn(engine.synth, "cancel");
+    read("next");
+    await vi.advanceTimersByTimeAsync(18_000); // past the time of the two before it
+    expect(cut).not.toHaveBeenCalled();
+    expect(over).toHaveLength(2);
   });
 });
 
