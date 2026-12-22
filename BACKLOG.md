@@ -43,10 +43,10 @@ Every open ticket: who owns it, what it needs first, and where it stands. For ph
 | 🧭 Coordination | Mahyar | 1 | 0 of 1 |
 | ☁️ Hosting | Mahyar | 2 | 1 of 2 |
 | 🤖 AI | Mahyar | 3 | 3 of 3 |
-| 🎨 Front end | Mahyar | 9 | 8 of 9 |
+| 🎨 Front end | Mahyar | 10 | 9 of 10 |
 | 🗄️ Backend and data | Kasra | 1 | 0 of 1 |
 | 📣 Testers and writing | Kasra | 1 | 0 of 1 |
-| **Total** | | **17** | **12 of 17** |
+| **Total** | | **18** | **13 of 18** |
 
 | State | ID | Task | Owner | Size | Needs | Due | Done when |
 |---|---|---|---|---|---|---|---|
@@ -67,6 +67,7 @@ Every open ticket: who owns it, what it needs first, and where it stands. For ph
 | ✅ | SB-122 | 🎨 Go on where you left off | Mahyar | S | SB-121 | Dec 22 | After a pause, a call, a locked screen or a lost connection, the words already heard stay in the record; going on adds to them, and Stop sends the whole answer; the clock and the spoken time count both parts; typed words count too when someone switches to the mic; if nothing new is heard, nothing is sent and the words stay; an answer that failed to send can still be said again from the start; no new words; tests fail on today's code; checked in Chromium and WebKit on phone and laptop sizes |
 | ✅ | SB-123 | 🎨 The mic keeps its place on the keyboard | Mahyar | S | SB-121 | Dec 22 | After a spoken answer, keyboard focus is still on the mic, so Space or Enter opens it again once the reply has played; while the mic is off they do nothing; focus is never taken from something the person has moved to; after Use the mic, coming back from another app, or the crisis card, focus is on the mic; no ring shows for people who tap or click; no new words; tests fail on today's code; checked by keyboard, mouse and touch in Chromium and WebKit on phone and laptop sizes |
 | ✅ | SB-124 | 🎨 A double tap counts once | Mahyar | S | SB-121 | Dec 22 | In a round, a second tap in the same place within half a second does nothing: a double tap on the mic opens it and leaves it open, on Stop it closes the mic once and Try again stays, on Keep practising it doesn't open the mic, and on Pause the round stays paused; a held key is one press; two quick taps on two buttons both count, and so does the first tap once the mic is back on; when Try again fails too, keyboard focus is back on it; a reply doesn't take focus out of an open sheet; no new words; tests fail on today's code; checked by keyboard, mouse and touch in Chromium and WebKit on phone and laptop sizes |
+| ✅ | SB-125 | 🎨 Two clearer lines in a round | Mahyar | S | SB-122 | Dec 22 | An answer over 4,000 characters isn't sent: the answer box says "That answer is too long to send. Shorten it, then send it again." until it's short enough, a spoken one opens in the box with all its words, and screen readers hear the message; after an interruption, the line under the mic says "Tap the mic to go on.", and on a laptop that line is centred under the mic; a message about one round's answer isn't there when the next round begins; Mahyar approves both lines; tests fail on today's code; checked in Chromium and WebKit on phone and laptop sizes |
 
 ## Next: freeze and submission (Jan 4 to 14)
 
