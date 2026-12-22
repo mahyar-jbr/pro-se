@@ -41,10 +41,10 @@ Nobody is waiting on anyone right now.
 | 🧭 Coordination | Mahyar | 1 | 0 of 1 |
 | ☁️ Hosting | Mahyar | 2 | 2 of 2 |
 | 🤖 AI | Mahyar | 8 | 4 of 8 |
-| 🎨 Front end | Mahyar | 14 | 14 of 14 |
+| 🎨 Front end | Mahyar | 15 | 14 of 15 |
 | 🗄️ Backend and data | Kasra | 3 | 1 of 3 |
 | 📣 Testers and writing | Kasra | 1 | 0 of 1 |
-| **Total** | | **29** | **21 of 29** |
+| **Total** | | **30** | **21 of 30** |
 
 | State | ID | Task | Owner | Size | Needs | Due | Done when |
 |---|---|---|---|---|---|---|---|
@@ -77,6 +77,7 @@ Nobody is waiting on anyone right now.
 | ⬜ | SB-134 | 🗄️ Same-day events keep their order | Mahyar | S | SB-131 | Dec 28 | Timeline events on the same day stay in the order they were added, before and after a save, on screen, in the round and in the hearing pack; a test covers it |
 | ✅ | SB-135 | 🎨 A stuck sound never stops the round | Mahyar | S | SB-130 | Dec 28 | If a spoken line's sound never ends, the round moves on by itself with the caption showing, and nobody has to press Skip; no new words; a test covers it |
 | ⬜ | SB-136 | 🗄️ No new round on a case being deleted | Mahyar | S | SB-134 | Jan 8 | While a deleted case waits for its files to clear, starting a round on it gets the same answer as a deleted case, for T6 and Small Claims; a test covers it |
+| 🔨 | SB-137 | 🎨 Small things on the pack, timeline and score pages | Mahyar | M | SB-135 | Dec 30 | The pack page says "Hearing pack" once at its top; on a laptop, Download PDF is in view without scrolling past the timeline; day numbers of days in a row don't run together on the calendar strip; dates in the laptop timeline break evenly; the dark cover doesn't show at the corners of the card that announces a new part; files added together are numbered in the order they were picked; going back to the score page returns to where you were; no new words; checked in Chromium and WebKit on phone and laptop sizes, Day and Night |
 
 ## Next: freeze and submission (Jan 4 to 14)
 
