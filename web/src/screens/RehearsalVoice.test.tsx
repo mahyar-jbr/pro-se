@@ -32,6 +32,8 @@ async function setup(
     readAloud?: boolean;
     typed?: boolean;
     voices?: Partial<SpeechSynthesisVoice>[];
+    /** The voice service answers. The mock has none. */
+    voiced?: boolean;
     /** What happens to an answer on its way: wait for this, fail here, or give another reply. */
     turn?: () => void | Response | Promise<void | Response>;
   } = {},
@@ -55,7 +57,10 @@ async function setup(
     baseUrl: "/api",
     getAuthToken: async () => null,
     fetch: async (input, init) => {
-      if (String(input).endsWith("/speech")) spoken.push(JSON.parse(String(init?.body)));
+      if (String(input).endsWith("/speech")) {
+        spoken.push(JSON.parse(String(init?.body)));
+        if (opts.voiced) return new Response(new Uint8Array([1]));
+      }
       if (String(input).endsWith("/turn")) {
         turns.push(JSON.parse(String(init?.body)));
         const reply = await opts.turn?.();
@@ -535,6 +540,49 @@ it("asks for the natural voice by the line's number, and reads with the device's
   expect(speech.spoken.at(-1)!.text).toMatch(/Who is here for the tenant\?/);
   expect(spoken).toHaveLength(1);
   expect(spoken[0]).toEqual({ roundId: expect.any(String), seq: 1 });
+});
+
+it("goes on by itself when no voice ever finishes a line: its words show, the mic is ready, and the next line doesn't wait", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const node = { connect() {}, disconnect() {} };
+  const context = {
+    state: "running",
+    currentTime: 0, // and there it stays: the sound is stuck
+    resume: async () => {},
+    suspend: async () => {},
+    decodeAudioData: async () => ({ duration: 4 }),
+    createBufferSource: () => ({ ...node, start() {}, stop() {} }),
+    createAnalyser: () => ({ ...node }),
+    destination: {},
+  };
+  configurePlayer({ enabled: true, makeContext: () => context as unknown as AudioContext, fetch: async () => new Response("", { status: 404 }) });
+  try {
+    const speech = await setup({ manualSpeech: true, voiced: true });
+    await startRound();
+    await screen.findByText("Speaking");
+    await act(() => vi.advanceTimersByTimeAsync(3000));
+    expect(speech.isSpeaking()).toBe(false); // the natural voice still has the line
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    expect(speech.spoken.at(-1)!.text).toMatch(/Who is here for the tenant\?/); // none of it was heard: the device's voice takes it
+    expect(speech.isSpeaking()).toBe(true);
+    expect(micIsOff()).toBe(true);
+
+    await act(() => vi.advanceTimersByTimeAsync(25_000)); // and never says it has finished
+    expect(speech.isSpeaking()).toBe(false);
+    expect(screen.queryByText("Speaking")).toBeNull();
+    expect(mic().getAttribute("aria-label")).toBe("Start answering");
+    expect(micIsOff()).toBe(false);
+    expect(within(screen.getByRole("log")).getByText(/Who is here for the tenant\?/)).toBeTruthy();
+
+    const rec = await speakUp("I'm Sam Rivera, the tenant.");
+    await tapStop();
+    await settle(rec);
+    await screen.findByText(/When did you first tell the landlord/);
+    await vi.waitFor(() => expect(micIsOff()).toBe(false)); // neither voice is waited for again
+    expect(speech.spoken.filter((u) => u.text)).toHaveLength(1);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it("opens the sound in the Send tap when the round opened without one (a reload, or an in-app browser bringing the page back)", async () => {

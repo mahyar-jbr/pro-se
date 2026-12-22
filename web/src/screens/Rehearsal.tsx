@@ -273,9 +273,9 @@ export function Rehearsal() {
       if (playing) {
         stopPlaying.current = playing.stop;
         setMouth({ kind: "voice", analyser: playing.analyser });
-        await playing.ended;
+        const heard = await playing.ended;
         stopPlaying.current = null;
-        continue;
+        if (heard) continue;
       }
       const voices = canSpeak() ? await deviceVoicings() : null;
       if (speechRun.current !== run) return;
@@ -285,7 +285,8 @@ export function Rehearsal() {
         return mouthReplies(replies.slice(i), run);
       }
       setMouth({ kind: "letters", text: r.turn.text, loop: true });
-      await speak(r.turn.text, voices[r.turn.speaker as AiSpeaker]);
+      const spoken = await speak(r.turn.text, voices[r.turn.speaker as AiSpeaker]);
+      if (!spoken) voicesRef.current = null; // stuck: the rest of the round doesn't wait on it
     }
     if (speechRun.current === run) {
       setSpeakingKey(null);

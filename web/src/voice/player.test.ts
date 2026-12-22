@@ -1,5 +1,6 @@
 /** Tests for the natural voices' player, with a fake AudioContext and fake files. */
 import { createHash } from "node:crypto";
+import type { Mock } from "vitest";
 import { configureApi } from "../api/client";
 import { configurePlayer, naturalVoicesOn, playLine, playThroughSilentSwitch, prepareLine, unlockAudio, voiceKey, type Line } from "./player";
 
@@ -10,6 +11,7 @@ const serverKey = (voice: string, text: string) => createHash("sha256").update(`
 
 class FakeContext {
   state: AudioContextState = "suspended";
+  currentTime = 0;
   sampleRate = 48000;
   destination = {};
   started = 0;
@@ -21,20 +23,26 @@ class FakeContext {
     this.state = "suspended";
   });
   createBuffer = () => ({});
+  sources: { onended: null | (() => void); stop: Mock }[] = [];
+  analysers: { disconnect: Mock }[] = [];
   createBufferSource = () => {
     const source = {
       buffer: null as unknown,
       onended: null as null | (() => void),
       connect: vi.fn(),
-      disconnect: vi.fn(),
       start: () => {
         this.started++;
       },
-      stop: () => source.onended?.(),
+      stop: vi.fn(),
     };
+    this.sources.push(source);
     return source;
   };
-  createAnalyser = () => ({ fftSize: 0, connect: vi.fn(), disconnect: vi.fn() });
+  createAnalyser = () => {
+    const analyser = { fftSize: 0, connect: vi.fn(), disconnect: vi.fn() };
+    this.analysers.push(analyser);
+    return analyser;
+  };
   decodeAudioData = async (bytes: ArrayBuffer) => {
     this.decoded.push(bytes);
     return { duration: 1 } as unknown as AudioBuffer;
@@ -45,7 +53,7 @@ let ctx: FakeContext;
 let files: string[];
 let speech: unknown[];
 
-function setup(opts: { enabled?: boolean; manifest?: object | null; speechStatus?: number } = {}) {
+function setup(opts: { enabled?: boolean; manifest?: object | null; speechStatus?: number; hangs?: boolean } = {}) {
   ctx = new FakeContext();
   files = [];
   speech = [];
@@ -55,6 +63,7 @@ function setup(opts: { enabled?: boolean; manifest?: object | null; speechStatus
     fetch: async (input) => {
       files.push(input);
       if (input === "/voice/manifest.json") return opts.manifest ? Response.json(opts.manifest) : new Response("", { status: 404 });
+      if (opts.hangs) return new Promise(() => {});
       return new Response(new Uint8Array([1, 2, 3]), { status: 200 });
     },
   });
@@ -134,6 +143,101 @@ it("doesn't play while the sound is still locked", async () => {
   await vi.advanceTimersByTimeAsync(400);
   expect(await playing).toBeNull();
   vi.useRealTimers();
+});
+
+it("doesn't wait for a line's file that never comes", async () => {
+  setup({ manifest: { voices: VOICES, keys: [serverKey("Matthew", line.text)] }, hangs: true });
+  vi.useFakeTimers();
+  const prepared = prepareLine(line, new AbortController().signal);
+  await vi.advanceTimersByTimeAsync(11_000);
+  expect(await prepared).toBeNull();
+  vi.useRealTimers();
+});
+
+describe("a line whose sound gets stuck", () => {
+  beforeEach(async () => {
+    setup();
+    ctx.state = "running";
+    unlockAudio();
+    vi.useFakeTimers();
+  });
+  afterEach(() => vi.useRealTimers());
+
+  /** The sound is heard for this long, and its clock goes with it. */
+  async function plays(seconds: number) {
+    for (let i = 0; i < seconds * 10; i++) {
+      ctx.currentTime += 0.1;
+      await vi.advanceTimersByTimeAsync(100);
+    }
+  }
+  /** The clock stands still for this long: a call, or a speaker that's gone. */
+  const stands = (seconds: number) => vi.advanceTimersByTimeAsync(seconds * 1000);
+  const play = (duration: number) => playLine({ duration } as AudioBuffer);
+  /** Starts a line, and keeps what its end says. */
+  async function start(duration: number) {
+    const playing = (await play(duration))!;
+    const line = { source: ctx.sources.at(-1)!, analyser: ctx.analysers.at(-1)!, end: "none yet" as boolean | "none yet" };
+    void playing.ended.then((heard) => (line.end = heard));
+    return line;
+  }
+
+  it("gives up one that never starts, as not heard, and doesn't try the next until the sound moves again", async () => {
+    const line = await start(10);
+    await stands(3.5);
+    expect(line.end).toBe("none yet");
+    await stands(1);
+    expect(line.end).toBe(false);
+    expect(await play(10)).toBeNull();
+    await plays(1);
+    expect(await play(10)).not.toBeNull();
+  });
+
+  it("gives up one that stops part-way, and nothing of it is heard if the sound comes back", async () => {
+    const line = await start(10);
+    await plays(2);
+    await stands(3.5);
+    expect(line.end).toBe("none yet");
+    expect(line.analyser.disconnect).not.toHaveBeenCalled();
+    await stands(1);
+    expect(line.end).toBe(true);
+    expect(line.analyser.disconnect).toHaveBeenCalled();
+    expect(line.source.stop).toHaveBeenCalled();
+  });
+
+  it("takes one that stops as it starts for one that wasn't heard", async () => {
+    const line = await start(10);
+    await plays(0.2);
+    await stands(4.5);
+    expect(line.end).toBe(false);
+  });
+
+  it("never cuts a long line, or one that only stops for a moment", async () => {
+    const line = await start(40);
+    await plays(10);
+    await stands(3); // a headset changing over from the mic
+    await plays(10);
+    await stands(3);
+    await plays(20);
+    expect(line.end).toBe("none yet");
+    line.source.onended!();
+    await stands(0);
+    expect(line.end).toBe(true);
+    expect(vi.getTimerCount()).toBe(0); // nothing goes on watching it
+  });
+
+  it("is done with one that's past its end, though the browser never said so", async () => {
+    const line = await start(3);
+    await plays(6);
+    expect(line.end).toBe("none yet");
+    await plays(2);
+    expect(line.end).toBe(true);
+  });
+
+  it("asks for the sound back after a call", async () => {
+    ctx.state = "interrupted";
+    expect(await play(3)).not.toBeNull();
+    expect(ctx.state).toBe("running");
+  });
 });
 
 describe("playing through an iPhone's silent switch", () => {
