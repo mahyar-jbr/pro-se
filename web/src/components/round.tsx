@@ -265,8 +265,11 @@ const PART_ICONS: Record<Phase, LucideIcon> = {
 const CARD_MS = 3000;
 const FOLD_MS = 200;
 
-/** Where the lines that came with a new part start in the window, and the newest of them. The answer box counts where it's higher. */
-export type NewLines = { first: number; newest: number };
+/**
+ * Where the lines that came with a new part start in the window, and the newest of them. The answer
+ * box counts where it's higher. `from` is where the window is clear, under the round's bar.
+ */
+export type NewLines = { from: number; first: number; newest: number };
 
 /** The space a phone's card keeps above those lines. */
 const CARD_GAP = 8;
@@ -278,8 +281,8 @@ const CARD_GAP = 8;
  * moves to a new part, its card drops in from the track for three seconds, then folds back into
  * it, and a polite live region reads the part's name and line. Screen readers also get the part
  * and what's next in one sentence. `before`, on Before you start, marks the first part without
- * saying it's under way. On a phone the record scrolls the cover away, so `newLines` lets the card
- * drop from the top of the window instead, clear of what was just said.
+ * saying it's under way. On a phone the record scrolls the parts away, so `newLines` lets the card
+ * drop from under the round's bar instead, clear of what was just said.
  */
 export function PhaseTrack(props: { phase: Phase; before?: boolean; newLines?: (() => NewLines | null) | undefined }) {
   const index = Math.max(
@@ -307,7 +310,7 @@ export function PhaseTrack(props: { phase: Phase; before?: boolean; newLines?: (
   const carded = card ? PHASES[card.index]! : null;
   const CardIcon = carded ? PART_ICONS[carded.id] : null;
 
-  // On a phone the card hangs from the track while that's in view, else from the window's top edge.
+  // On a phone the card hangs from the track while that's in view, else from under the round's bar.
   // It shows whole where it clears every new line. Where room is short only the part's name shows,
   // and where even that would cover the newest line, nothing does.
   const track = useRef<HTMLElement>(null);
@@ -322,7 +325,7 @@ export function PhaseTrack(props: { phase: Phase; before?: boolean; newLines?: (
       const from = track.current?.getBoundingClientRect();
       const lines = newLines();
       if (!box || !from || !lines) return;
-      const top = window.visualViewport?.offsetTop ?? 0; // an iPhone's keyboard slides the view down the window
+      const top = Math.max(lines.from, window.visualViewport?.offsetTop ?? 0); // an iPhone's keyboard slides the view down the window
       const pinned = from.bottom < top;
       box.toggleAttribute("data-pinned", pinned);
       box.style.setProperty("--view-top", `${top}px`);

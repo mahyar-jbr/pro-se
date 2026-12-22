@@ -70,6 +70,12 @@ function linesSince(log: HTMLElement | null) {
   return lines;
 }
 
+/** Where the record's window starts: under the round's bar, which stays at the top on a phone, or 0 where it scrolls away. */
+function underBar(log: HTMLElement | null) {
+  const bar = log?.closest(".round")?.querySelector(".sb-appbar");
+  return bar && getComputedStyle(bar).position === "fixed" ? bar.getBoundingClientRect().bottom : 0;
+}
+
 /** How far to scroll so a line of the record ends clear of the answer box, in pixels: 0 or less when it already does. */
 function behindDock(line: Element | null | undefined, dock: HTMLElement | null) {
   const box = dock?.getBoundingClientRect();
@@ -503,7 +509,7 @@ export function Rehearsal() {
     // Only the voice dock has the mic: someone typing can answer while the reply is still being read
     const read = page && micRef.current ? log.querySelector(".sb-turn--speaking") : null;
     const first = card && page ? question.querySelector(".sb-turn__text")! : lines.includes(question) ? lines[0]! : question;
-    const top = page ? page.getBoundingClientRect().top + parseFloat(getComputedStyle(page).paddingTop) : 0; // a laptop's record fades over its padding
+    const top = page ? page.getBoundingClientRect().top + parseFloat(getComputedStyle(page).paddingTop) : underBar(log); // a laptop's record fades over its padding
     const behind = (line: Element) => behindDock(line, dockRef.current);
     goDown(Math.max(Math.min(behind(last), first.getBoundingClientRect().top - top), behind(read ?? (card ? question : last))));
   }, [goDown]);
@@ -553,15 +559,15 @@ export function Rehearsal() {
   }, [live, lineShown, showQuestion]);
 
   /**
-   * For a new part's card on a phone: where the lines since your last answer start in the window,
-   * and the newest of them, or the answer box where that's higher.
+   * For a new part's card on a phone: where the bar ends, where the lines since your last answer
+   * start in the window, and the newest of them, or the answer box where that's higher.
    */
   const newLines = useCallback((): NewLines | null => {
     const lines = linesSince(logRef.current);
     if (!lines.length) return null;
     const dock = dockRef.current?.getBoundingClientRect().top ?? window.innerHeight;
     const top = (line: Element) => Math.min(line.getBoundingClientRect().top, dock);
-    return { first: top(lines[0]!), newest: top(lines.at(-1)!) };
+    return { from: underBar(logRef.current), first: top(lines[0]!), newest: top(lines.at(-1)!) };
   }, []);
 
   useEffect(() => {
@@ -902,9 +908,10 @@ export function Rehearsal() {
       <Masthead
         bar={
           <AppBar
-            back={{ label: "Leave the round", onClick: back }}
+            // Under way, the way out says what it does. It asks first, like the browser's own Back.
+            back={{ label: inRound || status === "starting" ? "End the round" : "Leave the round", onClick: back, inWords: inRound || status === "starting" }}
             title={`Round ${roundNumber}`}
-            subtitle={status === "paused" ? "Paused" : caseTitle}
+            subtitle={status === "paused" ? "Paused" : <span className="round__case">{caseTitle}</span>}
             actions={
               // Pause is the promise: one tap, in the same place in every state. While paused (and at the
               // crisis pause) it shows pressed and only Keep practising resumes; Back and More stay usable.
