@@ -26,13 +26,38 @@ export function withNames(text: string, self: Named, you?: Named): string {
     .join("");
 }
 
+/** What each side is called in the case's details, when the person gave it. */
+export function namesOnFile({ caseType, details }: CaseFacts): { user?: string; other?: string } {
+  const [user, other] = caseType === "SMALL_CLAIMS" ? [details.plaintiffName, details.defendantName] : [details.tenantName, details.landlordName];
+  return { ...(user?.trim() ? { user: user.trim() } : {}), ...(other?.trim() ? { other: other.trim() } : {}) };
+}
+
+const COMPANY = "(?:,?\\s+(?:ltd|inc|corp|co|llc|llp|limited|incorporated|corporation)\\b\\.?)";
+
+/**
+ * Puts a timeline's words in the third person. People write their own timeline, so its "I" is the person
+ * practising, and a full name from the case's details is the side it belongs to.
+ */
+function inOneVoice(facts: CaseFacts): (text: string) => string {
+  const { user } = rolesFor(facts.caseType);
+  const names = namesOnFile(facts);
+  const sides = [
+    [names.user, `the ${user}`],
+    [names.other, facts.caseType === "SMALL_CLAIMS" ? "the defendant" : "the landlord"],
+  ].flatMap(([name, side]) => {
+    const bare = name?.replace(new RegExp(`${COMPANY}$`, "i"), "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return bare ? [{ name: new RegExp(`(?<![\\p{L}\\d])${bare}${COMPANY}?(?![\\p{L}\\d])`, "giu"), side: side! }] : [];
+  });
+  return (text) => withNames(sides.reduce((t, { name, side }) => t.replace(name, side), text), { name: `the ${user}`, own: `the ${user}'s` });
+}
+
 /**
  * The case's events in order, each with its exhibit, then the exhibits no event names: titles only, never
- * what's in a file. People write their own timeline, so its "I" is the person practising.
+ * what's in a file.
  */
-export function factsOnFile({ caseType, events, exhibits }: CaseFacts): Fact[] {
-  const { user } = rolesFor(caseType);
-  const theirs = (text: string) => withNames(text, { name: `the ${user}`, own: `the ${user}'s` });
+export function factsOnFile(facts: CaseFacts): Fact[] {
+  const { events, exhibits } = facts;
+  const theirs = inOneVoice(facts);
   const exhibit = (n: number) => `Exhibit ${n}: ${theirs(exhibits.find((e) => e.number === n)?.title ?? "")}`.replace(/: $/, "");
   return [
     ...[...events]
@@ -70,7 +95,7 @@ const VERBS =
   "make made|find found|leave left|hold held|keep kept|break broke broken|steal stole stolen|begin began begun|see saw seen|speak spoke spoken|" +
   "meet met|lend lent|sell sold|bring brought|lose lost|build built|fall fell fallen|run ran|drive drove driven|sit sat|feel felt|ring rang rung|" +
   "show shown|forget forgot forgotten|choose chose chosen|tear tore torn|throw threw thrown|freeze froze frozen|hide hid hidden|deal dealt|" +
-  "spend spent|sleep slept|burn burnt|be am is are was were been|do does did done|have has had|not no";
+  "spend spent|sleep slept|burn burnt|be am is are was were been|do does did done|have has had|will would|can could|not no";
 const BASE = new Map(VERBS.split("|").flatMap((forms) => forms.split(" ").map((form, _i, [base]) => [form, base] as const)));
 
 /** A word without its ending: "replaces", "replaced" and "replacing" all give "replac". */
@@ -84,14 +109,19 @@ function stem(word: string): string {
   return w.length > 3 ? w.replace(/e$/, "") : w;
 }
 
-/** A text's words and numbers, with "wasn't" as "was not" and "I'll" as "I will". Sold "as is" is a claim, so it stays whole. */
+/**
+ * A text's words and numbers, with "wasn't" as "was not" and "I'll" as "I will". Sold "as is" is a claim, so it
+ * stays whole, and the "there" in "there was no heat" isn't a place.
+ */
 const wordsOf = (text: string): string[] =>
   text
     .toLowerCase()
     .replace(/[’‘]/g, "'")
     .replace(/\bwon't\b/g, "will not")
+    .replace(/\bcan(?:'t|not)\b/g, "can not")
     .replace(/n't\b/g, " not")
     .replace(/'ll\b/g, " will")
+    .replace(/\bthere(?=(?:'s| (?:is|are|was|were|has|have|had))\b)/g, " ")
     .replace(/'(?:s|m|re|ve|d)?\b/g, " ")
     .match(/\bas is\b|\$?\d+(?:[.,]\d+)*(?:%|°c?)?|\p{L}+/gu) ?? [];
 
@@ -108,6 +138,19 @@ const NEUTRAL = new Set(
     .split(" ")
     .map(stem),
 );
+
+const TELLS = new Set("tell text email call phone write letter message voicemail report notify inform complain complaint contact speak ask request".split(" ").map(stem));
+const OTHER_SIDE: Record<CaseType, RegExp> = {
+  LTB_T6: /\b(?:landlord|property manage\w+|superintendent|super|manager|owner|management)\b/i,
+  SMALL_CLAIMS: /\bdefendant\b/i,
+};
+
+// "You told us", "you showed me the burn": that they were told is a fact of its own, and the day of a photo
+// isn't the day anyone saw it. So it takes an event that tells or shows them something.
+const TOLD_THEM = /(?<!\brecords )\b(?:tell|told|say|said|show(?:ed|n)?|write|wrote|written)\b[^,;.]*?\b(?:us|me)\b/i;
+const tellsThem = ({ text }: Fact): boolean =>
+  wordsOf(text).some((w) => TELLS.has(stem(w)) || stem(w) === "say") ||
+  Object.values(OTHER_SIDE).some((other) => other.test(/\bshow(?:s|ed|n)?\b[^,;.]*/i.exec(text)?.[0] ?? ""));
 
 /** What an answer rests on: the facts it points at, by number, and what's on file for the dates it names. */
 export function factsBehind(answer: string, file: Fact[], pointedAt: number[]): Fact[] {
@@ -134,8 +177,10 @@ export function addedTo(sentence: string, known: Fact[]): string[] {
     // "in October 2026"
     ...about.flatMap((f) => f.dates.flatMap((d) => [d.slice(0, 4), stem(MONTHS[Number(d.split("-").at(-2)) - 1])])),
   ]);
+  const told = TOLD_THEM.exec(sentence)?.[0];
   return [
     ...dates.filter((d) => !on(d).length),
+    ...(told && !about.some(tellsThem) ? [told] : []),
     ...exhibitNumbers(sentence).filter((n) => !exhibits.has(n)).map((n) => `Exhibit ${n}`),
     ...wordsOf(rest.replace(/\bexhibits?\s+(?:\d+|\p{L}+)/giu, " ")).filter((w) => !NEUTRAL.has(stem(w)) && !words.has(stem(w))),
   ];
@@ -144,11 +189,6 @@ export function addedTo(sentence: string, known: Fact[]): string[] {
 /** The day the other side was first told, and the day the problem was fixed, when an event says so. */
 export type DatesOnFile = { told?: string; fixed?: string };
 
-const TELLS = new Set("tell text email call phone write letter message voicemail report notify inform complain complaint contact speak ask request".split(" ").map(stem));
-const OTHER_SIDE: Record<CaseType, RegExp> = {
-  LTB_T6: /\b(?:landlord|property manage\w+|superintendent|super|manager|owner|management)\b/i,
-  SMALL_CLAIMS: /\bdefendant\b/i,
-};
 const FIXED = /\b(?:fixed|repaired|restored|work(?:s|ing)? again)\b/i;
 const NOT_FIXED = /\b(?:not|never|no|still|until|if|will|would|should|be|asks?|offers?|promises?)\b|n[’']t\b/i;
 
@@ -159,23 +199,28 @@ function tellsOtherSide(what: string, other: RegExp): boolean {
   return at !== undefined && !other.test(text.slice(0, at));
 }
 const saysFixed = (what: string) => FIXED.test(what) && !NOT_FIXED.test(what);
+/** Whether any event says the problem was fixed. */
+export const canSayFixed = ({ events }: CaseFacts): boolean => events.some((e) => saysFixed(e.what));
 
 /**
  * The two dates. When the model has picked the events, code has to agree: each event says so in its own
- * words, and no earlier one clearly tells the other side. Without the model, only an event that spells it
- * out counts, and a fix has to be the last thing that happened. No date means the bank's line without one.
+ * words, no earlier one clearly tells the other side, and the last fix is the one that counts. Without the
+ * model, only an event that spells it out counts, and a fix has to be the last thing that happened. No date
+ * means the bank's line without one.
  */
-export function datesOnFile({ caseType, events }: CaseFacts, picked?: { told: number; fixed: number }): DatesOnFile {
-  const other = OTHER_SIDE[caseType] ?? OTHER_SIDE.LTB_T6;
-  const inOrder = [...events].sort((a, b) => a.date.localeCompare(b.date));
+export function datesOnFile(facts: CaseFacts, picked?: { told: number; fixed: number }): DatesOnFile {
+  const other = OTHER_SIDE[facts.caseType] ?? OTHER_SIDE.LTB_T6;
+  const theirs = inOneVoice(facts);
+  const inOrder = [...facts.events].sort((a, b) => a.date.localeCompare(b.date)).map((e) => ({ date: e.date, what: theirs(e.what) }));
   const clearly = inOrder.find(
-    ({ what }) => /^(?:the tenant|the plaintiff|i|we)\b/i.test(what) && tellsOtherSide(what, other) && other.test(what) && /\b(?:that|about)\b/i.test(what),
+    ({ what }) => /^the (?:tenant|plaintiff)\b/i.test(what) && tellsOtherSide(what, other) && other.test(what) && /\b(?:that|about)\b/i.test(what),
   );
   const last = inOrder.at(-1);
   const told = picked ? inOrder[picked.told - 1] : clearly;
   const fixed = picked ? inOrder[picked.fixed - 1] : last;
+  const lastFix = inOrder.findLast((e) => saysFixed(e.what));
   return {
     ...(told && tellsOtherSide(told.what, other) && (!clearly || told.date <= clearly.date) ? { told: told.date } : {}),
-    ...(fixed && saysFixed(fixed.what) ? { fixed: fixed.date } : {}),
+    ...(fixed && saysFixed(fixed.what) ? { fixed: lastFix!.date } : {}),
   };
 }

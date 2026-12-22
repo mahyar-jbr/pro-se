@@ -33,7 +33,7 @@ const kindOf = (input: ConverseCommandInput): Kind => {
 const guardDefaults: Partial<Record<Kind, (input: ConverseCommandInput) => unknown>> = {
   already: () => ({ questions: [] }),
   screen: () => ({ flag: "none" }),
-  lineCheck: () => ({ allow: true }),
+  lineCheck: () => ({ why: "", allow: true }),
 };
 
 function tool(input: unknown): ConverseCommandOutput {
@@ -375,7 +375,7 @@ describe("the other side sticks to the case (SB-131)", () => {
         const kind = kindOf(input);
         const text = input.messages?.[0]?.content?.[0]?.text ?? "";
         prompts.push({ kind, text });
-        if (kind === "lineCheck") return tool({ allow: allow(text.split("LINE:")[1]) });
+        if (kind === "lineCheck") return tool({ why: "", allow: allow(text.split("LINE:")[1]) });
         const next = said[Math.min(n++, said.length - 1)];
         if (next instanceof Error) throw next;
         return tool({ rest: false, ...next });
@@ -408,7 +408,7 @@ describe("the other side sticks to the case (SB-131)", () => {
       { facts: [1], text: "You bought the laptop from me on October 3, 2026, for $650 cash." },
     ]);
     expect(answer).toBe("You bought the laptop from me on October 3, 2026, for $650 cash.");
-    expect(written[1]).toContain('Your last answer was: "You bought the laptop from me as is on October 3, 2026, for $600." These aren\'t in the lines: as is, $600. Answer again');
+    expect(written[1]).toContain('Your last answer was: "You bought the laptop from me as is on October 3, 2026, for $600." These words aren\'t in the lines, so leave them out: as is, $600. Answer again');
     expect(checked).toHaveLength(1);
   });
 
@@ -422,19 +422,24 @@ describe("the other side sticks to the case (SB-131)", () => {
     expect([answer, written.length, checked.length]).toEqual([c.unknown, 2, 0]);
   });
 
-  it("has the line checked against its facts, with the people named", async () => {
+  it("has the line checked against the facts behind it and no others, with the people named", async () => {
     const said: Turn[] = [{ seq: 1, speaker: "other_side", text: "I don't agree with the amount the plaintiff is claiming.", questionId: "sc.other.amount_too_high" }];
-    const { answer, checked } = await ask(claim, [{ facts: [2], text: "I messaged you on October 7, 2026 that the laptop shuts down." }], (line) => !line.includes("the defendant messaged the plaintiff"), said);
+    const { answer, written, checked } = await ask(claim, [{ facts: [2], text: "I messaged you on October 7, 2026 that the laptop shuts down." }], (line) => !line.includes("the defendant messaged the plaintiff"), said);
     expect(answer).toBe(SC.unknown);
     expect(checked).toHaveLength(2);
+    expect(written[0]).toContain("\n3. the defendant don't agree with the amount the plaintiff is claiming.\n");
     expect(checked[0]).toBe(
-      "FACTS:\n1. October 7, 2026: The plaintiff messages the defendant that the laptop shuts down. (Exhibit 1: Message to the defendant)\n2. the defendant don't agree with the amount the plaintiff is claiming.\n\n" +
+      "FACTS:\n1. October 7, 2026: The plaintiff messages the defendant that the laptop shuts down. (Exhibit 1: Message to the defendant)\n\n" +
         "LINE:\n<<<\nthe defendant messaged the plaintiff on October 7, 2026 that the laptop shuts down.\n>>>",
     );
   });
 
-  it("can say again what it has already said, and nothing about it that's new", async () => {
-    const said: Turn[] = [{ seq: 1, speaker: "other_side", text: "We think what the tenant is asking for is too much for what happened.", questionId: "t6.other.amount_too_high" }];
+  it("can say a position it has taken again, and nothing about it that's new", async () => {
+    const said: Turn[] = [
+      { seq: 1, speaker: "other_side", text: "Good morning. I'm the representative for Example Property Management Ltd.", questionId: "t6.roll_call.landlord_present" },
+      { seq: 2, speaker: "other_side", text: "We think what the tenant is asking for is too much for what happened.", questionId: "t6.other.amount_too_high" },
+      { seq: 3, speaker: "other_side", text: "I'd have to check our records for that. I don't have the details with me today." },
+    ];
     const again = "We think what you are asking for is too much for what happened.";
     expect((await ask(facts, [{ facts: [3], text: again }], undefined, said)).answer).toBe(again);
     expect((await ask(facts, [{ facts: [3], text: `${again} Half would be fair.` }], undefined, said)).answer).toBe(T6.unknown);
@@ -453,11 +458,17 @@ describe("the other side sticks to the case (SB-131)", () => {
     expect((await ask(facts, [new Error("Timeout")])).answer).toBe(T6.unknown);
   });
 
-  /** The other side's positions, when the model picks these. */
-  async function positions(c: CaseFacts, pick: { ids: string[]; told: number; fixed: number } | Error) {
+  /** The other side's positions, when the model picks these. `offered` gets the list it picks from. */
+  async function positions(c: CaseFacts, pick: { ids: string[]; told: number; fixed: number } | Error, offered: string[] = []) {
     const p = c.caseType === "LTB_T6" ? "t6" : "sc";
     const before = c.caseType === "LTB_T6" ? "applicant_case" : "questions";
-    const nova = fakeNova({ ...ok, positions: () => (pick instanceof Error ? pick : { ...pick, ids: pick.ids.map((id) => `${p}.other.${id}`) }) });
+    const nova = fakeNova({
+      ...ok,
+      positions: (input) => {
+        offered.push(input.messages?.[0]?.content?.[0]?.text?.split("POSITIONS:")[1] ?? "");
+        return pick instanceof Error ? pick : { ...pick, ids: pick.ids.map((id) => `${p}.other.${id}`) };
+      },
+    });
     let step = openRound(c, { startPhase: before });
     const turns: Turn[] = [];
     while (!step.replies.some((r) => r.questionId === `${p}.respondent.handoff`)) {
@@ -481,13 +492,20 @@ describe("the other side sticks to the case (SB-131)", () => {
     expect(await positions(claim, { ids: ["first_contact"], told: 2, fixed: 0 })).toEqual(["My records show the plaintiff first raised this with me on October 7, 2026."]);
   });
 
-  it("names no date when the event it picks doesn't say so, and never says it was fixed", async () => {
-    expect(await positions(moved, { ids: ["first_told", "fixed_on"], told: 1, fixed: 3 })).toEqual(["We acted once we were told about the problem."]);
-    expect(await positions(moved, { ids: ["fixed_on"], told: 2, fixed: 3 })).toEqual([
-      "Our records show we were first told about the problem on June 9, 2026.",
-      "We booked a technician soon after we heard about it.",
-    ]);
+  it("names no date when the event it picks doesn't say so", async () => {
+    expect(await positions(moved, { ids: ["first_told"], told: 1, fixed: 0 })).toEqual(["We acted once we were told about the problem."]);
     expect(await positions(claim, { ids: ["first_contact"], told: 1, fixed: 0 })).toEqual(["I dealt with this once the plaintiff raised it with me."]);
+  });
+
+  it("says the problem was fixed only when an event says so, and isn't offered it otherwise", async () => {
+    const repaired: CaseFacts = { ...moved, events: [...moved.events, { date: "2026-11-20", what: "The leak is repaired." }] };
+    const [without, withIt]: string[][] = [[], []];
+    await positions(moved, { ids: ["amount_too_high"], told: 2, fixed: 3 }, without);
+    expect(without[0]).toContain("t6.other.amount_too_high");
+    expect(without[0]).not.toContain("t6.other.fixed_on");
+    expect(await positions(repaired, { ids: ["fixed_on"], told: 2, fixed: 4 }, withIt)).toEqual(["The problem was fixed on November 20, 2026."]);
+    expect(withIt[0]).toContain("t6.other.fixed_on");
+    expect(await positions(repaired, { ids: ["first_told", "fixed_on"], told: 2, fixed: 3 })).toEqual(["Our records show we were first told about the problem on June 9, 2026."]);
   });
 
   it("works the dates out by rule when the model fails", async () => {
@@ -511,7 +529,7 @@ describe("50 turns", () => {
       positions: brokenFirst(() => ({ ids: ["t6.other.first_told"], told: 1, fixed: 2 })),
       answer: brokenFirst(() => ({ facts: [2], text: "The heat worked again on December 14, 2026.", rest: true })),
       screen: brokenFirst(() => ({ flag: "none" })),
-      lineCheck: brokenFirst(() => ({ allow: true })),
+      lineCheck: brokenFirst(() => ({ why: "", allow: true })),
     });
     let userTurns = 0;
     while (userTurns < 50) {

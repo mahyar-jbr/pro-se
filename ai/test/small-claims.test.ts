@@ -197,7 +197,7 @@ describe("the model's prompts in a Small Claims round", () => {
     positions: { ids: ["sc.other.first_contact"], told: 2, fixed: 0 },
     answer: { facts: [2], text: "On September 15, 2026, you emailed me that no work had started.", rest: true },
     screen: { flag: "none" },
-    lineCheck: { allow: true },
+    lineCheck: { why: "", allow: true },
   };
   const tool = (input: unknown): ConverseCommandOutput =>
     ({
@@ -253,7 +253,7 @@ describe("fair answers in a Small Claims round (SB-127)", () => {
         : system.includes("You check one thing")
           ? judge
           : system.includes("You check one line")
-            ? { allow: true }
+            ? { why: "", allow: true }
             : { facts: [2], text: "On September 15, 2026, you emailed me that no work had started.", rest: true };
       return {
         output: { message: { role: "assistant", content: [{ toolUse: { toolUseId: "t", name: "answer", input: value as never } }] } },

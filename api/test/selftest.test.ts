@@ -26,7 +26,7 @@ const converse: ConverseFn = async (input) => {
         : system.includes("You screen one message")
           ? { flag: "none" }
           : system.includes("You check one line")
-            ? { allow: true }
+            ? { why: "", allow: true }
             : { facts: [2], text: "On November 10, 2026, we replied that a technician was booked for next week.", rest: false };
   return {
     output: { message: { role: "assistant", content: [{ toolUse: { toolUseId: "t", name: "answer", input: answer } }] } },

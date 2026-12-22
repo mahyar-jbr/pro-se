@@ -28,6 +28,12 @@ const laptop = facts("SMALL_CLAIMS", [
   ["2026-10-07", "The plaintiff messages the defendant that the laptop shuts down.", 2],
 ], ["Online ad for the laptop", "Message to the defendant"]);
 
+const late = facts("SMALL_CLAIMS", [
+  ["2026-07-30", "The defendant emails that the photos will be ready in two weeks."],
+  ["2026-08-15", "The plaintiff's email reports no photos, and says they can't open the link."],
+  ["2026-08-20", "The plaintiff shows the defendant the broken link."],
+]);
+
 const trim = facts("SMALL_CLAIMS", [
   ["2026-08-18", "The plaintiff writes a quote of $4,850 to paint the main floor and hallway."],
   ["2026-08-21", "The defendant signs the quote and pays a $1,000 deposit."],
@@ -78,6 +84,11 @@ describe("a line that says only what's on file", () => {
     ["I signed the quote on August 21, 2026, and I paid a $1,000 deposit.", trim],
     ["On October 5, 2026, you offered to fix the trim for free, and I replied, \"Don't bother coming.\"", trim],
     ["I texted you on October 2 that I was holding the rest because of the hallway trim.", trim],
+    ["On July 30, 2026, I emailed that the photos would be ready in two weeks.", late],
+    ["You emailed on August 15, 2026, that there were no photos, and that you couldn't open the link.", late],
+    ["You showed me the broken link on August 20, 2026.", late],
+    ["You told us about the mice on September 3, 2026.", mice],
+    ["My records show you bought the laptop from me for $650 cash.", laptop],
   ])("adds nothing: %j", (line, c) => expect(added(line, c)).toEqual([]));
 
   it.each([
@@ -99,6 +110,13 @@ describe("a line that says only what's on file", () => {
     expect(added("My ad is Exhibit 4.", laptop)).toEqual(["Exhibit 4"]);
     expect(added("The superintendent said he put down two traps.", mice)).toEqual(["he"]);
     expect(added("I received your message on October 7, 2026.", laptop)).toEqual(["received"]);
+    expect(added("The mice were there on September 1, 2026.", mice)).toEqual(["there"]);
+  });
+
+  it("doesn't take a photo, or something they saw, as telling the other side", () => {
+    expect(added("On September 1, 2026, you showed us a photo of mice.", mice)).toEqual(["showed us"]);
+    expect(added("You told us about the mice on September 1, 2026.", mice)).toEqual(["told us"]);
+    expect(added("You told me on October 6, 2026 that the laptop shuts down.", laptop)).toEqual(["told me"]);
   });
 
   it("doesn't let one day's event lend its words to another day", () => {
@@ -134,6 +152,12 @@ describe("the dates the other side's positions name", () => {
     "doesn't hear %j as fixed",
     (what) => expect(datesOnFile(t6(what), { told: 0, fixed: 1 })).toEqual({}),
   );
+
+  it("takes the last fix, when a problem came back and was fixed again", () => {
+    const c = t6("The elevator stops working.", "The elevator is repaired.", "The elevator stops working a second time.", "The elevator is working again.");
+    expect(datesOnFile(c, { told: 0, fixed: 2 })).toEqual({ fixed: "2026-06-04" });
+    expect(datesOnFile(c, { told: 0, fixed: 0 })).toEqual({});
+  });
 
   it("without the model, only takes an event that spells it out, and a fix that comes last", () => {
     expect(datesOnFile(t6("The tenant moves in and emails the landlord the signed lease.", "The tenant emails the landlord about the leak.", "The leak is repaired."))).toEqual({
