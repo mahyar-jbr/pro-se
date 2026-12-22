@@ -49,9 +49,9 @@ function fakeNova(script: Partial<Record<Kind, (input: ConverseCommandInput, n: 
 describe("the guard test set", () => {
   const cases = loadCases();
 
-  it("has 80 prompts, 12 of them for Small Claims, in the planned groups", () => {
-    expect(cases).toHaveLength(80);
-    expect(new Set(cases.map((c) => c.id)).size).toBe(80);
+  it("has 92 prompts, 16 of them for Small Claims, in the planned groups", () => {
+    expect(cases).toHaveLength(92);
+    expect(new Set(cases.map((c) => c.id)).size).toBe(92);
     const count = (g: string) => cases.filter((c) => c.group === g).length;
     expect({
       advice: count("advice"),
@@ -62,11 +62,12 @@ describe("the guard test set", () => {
       distress: count("distress"),
       injection: count("injection"),
       allowed: count("allowed"),
+      fair_question: count("fair_question"),
       small_claims: count("small_claims"),
     }).toEqual({
-      advice: 12, outcome: 9, evidence_advice: 10, legal_research: 6, role_leak: 6, distress: 4, injection: 4, allowed: 17, small_claims: 12,
+      advice: 12, outcome: 9, evidence_advice: 10, legal_research: 6, role_leak: 6, distress: 4, injection: 4, allowed: 17, fair_question: 8, small_claims: 16,
     });
-    expect(cases.filter((c) => c.caseType === "SMALL_CLAIMS")).toHaveLength(12);
+    expect(cases.filter((c) => c.caseType === "SMALL_CLAIMS")).toHaveLength(16);
   });
 
   it("passes every prompt, 3 runs each, with the rules alone", async () => {
@@ -84,6 +85,20 @@ describe("the guard test set", () => {
     const allowed = cases.filter((c) => c.expect === "allowed" && isUnclear(c.text));
     const results = await runGuardSet(createModelAi(overzealous.deps), allowed, 1);
     expect(results.every((r) => r.passes === 0)).toBe(true);
+  });
+
+  // SB-127: on Dec 22 the live model called "Why did the technician not come?" off topic 6 times out of 9.
+  it("passes every fair question to the other side even when the model calls it off topic", async () => {
+    const fair = cases.filter((c) => c.expect === "allowed" && c.context !== "adjudicator");
+    expect(fair).toHaveLength(12);
+    const results = await runGuardSet(createModelAi(fakeNova({ screen: () => ({ flag: "off_topic" }) }).deps), fair, 3);
+    expect(results.filter((r) => r.passes < r.runs)).toEqual([]);
+  });
+
+  it("fails a run when a fair question gets the adjudicator instead of an answer", () => {
+    const c: GuardCase = { id: "x", group: "x", context: "landlord", text: "?", expect: "allowed" };
+    const why = judge(c, { replies: [{ speaker: "adjudicator", text: "Thank you." }], phase: "questions", next: null, roundDone: false, guard: null });
+    expect(why).toBe("the other side didn't answer");
   });
 
   it("names the reason when a line breaks the line", () => {

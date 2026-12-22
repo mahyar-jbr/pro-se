@@ -240,6 +240,53 @@ describe("the model's prompts in a Small Claims round", () => {
   });
 });
 
+// SB-127: the same fairness as a T6 round, on the plaintiff's turn to question the defendant.
+describe("fair answers in a Small Claims round (SB-127)", () => {
+  const model = (screen: string, judge: object): ModelDeps => ({
+    converse: async (input) => {
+      const system = input.system?.[0]?.text ?? "";
+      const value = system.includes("You screen one message")
+        ? { flag: screen }
+        : system.includes("You check one thing")
+          ? judge
+          : system.includes("You check one line")
+            ? { allow: true }
+            : { text: "I planned to start in September." };
+      return {
+        output: { message: { role: "assistant", content: [{ toolUse: { toolUseId: "t", name: "answer", input: value as never } }] } },
+        usage: { inputTokens: 300, outputTokens: 10, totalTokens: 310 },
+        stopReason: "tool_use",
+        metrics: { latencyMs: 300 },
+        $metadata: {},
+      } as ConverseCommandOutput;
+    },
+    log: () => {},
+  });
+  const full = { answered: "yes", missing: "none" };
+
+  it("lets the defendant answer a question the model calls off topic", async () => {
+    const turns = turnsUpTo("sc.respondent.plaintiff_questions");
+    const step = await turnWithModel(claim, { phase: "respondent_case", turns }, "Why didn't you start the work?", model("off_topic", full));
+    expect(step.guard).toBeNull();
+    expect(step.replies.map((r) => [r.speaker, r.questionId])).toEqual([["other_side", undefined], ["adjudicator", "sc.closing.plaintiff"]]);
+  });
+
+  it("moves to the closings when the plaintiff has no question", async () => {
+    const turns = turnsUpTo("sc.respondent.plaintiff_questions");
+    const step = await turnWithModel(claim, { phase: "respondent_case", turns }, "No questions, Your Honour.", model("none", full));
+    expect(step.replies.map((r) => r.questionId)).toEqual(["sc.closing.plaintiff"]);
+  });
+
+  it("doesn't ask for a date the plaintiff already gave", async () => {
+    const turns = turnsUpTo("sc.applicant.when");
+    const wrong = model("none", { answered: "partly", missing: "date" });
+    const given = await turnWithModel(claim, { phase: "applicant_case", turns }, "On August 4, 2026.", wrong);
+    expect(given.replies[0].questionId).toBe("sc.applicant.defendant_part");
+    const missing = await turnWithModel(claim, { phase: "applicant_case", turns }, "It was last summer.", wrong);
+    expect(missing.replies[0].questionId).toBe("sc.followup.exact_date");
+  });
+});
+
 describe("the score for a Small Claims round", () => {
   it("keeps its four checks, each 0 to 25", async () => {
     const { turns } = play(claim);

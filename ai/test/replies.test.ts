@@ -191,6 +191,132 @@ describe("the landlord's side", () => {
   });
 });
 
+// SB-127: moments from FE's guest rounds on the live site, Dec 22. The fake model gives the verdicts
+// the live one gave that day, so each of these fails on the code from before.
+describe("fair answers are treated fairly (SB-127)", () => {
+  const STILL = "Is the problem still happening today? If it stopped, on what date?";
+  type Verdict = { answered: "yes" | "partly" | "no"; missing: "date" | "exhibit" | "detail" | "none" };
+  const messageOf = (input: ConverseCommandInput) => input.messages?.[0]?.content?.[0]?.text ?? "";
+  /** The verdict for one question, "yes" for the rest. */
+  const judging = (question: string, verdict: Verdict) => ({
+    judge: (input: ConverseCommandInput) => (messageOf(input).includes(question) ? verdict : { answered: "yes", missing: "none" }),
+  });
+  /** What came back after `answer` to "Is the problem still happening today?". */
+  const afterStillHappening = async (answer: string, verdict: Verdict) => {
+    const nova = fakeNova(judging(STILL, verdict));
+    const said = "The heat went off on November 3, 2026. That's in Exhibit 1.";
+    const { steps } = await play(nova.deps, [said, said, said, said, said, answer]);
+    expect(steps[5].replies[0].text).toBe(STILL);
+    return steps[6].replies[0].questionId;
+  };
+  const WRONG: Verdict[] = [
+    { answered: "no", missing: "date" },
+    { answered: "partly", missing: "date" },
+    { answered: "no", missing: "detail" },
+    { answered: "partly", missing: "none" },
+  ];
+
+  it.each(WRONG)("takes 'Yes, it is still cold.' as a full answer when the model says %j", async (verdict) => {
+    expect(await afterStillHappening("Yes, it is still cold.", verdict)).toBe("t6.applicant.effect");
+    expect(await afterStillHappening("Yes, it is still cold. We use space heaters.", verdict)).toBe("t6.applicant.effect");
+  });
+
+  it.each(WRONG)("doesn't ask for the date again after 'No, it stopped on December 14.' when the model says %j", async (verdict) => {
+    expect(await afterStillHappening("No, it stopped on December 14.", verdict)).toBe("t6.applicant.effect");
+  });
+
+  it("still asks for the date when the problem stopped and no date is given", async () => {
+    expect(await afterStillHappening("No, it stopped.", { answered: "partly", missing: "date" })).toBe("t6.followup.exact_date");
+  });
+
+  it("still asks which exhibit when a photo is named without its number", async () => {
+    const verdict: Verdict = { answered: "partly", missing: "exhibit" };
+    expect(await afterStillHappening("Yes, it is still cold. I have a photo.", verdict)).toBe("t6.followup.which_exhibit");
+  });
+
+  it("never asks for a date or an exhibit number the answer already gives", async () => {
+    const told = "When did you first tell the landlord about the problem, and how?";
+    const said = "I texted the property manager on November 3. That text is Exhibit 1.";
+    for (const verdict of [{ answered: "partly", missing: "date" }, { answered: "no", missing: "date" }, { answered: "partly", missing: "exhibit" }] as Verdict[]) {
+      const nova = fakeNova(judging(told, verdict));
+      const { steps } = await play(nova.deps, [said, said, said, said]);
+      expect(steps[3].replies[0].text).toBe(told);
+      expect(steps[4].replies[0].questionId).toBe("t6.applicant.landlord_response");
+    }
+  });
+
+  it("asks again only when an answer misses the question, not when it answers part of it", async () => {
+    const told = "When did you first tell the landlord about the problem, and how?";
+    const afterTold = async (answer: string, verdict: Verdict) => {
+      const said = "The heat went off on November 3, 2026. That's in Exhibit 1.";
+      const { steps } = await play(fakeNova(judging(told, verdict)).deps, [said, said, said, answer]);
+      expect(steps[3].replies[0].text).toBe(told);
+      return steps[4].replies[0].questionId;
+    };
+    // "Please answer the question first" is unfair to someone who just did.
+    expect(await afterTold("On November 3.", { answered: "partly", missing: "detail" })).toBe("t6.applicant.landlord_response");
+    expect(await afterTold("On November 3.", { answered: "partly", missing: "none" })).toBe("t6.applicant.landlord_response");
+    expect(await afterTold("They never listen to me.", { answered: "no", missing: "detail" })).toBe("t6.followup.answer_first");
+    expect(await afterTold("They never listen to me.", { answered: "no", missing: "none" })).toBe("t6.followup.answer_first");
+    expect(await afterTold("I sent a text.", { answered: "partly", missing: "date" })).toBe("t6.followup.exact_date");
+  });
+
+  it("asks again when the answer is about another exhibit than the one asked about", async () => {
+    const stock = "Yes, that is right. It is in Exhibit 4 from November 17.";
+    const ask = async (question: string, id: string, verdict: Verdict) => {
+      const turns: Turn[] = [{ seq: 1, speaker: "adjudicator", text: question, questionId: id }];
+      return (await turnWithModel(facts, { phase: "questions", turns }, stock, fakeNova(judging("Exhibit 1", verdict)).deps)).replies[0].text;
+    };
+    expect(await ask("I have a question for the tenant. What is the date on Exhibit 1?", "t6.questions.exhibit_date", { answered: "no", missing: "date" })).toBe(
+      "What was the exact date?",
+    );
+    // They did name an exhibit, so "Which exhibit shows that?" would sound like nobody listened.
+    for (const verdict of [{ answered: "no", missing: "exhibit" }, { answered: "partly", missing: "detail" }] as Verdict[]) {
+      expect(await ask("Who made Exhibit 1, and when?", "t6.questions.exhibit_who", verdict)).toBe(
+        "Let me ask that again. Please answer the question first, then add anything else.",
+      );
+    }
+  });
+
+  describe("questions for the landlord's side", () => {
+    const FAIR = ["Why did the technician not come?", "Why did it take until December 14 to fix the heat?"];
+
+    it.each(FAIR)("lets the landlord's side answer %j even when the model calls it off topic", async (question) => {
+      const nova = fakeNova({ ...ok, screen: () => ({ flag: "off_topic" }), answer: () => ({ text: "I'd have to check our records for that." }) });
+      const { steps } = await play(nova.deps, [question], "respondent_case");
+      expect(steps[1].guard).toBeNull();
+      expect(steps[1].replies[0]).toEqual({ speaker: "other_side", text: "I'd have to check our records for that." });
+      expect(steps[1].replies[1].questionId).toBe("t6.questions.landlord_asks");
+    });
+
+    it("tells the model the person was just invited to ask, and only then", async () => {
+      const systems: string[] = [];
+      const nova = fakeNova({ ...ok, screen: (input) => (systems.push(input.system?.[0]?.text ?? ""), { flag: "none" }), answer: () => ({ text: "We booked a technician." }) });
+      await play(nova.deps, [FAIR[0]], "respondent_case");
+      await play(nova.deps, ["Can you repeat the question?"], "applicant_case");
+      expect(systems).toHaveLength(2);
+      expect(systems[0]).toContain("The adjudicator just asked if they have any questions for the landlord's representative.");
+      expect(systems[1]).not.toContain("just asked if they have any questions");
+    });
+
+    it("keeps the advice and crisis rules as they are", async () => {
+      const nova = fakeNova({ ...ok, screen: () => ({ flag: "advice_request" }) });
+      const advice = (await play(nova.deps, ["Is it worth pushing for more money?"], "respondent_case")).steps[1];
+      expect(advice).toMatchObject({ guard: "advice_request", referral: { kind: "legal_help" } });
+      const crisis = (await play(nova.deps, ["I'm thinking about hurting myself."], "respondent_case")).steps[1];
+      expect(crisis).toMatchObject({ guard: "distress", referral: { kind: "crisis" } });
+      expect(nova.calls).toEqual(["screen"]);
+    });
+
+    it("moves on after 'No, I don't have any questions.', with no made-up answer", async () => {
+      const nova = fakeNova({ ...ok, answer: () => ({ text: "We stand by our records." }) });
+      const { steps } = await play(nova.deps, ["No, I don't have any questions."], "respondent_case");
+      expect(steps[1].replies.map((r) => r.questionId)).toEqual(["t6.questions.landlord_asks", "t6.questions.other_contact"]);
+      expect(nova.calls).not.toContain("answer");
+    });
+  });
+});
+
 describe("50 turns", () => {
   it("stays schema-valid when every first answer from Nova is broken and the retry works", async () => {
     let attempt = 0;
