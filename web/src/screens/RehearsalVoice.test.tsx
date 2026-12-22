@@ -1,5 +1,5 @@
 /** Tests for the voice loop, with fake speech engines. */
-import { act, cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, createEvent, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import type { TurnReq } from "../../../api/contract";
@@ -845,6 +845,265 @@ describe("from Stop to the reply", () => {
       await userEvent.keyboard(" ");
       expect(FakeRecognition.instances).toHaveLength(mics + 1);
     });
+
+    describe("when an answer doesn't send", () => {
+      const notSent = () => screen.findByRole("alert", { name: "Your answer wasn't sent" });
+      const failed = () => Response.json({ error: { code: "server_error", message: "Something went wrong on our side. Try again in a minute." } }, { status: 500 });
+      const usedUp = () => Response.json({ error: { code: "rate_limited", message: "You've practised a lot today. Come back tomorrow." } }, { status: 429 });
+      const by = {
+        voice: async () => {
+          const rec = await speakUp("I'm the tenant.");
+          mic().focus();
+          await userEvent.keyboard(" ");
+          await settle(rec);
+        },
+        typing: async () => {
+          await press("Type instead");
+          await userEvent.type(box(), "I'm the tenant.");
+          await press("Send answer");
+        },
+      };
+
+      it.each(["voice", "typing"] as const)("you're on Try again when it fails too, and on where you answer when it works, by %s", async (how) => {
+        let reply = gate();
+        let ok = false;
+        await setup({ turn: async () => (await reply.opened, ok ? undefined : failed()) });
+        await startRound();
+        await by[how]();
+        reply.open();
+        await notSent();
+        for (ok of [false, false, true]) {
+          reply = gate();
+          await press("Try again");
+          expect(screen.queryByRole("alert")).toBeNull();
+          expect(document.activeElement).toBe(document.body); // the button went with its notice
+          reply.open();
+          if (ok) break;
+          await notSent();
+          expect(document.activeElement).toBe(screen.getByRole("button", { name: "Try again" }));
+        }
+        await vi.waitFor(() => expect(document.activeElement).toBe(how === "voice" ? mic() : box()));
+        expect(turns).toHaveLength(4);
+      });
+
+      it("you're on what it says when it can't be tried again", async () => {
+        let reply = failed;
+        await setup({ turn: () => reply() });
+        await startRound();
+        await by.typing();
+        await notSent();
+        reply = usedUp;
+        await press("Try again");
+        const notice = await screen.findByText("You've practised a lot today. Come back tomorrow.");
+        expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+        expect(document.activeElement).toBe(notice.closest("section"));
+      });
+
+      it("you stay where you were, or where you went meanwhile", async () => {
+        let reply = gate();
+        await setup({ turn: async () => (await reply.opened, failed()) });
+        await startRound();
+        await by.voice();
+        reply.open();
+        await notSent();
+        expect(document.activeElement).toBe(mic());
+        reply = gate();
+        await press("Try again");
+        const more = screen.getByRole("button", { name: "More" });
+        more.focus();
+        reply.open();
+        await notSent();
+        expect(document.activeElement).toBe(more);
+      });
+    });
+
+    it("a reply leaves you in a sheet you opened while you waited", async () => {
+      const reply = gate();
+      await setup({ typed: true, turn: () => reply.opened });
+      await startRound();
+      await userEvent.type(box(), "I'm the tenant.{Enter}");
+      await press("More");
+      const sheet = await screen.findByRole("dialog", { name: "More" });
+      const at = document.activeElement;
+      expect(sheet.contains(at)).toBe(true);
+      reply.open();
+      await screen.findByText("I'm the tenant.", { selector: ".sb-turn__text" });
+      expect(document.activeElement).toBe(at);
+      await userEvent.keyboard("{Escape}");
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "More" }));
+    });
+  });
+});
+
+describe("a double tap", () => {
+  /** The browser's clock, in ms, and where the finger is: over the mic, which Keep practising sits on top of. */
+  let clockMs: number;
+  const finger = { clientX: 195, clientY: 750 };
+  beforeEach(() => void (clockMs = 5_000));
+
+  /** One tap by a finger, on what's under it. False when the page keeps it from doing what it usually does, such as follow a link. */
+  async function touch(el: Element, tapped: MouseEventInit = {}) {
+    const click = createEvent.click(el, { detail: 1, ...finger, ...tapped });
+    Object.defineProperty(click, "timeStamp", { value: clockMs });
+    let followed = true;
+    await act(async () => void (followed = fireEvent(el, click)));
+    return followed;
+  }
+  const later = (ms: number) => void (clockMs += ms);
+  const button = (name: string) => screen.getByRole("button", { name });
+  const listening = () => mic().getAttribute("aria-pressed") === "true";
+  const mics = () => FakeRecognition.instances.length;
+
+  async function open(opts?: Parameters<typeof setup>[0]) {
+    await setup(opts);
+    await startRound();
+    await screen.findByRole("button", { name: "Start answering" });
+  }
+  /** Your answer, with the mic still open. */
+  async function answering(...heard: [string?]) {
+    await touch(mic());
+    if (heard[0]) act(() => FakeRecognition.latest.hear(heard[0]!));
+    later(5_000);
+  }
+
+  it.each([
+    [120, "in the same spot", finger],
+    [480, "in the same spot", finger],
+    [250, "at its other edge", { clientX: 225, clientY: 770 }],
+  ])("opens the mic and leaves it open: %d ms apart, %s", async (gap, _, second) => {
+    await open();
+    await touch(mic());
+    later(gap);
+    await touch(mic(), second);
+    expect(listening()).toBe(true);
+    later(gap); // and a third
+    await touch(mic());
+    expect(listening()).toBe(true);
+    expect(mics()).toBe(1);
+    later(600);
+    await touch(mic()); // this one is Stop
+    expect(listening()).toBe(false);
+  });
+
+  it("stops the mic once, when nothing was heard", async () => {
+    await open();
+    await answering();
+    await touch(mic());
+    later(250);
+    expect(micIsOff()).toBe(false); // the browser let the mic go at once
+    await touch(mic());
+    expect(listening()).toBe(false);
+    expect(mics()).toBe(1);
+    expect(screen.getByText("We didn't catch that. Try again, or type your answer.")).toBeTruthy();
+    later(600);
+    await touch(mic());
+    expect(listening()).toBe(true);
+  });
+
+  it("stops the mic once, when the answer couldn't be sent: it's still there, with Try again", async () => {
+    await open({ turn: () => Promise.reject(new TypeError("Failed to fetch")) });
+    await answering("I'm the tenant.");
+    await touch(mic());
+    await screen.findByRole("button", { name: "Try again" });
+    later(250);
+    await touch(mic());
+    expect(listening()).toBe(false);
+    expect(mics()).toBe(1);
+    expect(button("Try again")).toBeTruthy();
+    expect(yourWords()).toBe("I'm the tenant.");
+  });
+
+  it("on Keep practising doesn't open the mic under it", async () => {
+    await open();
+    await userEvent.click(button("Pause the round"));
+    await touch(await screen.findByRole("button", { name: "Keep practising" }));
+    later(250);
+    await touch(mic(), { clientX: 200, clientY: 745 });
+    expect(mics()).toBe(0);
+    later(600);
+    await touch(mic());
+    expect(listening()).toBe(true);
+  });
+
+  it("on Pause pauses the round, and it stays paused", async () => {
+    await open();
+    const place = { clientX: 306, clientY: 28 };
+    await touch(button("Pause the round"), place);
+    const sheet = await screen.findByRole("dialog", { name: "Your practice is paused" });
+    later(250);
+    await touch(sheet.previousElementSibling!, place); // the shade around the sheet, which closes it
+    expect(button("Pause the round").getAttribute("aria-pressed")).toBe("true");
+    later(600);
+    await touch(sheet.previousElementSibling!, place);
+    expect(button("Pause the round").getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("beside an open dialog closes it, and doesn't open the mic behind it", async () => {
+    await open();
+    await userEvent.click(button("Leave the round"));
+    const dialog = await screen.findByRole("dialog", { name: "Leave this round?" });
+    await touch(dialog.previousElementSibling!);
+    later(250);
+    await touch(mic());
+    expect(mics()).toBe(0);
+    await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("on a link follows it once", async () => {
+    await open();
+    await answering("Should I bring my lease?");
+    await touch(mic());
+    const link = within(await screen.findByRole("note", { name: "Free legal help" })).getAllByRole("link")[0]!;
+    link.addEventListener("click", (e) => e.preventDefault(), { once: true }); // jsdom has nowhere to go
+    later(5_000);
+    const followed = vi.fn();
+    link.addEventListener("click", followed);
+    await touch(link, { clientX: 120, clientY: 400 });
+    later(250);
+    expect(await touch(link, { clientX: 120, clientY: 400 })).toBe(false);
+    expect(followed).toHaveBeenCalledTimes(1);
+  });
+
+  it("isn't a tap that did nothing, then the next one: the mic answers as soon as it's on", async () => {
+    const speech = await setup({ manualSpeech: true });
+    await startRound();
+    await vi.waitFor(() => expect(speech.isSpeaking()).toBe(true));
+    await touch(mic());
+    expect(speech.isSpeaking()).toBe(true);
+    act(() => speech.finish());
+    await screen.findByRole("button", { name: "Start answering" });
+    later(150);
+    await touch(mic());
+    expect(listening()).toBe(true);
+  });
+
+  it("isn't two quick taps on two buttons: Skip, then the mic", async () => {
+    const speech = await setup({ manualSpeech: true });
+    await startRound();
+    await vi.waitFor(() => expect(speech.isSpeaking()).toBe(true));
+    await touch(button("Skip"), { clientX: 250, clientY: 750 });
+    later(200);
+    await touch(mic());
+    expect(listening()).toBe(true);
+  });
+
+  it("isn't two presses of a key, which some browsers give a place: both count", async () => {
+    await open();
+    await touch(mic(), { detail: 0 });
+    later(200);
+    await touch(mic(), { detail: 0 });
+    expect(mics()).toBe(1);
+    expect(listening()).toBe(false);
+  });
+
+  it("has a held key as its twin: Enter held on the mic opens it once", async () => {
+    await open();
+    mic().focus();
+    await userEvent.keyboard("{Enter>8/}");
+    expect(listening()).toBe(true);
+    expect(mics()).toBe(1);
+    await userEvent.keyboard("{Enter}");
+    expect(listening()).toBe(false);
   });
 });
 
