@@ -10,7 +10,8 @@ import { DayNight } from "./DayNight";
 import { markMove } from "../lib/nav";
 import { OfflineLine } from "./notices";
 
-type Back = { label: string; to: string } | { label: string; onClick: () => void };
+/** `inWords` puts the label itself on a button in place of the arrow, where leaving ends something. */
+type Back = { label: string; to: string } | { label: string; onClick: () => void; inWords?: boolean };
 
 /**
  * The top of a screen: a way back or the brand, where you are, and at most two tools.
@@ -29,14 +30,14 @@ export function AppBar(props: { back?: Back; brand?: ReactNode; title?: ReactNod
           ) : (
             <button
               type="button"
-              className="sb-icon-btn sb-appbar__back"
-              aria-label={back.label}
+              className={back.inWords ? "sb-btn sb-btn--secondary sb-appbar__words" : "sb-icon-btn sb-appbar__back"}
+              aria-label={back.inWords ? undefined : back.label}
               onClick={() => {
                 markMove("back");
                 back.onClick();
               }}
             >
-              <ArrowLeft className="sb-icon" />
+              {back.inWords ? back.label : <ArrowLeft className="sb-icon" />}
             </button>
           )
         ) : (

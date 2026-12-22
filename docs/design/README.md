@@ -112,7 +112,8 @@ Three faces, each with one job. All are open-licensed and self-hosted from npm (
 - Key screens open on a cover (`Masthead`): the case, a round, between rounds, My cases, the landing page. Forms, like New case, open on a plain page. The first card under a cover may lift onto its edge by `space-7`.
 - The record has a 52px timecode margin set off by a hairline; every turn's text starts at the same edge, and notices that arrive in a round sit in that text column.
 - One thing pins to the bottom of a screen at a time: the `AnswerDock` in a round, or an `ActionBar` where a screen ends in one decision. On a laptop an `ActionBar` sits where its content ends instead, with its buttons at their own width. The question to answer, or the words being spoken, always sit above the dock, never under it. Both pad themselves for the phone's safe area. Keep the focused element clear of them.
-- The main action sits in the bottom half of the screen, in reach of a thumb. The app bar holds only going back and small tools.
+- Only a round pins something to the top on a phone: its bar, on the cover's own cloth, because Pause and **End the round** are promises that have to be one tap away.
+- The main action sits in the bottom half of the screen, in reach of a thumb. The app bar holds only going back and small tools. In a round, going back ends something, so the arrow gives way to a button that says so: **End the round**.
 
 ## Shape, borders and depth
 
@@ -198,7 +199,7 @@ Most people will practise on a phone, often in bed the night before. The phone i
 - **Fields:** 16px or larger so nothing zooms; real `autocomplete`, `inputmode` and `enterkeyhint` values ("send" on the answer composer, "next" through the new-case form, "done" on its last field); `autocapitalize="sentences"` on answers.
 - **Touch:** every control has `touch-action: manipulation`, so taps answer at once; the grey tap flash is off because every control draws its own pressed state; control labels can't be selected or long-pressed into a callout. Text people read stays selectable.
 - **Scrolling:** `overscroll-behavior: none` on the page, so a pull can't reload the page in the middle of an answer. Sheets and the transcript keep their scroll to themselves. Each new page opens at its top; back and forward return to the place you left. A case's tabs share one page, so when you change tab they stay where they are, or come back to the top of the window if you were below them. A page that slides in from the side is cut at the screen's edge.
-- **Gestures:** the browser's back gesture and Android's Back do exactly what the back button does. During a round, Back opens "Leave the round?" instead of leaving; push a history entry when the round starts so the gesture has something to undo. Sheets close with a downward swipe.
+- **Gestures:** the browser's back gesture and Android's Back do exactly what the back button does. During a round, Back opens "Leave this round?" instead of leaving; push a history entry when the round starts so the gesture has something to undo. Sheets close with a downward swipe.
 - **Staying awake:** hold a screen wake lock for the length of a round (the Screen Wake Lock API), so the phone doesn't lock in the middle of a long answer.
 - **Interruptions:** when the page goes to the background (a call, the app switcher, the screen locking), stop listening, pause the round and keep any words already heard. Coming back shows the paused round with **Keep practising**; the words are still in the record, and the mic goes on from them.
 - **Speech out loud:** iPhone only lets a page speak after a tap. Speak an empty utterance inside the **Start round** tap, so every reply after it can be read aloud.
