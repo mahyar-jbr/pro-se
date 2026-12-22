@@ -4,7 +4,8 @@
  * line in the cover's index turns the page over at the spine; going back, the page returns from
  * the left. Focus moves to the new page, and with reduced motion the page changes at once. On a
  * laptop the binder lies open: the cover on the left, its index the way in, and the section on the
- * right. While the PDF is made, the page edges riffle; when it's ready, a slip by the button says so.
+ * right, with Download PDF and Print above it, in view as the page opens. While the PDF is made, the
+ * page edges riffle; when it's ready, a slip by the button says so.
  * Printed, every page comes out in order, with no tabs and no turning.
  */
 import { useEffect, useRef, useState, type AnimationEvent, type KeyboardEvent, type ReactNode, type SubmitEvent } from "react";
@@ -431,11 +432,19 @@ export function Pack() {
 
   return (
     <div className="pack">
-      <Masthead
-        bar={<AppBar back={{ label: "Back to the case", to: `/cases/${c.id}/practice` }} title="Hearing pack" subtitle={c.title} />}
-      >
-        <h1 className="sb-masthead__title">Hearing pack</h1>
-        <p className="sb-masthead__lead">Your timeline, your exhibit list and your notes on one page, to have with you on the day.</p>
+      <Masthead bar={<AppBar back={{ label: "Back to the case", to: `/cases/${c.id}/practice` }} title={c.title} />}>
+        <div className="pack__top">
+          <div>
+            <h1 className="sb-masthead__title">Hearing pack</h1>
+            <p className="sb-masthead__lead">Your timeline, your exhibit list and your notes on one page, to have with you on the day.</p>
+          </div>
+          {wide && (
+            <div className="pack__acts">
+              <div className="pack__buttons">{actions}</div>
+              {result}
+            </div>
+          )}
+        </div>
       </Masthead>
 
       <div className="page pack__body">
@@ -494,13 +503,6 @@ export function Pack() {
             ))}
           </div>
         </article>
-
-        {wide && (
-          <div className="pack__acts">
-            {actions}
-            {result}
-          </div>
-        )}
       </div>
 
       {!wide && (
