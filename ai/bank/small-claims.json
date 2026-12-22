@@ -8,7 +8,8 @@
     "details.defendantName": "The defendant's name, as on the claim, if the user gave one",
     "timeline.first.date": "The date of the earliest approved event",
     "timeline.last.date": "The date of the latest approved event",
-    "exhibit.number": "The number of an exhibit the hearing logic picks, one the user hasn't mentioned yet if possible"
+    "exhibit.withoutDate": "The number of an exhibit whose date the user hasn't given, one they haven't mentioned yet if possible. When they've given every date, the question is left out",
+    "exhibit.withoutMaker": "The number of an exhibit the user hasn't said who made, one they haven't mentioned yet if possible. When they've said it for all of them, the question is left out"
   },
   "sources": {
     "trial-steps": {
@@ -194,7 +195,7 @@
       "kind": "question",
       "expects": "answer",
       "text": "I have a question for the plaintiff. What is the date on Exhibit {exhibitNumber}?",
-      "slots": { "exhibitNumber": "exhibit.number" },
+      "slots": { "exhibitNumber": "exhibit.withoutDate" },
       "fallback": "I have a question for the plaintiff. Do you have any documents that show the dates you mentioned?",
       "source": "trial-steps"
     },
@@ -205,7 +206,7 @@
       "kind": "question",
       "expects": "answer",
       "text": "Who made Exhibit {exhibitNumber}, and when?",
-      "slots": { "exhibitNumber": "exhibit.number" },
+      "slots": { "exhibitNumber": "exhibit.withoutMaker" },
       "fallback": "Who made the documents you mentioned, and when?",
       "source": "trial-steps"
     },

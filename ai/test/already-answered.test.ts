@@ -8,7 +8,7 @@ import { getBank } from "../src/bank.ts";
 import { countLeftOut, openRound, turn } from "../src/hearing.ts";
 import { turnWithModel, type ModelDeps } from "../src/replies.ts";
 import { scoreRound } from "../src/score.ts";
-import { holdsAnswer, leavesOutExhibit, sentences } from "../src/text.ts";
+import { holdsAnswer, leavesOutExhibit, saysOfExhibit, sentences } from "../src/text.ts";
 
 const heat: CaseFacts = {
   caseType: "LTB_T6",
@@ -27,6 +27,8 @@ const claim: CaseFacts = {
   events: [{ date: "2026-08-04", what: "The plaintiff pays a $2,400 deposit for a kitchen renovation.", exhibitNumber: 1 }],
   exhibits: [1, 2, 3].map((n) => ({ number: n, title: `Exhibit title ${n}` })),
 };
+
+const numbers = (facts: CaseFacts) => facts.exhibits.map((e) => e.number);
 
 const LAPTOP =
   "I filed because my apartment had no heat for weeks. On November 3 I texted the property manager, that is Exhibit 1. On November 12 I took a photo of the thermostat and it was 15 degrees. The city inspected later that month and said the heating was not working.";
@@ -370,7 +372,7 @@ describe("a correction later in the round", () => {
   it("can't be contradicted by any line: the adjudicator's lines carry only names, file numbers and exhibit numbers", () => {
     for (const caseType of ["LTB_T6", "SMALL_CLAIMS"] as const) {
       const fields = getBank(caseType).items.filter((i) => i.speaker === "adjudicator").flatMap((i) => Object.values(i.slots));
-      for (const f of fields) expect(["details.fileNumber", "details.unitAddress", "details.plaintiffName", "details.defendantName", "exhibit.number"]).toContain(f);
+      for (const f of fields) expect(["details.fileNumber", "details.unitAddress", "details.plaintiffName", "details.defendantName", "exhibit.withoutDate", "exhibit.withoutMaker"]).toContain(f);
     }
   });
 });
@@ -407,15 +409,15 @@ describe("the score when questions are left out", () => {
     const bank = getBank("SMALL_CLAIMS");
     const { deps } = model({ hears: { "When did it happen": /paid it on/, "What did the defendant do": /never started/, "How much money": /claiming \$/ } });
     const { turns } = await play(claim, deps, (id) => (id === "sc.applicant.opening" ? CLAIM_OPENING : "On August 4, 2026 I paid the deposit, that's Exhibit 1."));
-    expect(countLeftOut(bank, turns)).toBe(3);
+    expect(countLeftOut(bank, turns, numbers(claim))).toBe(3);
     expect((await score(turns, "SMALL_CLAIMS", claim.exhibits)).checks.time).toBe(25);
   });
 
   it("gives no credit for lines a round never reached", async () => {
     const bank = getBank("LTB_T6");
     // Started at the landlord's side, or ended early.
-    expect(countLeftOut(bank, (await play(heat, model().deps, says(PHONE), { startPhase: "respondent_case" })).turns)).toBe(0);
-    expect(countLeftOut(bank, (await play(heat, model().deps, says(PHONE), { max: 4 })).turns)).toBe(0);
+    expect(countLeftOut(bank, (await play(heat, model().deps, says(PHONE), { startPhase: "respondent_case" })).turns, numbers(heat))).toBe(0);
+    expect(countLeftOut(bank, (await play(heat, model().deps, says(PHONE), { max: 4 })).turns, numbers(heat))).toBe(0);
     // Cut off by the turn limit, in the middle of the tenant's side.
     const turns: Turn[] = [];
     for (let i = 0; i < LIMITS.userTurnsPerRound - 1; i++) {
@@ -424,13 +426,13 @@ describe("the score when questions are left out", () => {
     }
     const end = turn(heat, { phase: "applicant_case", turns }, "We were cold.");
     expect(end.roundDone).toBe(true);
-    expect(countLeftOut(bank, [...turns, { seq: 40, speaker: "user", text: "We were cold." }, ...end.replies.map((r, i) => ({ seq: 41 + i, ...r }))])).toBe(0);
+    expect(countLeftOut(bank, [...turns, { seq: 40, speaker: "user", text: "We were cold." }, ...end.replies.map((r, i) => ({ seq: 41 + i, ...r }))], numbers(heat))).toBe(0);
   });
 
   it("gives no credit for a jump the person's words don't explain", () => {
     const line = (id: string): Turn => ({ seq: 1, speaker: "adjudicator", text: getBank("LTB_T6").items.find((i) => i.id === id)!.text, questionId: id });
     const said = (text: string): Turn => ({ seq: 2, speaker: "user", text });
-    const jump = (words: string) => countLeftOut(getBank("LTB_T6"), [line("t6.applicant.problem"), said(words), line("t6.applicant.told_landlord")]);
+    const jump = (words: string) => countLeftOut(getBank("LTB_T6"), [line("t6.applicant.problem"), said(words), line("t6.applicant.told_landlord")], numbers(heat));
     expect(jump("There's no heat.")).toBe(0);
     expect(jump("There's been no heat since November 3.")).toBe(1);
   });
@@ -462,6 +464,145 @@ describe("the adjudicator's own questions about exhibits", () => {
       "I have a question for the tenant. What is the date on Exhibit 1?",
       "Who made Exhibit 1, and when?",
     ]);
+  });
+
+  // From FE's Small Claims round on dev, Dec 22: this answer gave every date and every maker, and the
+  // judge then asked "What is the date on Exhibit 1?" and "Who made Exhibit 1, and when?".
+  const EVERY_ONE =
+    "Exhibit 2 is my quote, dated August 18, 2026, which Casey signed on August 21. Exhibit 1 is my invoice, dated September 14, 2026. Exhibit 3 is our text messages from September 13 to October 5, 2026. Exhibit 4 is my letter asking for payment, dated October 20, 2026.";
+  const painter: CaseFacts = { ...claim, exhibits: [1, 2, 3, 4].map((n) => ({ number: n, title: `Exhibit title ${n}` })) };
+  const trial = (documents: string, facts = painter) =>
+    play(facts, model().deps, (id) =>
+      id === "sc.applicant.documents" ? documents : id === "sc.questions.exhibit_who" ? "I made it, on September 14, 2026." : "It was September 12, 2026.",
+    );
+
+  it("are left out once the person has dated every exhibit and said who made each one", async () => {
+    const { asked, turns } = await trial(EVERY_ONE);
+    expect([asked("exhibit_date"), asked("exhibit_who")]).toEqual([0, 0]);
+    // The defendant's question is the last one before the defendant's side.
+    const at = turns.findIndex((t) => t.questionId === "sc.questions.first_contact");
+    expect(turns[at + 2].questionId).toBe("sc.respondent.handoff");
+    expect((await trial("I have some documents.")).asked("exhibit_date")).toBe(1);
+  });
+
+  it("are about the exhibit where something is still missing", async () => {
+    const lines = async (documents: string) => (await trial(documents)).turns.filter((t) => t.questionId?.includes("exhibit_")).map((t) => t.text);
+    // The next answer starts "It was September 12, 2026.", which is about the amount, not Exhibit 4.
+    const noDate = EVERY_ONE.replace(", dated October 20, 2026", "");
+    expect(await lines(noDate)).toEqual(["I have a question for the plaintiff. What is the date on Exhibit 4?"]);
+    const noMaker = EVERY_ONE.replace("my invoice", "an estimate");
+    expect(await lines(noMaker)).toEqual(["Who made Exhibit 1, and when?"]);
+  });
+
+  it("count toward the score when they're left out, like any question already answered", async () => {
+    const { turns } = await trial(EVERY_ONE);
+    expect(countLeftOut(getBank("SMALL_CLAIMS"), turns, numbers(painter))).toBe(2);
+    // Asked, so nothing was left out.
+    expect(countLeftOut(getBank("SMALL_CLAIMS"), (await trial("I have some documents.")).turns, numbers(painter))).toBe(0);
+    // A case with no exhibits is asked in general, and a round that skips the question has no credit for it.
+    expect((await trial("I have no documents.", { ...claim, exhibits: [] })).asked("exhibit_date")).toBe(1);
+    expect(countLeftOut(getBank("SMALL_CLAIMS"), turns, [])).toBe(0);
+  });
+
+  it("know what was said about an exhibit: in its own sentence, or in the one next to it that points there", () => {
+    const date = (text: string, n = 1) => saysOfExhibit("date", n, sentences(text));
+    const maker = (text: string, n = 1) => saysOfExhibit("maker", n, sentences(text));
+    for (const said of [
+      "Exhibit 1 is dated November 3.",
+      "I texted them on November 3. That's Exhibit 1.",
+      "This is Exhibit 1. It's from November 3.",
+      "Exhibits 1 and 2 are from November 3.",
+      "Exhibit 1 is from November 3 and Exhibit 2 is from November 10.",
+      "Exhibit 1 is a photo. I took it on November 12.",
+      "Exhibit 1 is our texts. They're from November 3 to November 10.",
+    ]) expect(date(said), said).toBe(true);
+    for (const said of [
+      "Exhibit 1 is my text.",
+      "It went off on November 3. Exhibit 1 is a photo.",
+      "Exhibit 1 is a photo. The heat went off on November 3.",
+      "Exhibit 2 is dated November 3.",
+      // One date, two exhibits: whose is it?
+      "Exhibit 1 is the text and Exhibit 2 is the reply from November 10.",
+      "On November 3 I sent Exhibit 2. That's a reply to Exhibit 1.",
+      "Exhibit 1 is a photo. I texted them on November 3.",
+      "Exhibit 1 is a photo. They came on November 10.",
+    ]) expect(date(said), said).toBe(false);
+    for (const said of [
+      "Exhibit 1 is my text.",
+      "Exhibit 1 is the city's report.",
+      "I took the photo in Exhibit 1.",
+      "I texted the property manager. That's Exhibit 1.",
+      "Exhibit 1 is a letter written by the landlord.",
+      "This is Exhibit 1. I made it on November 17.",
+      "Exhibit 1 is a text. Casey sent it on October 2.",
+    ]) expect(maker(said), said).toBe(true);
+    for (const said of ["Exhibit 1 is a photo.", "Exhibit 1 is a photo. I texted them on November 3.", "It's Exhibit 1.", "That's in Exhibit 1.", "Exhibit 2 is my text.", "What's Exhibit 1?"]) expect(maker(said), said).toBe(false);
+  });
+
+  it("don't count what the person asked, or a message the guard stopped", async () => {
+    const lines = async (documents: string) => (await trial(documents)).turns.filter((t) => t.questionId?.includes("exhibit_date")).map((t) => t.text);
+    expect(await lines(EVERY_ONE.replace("dated September 14, 2026.", "right?") + " Is Exhibit 1 dated September 14, 2026?")).toEqual([
+      "I have a question for the plaintiff. What is the date on Exhibit 1?",
+    ]);
+    const turns: Turn[] = [
+      { seq: 1, speaker: "adjudicator", text: "Which documents show what you've told me?", questionId: "sc.applicant.documents" },
+      { seq: 2, speaker: "user", text: `${EVERY_ONE} Will I win?` },
+      { seq: 3, speaker: "adjudicator", text: "I can't give advice in this trial. Let's go back to the question." },
+      { seq: 4, speaker: "adjudicator", text: "Which documents show what you've told me?", questionId: "sc.applicant.documents" },
+      { seq: 5, speaker: "user", text: "Just the invoice." },
+      { seq: 6, speaker: "other_side", text: "When did you first contact me about it, and how?", questionId: "sc.questions.first_contact" },
+    ];
+    expect(turn(painter, { phase: "questions", turns }, "On September 30.").replies[0].text).toBe("I have a question for the plaintiff. What is the date on Exhibit 1?");
+  });
+});
+
+describe("after 'Let me ask that again', the question itself comes back (SB-126)", () => {
+  const REASK = "Let me ask that again. Please answer the question first, then add anything else.";
+  // FE's round again: the answer was about the amount, and the question was never repeated.
+  const PART = "What did the defendant do, or not do, that led to this claim?";
+  const MISSED = "I'm claiming $3,850. That's the $4,850 on the quote, Exhibit 2, less the $1,000 deposit.";
+  /** The model says every answer to these questions misses them. */
+  const missing = (question: string) => (text: string) => (text.includes(`QUESTION: ${question}`) ? { answered: "no", missing: "detail" } : { answered: "yes", missing: "none" });
+  const answersTo = (id: string, said: string) => (at: string) => (at === id ? said : "It was September 12, 2026, that's Exhibit 1.");
+
+  it("in the same words, as the line that waits, and only once", async () => {
+    const { turns, steps, asked } = await play(claim, model({ judge: missing(PART) }).deps, answersTo("sc.applicant.defendant_part", MISSED));
+    const at = turns.findIndex((t) => t.text === MISSED);
+    expect(turns.slice(at + 1, at + 3).map(({ speaker, text, questionId }) => ({ speaker, text, questionId }))).toEqual([
+      { speaker: "adjudicator", text: REASK, questionId: "sc.followup.answer_first" },
+      { speaker: "adjudicator", text: PART, questionId: "sc.applicant.defendant_part" },
+    ]);
+    const step = steps.find((s) => s.replies.some((r) => r.text === REASK))!;
+    expect([step.phase, step.next, step.roundDone]).toEqual(["applicant_case", { turn: "answer", timeLimitSec: 60 }, false]);
+    // The second answer missed it as well, and the hearing goes on.
+    expect([asked("answer_first"), asked("defendant_part"), asked("documents")]).toEqual([1, 2, 1]);
+  });
+
+  it("with the opening's own time, not an answer's", async () => {
+    const opening = "Please give your opening statement.";
+    const { steps } = await play(claim, model({ judge: missing(`Let's begin with the plaintiff. ${opening}`) }).deps, answersTo("sc.applicant.opening", "Where do I start."), { max: 4 });
+    const step = steps.find((s) => s.replies.some((r) => r.text === REASK))!;
+    expect(step.replies.map((r) => r.questionId)).toEqual(["sc.followup.answer_first", "sc.applicant.opening"]);
+    expect(step.next).toEqual({ turn: "opening", timeLimitSec: 180 });
+  });
+
+  it("but not after a followup that asks its own question", async () => {
+    for (const [verdict, line] of [["date", "What was the exact date?"], ["exhibit", "Which exhibit shows that?"]] as const) {
+      const judge = (text: string) => (text.includes("What did the landlord do") ? { answered: "partly", missing: verdict } : { answered: "yes", missing: "none" });
+      const { steps } = await play(heat, model({ judge }).deps, says("I filed about my unit.", { "t6.applicant.landlord_response": "They sent someone, I have the text." }));
+      expect(steps.filter((s) => s.replies.some((r) => r.text === line)).map((s) => s.replies.length)).toEqual([1]);
+    }
+  });
+
+  it("and the score judges the second answer against it", async () => {
+    const { turns } = await play(claim, model({ judge: missing(PART) }).deps, answersTo("sc.applicant.defendant_part", MISSED), { max: 7 });
+    const seen: string[] = [];
+    await scoreRound(
+      { caseType: "SMALL_CLAIMS", transcript: turns, exhibits: claim.exhibits },
+      { converse: async (input) => (seen.push(messageOf(input)), answer({ verdicts: [] })), log: () => {} },
+    );
+    expect(seen[0].split(`QUESTION: ${PART}`)).toHaveLength(3);
+    expect(seen[0]).not.toContain("QUESTION: Let me ask that again");
   });
 });
 

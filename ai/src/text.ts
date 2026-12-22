@@ -53,6 +53,9 @@ export function questionPart(text: string): string {
   return asks.length ? asks.join(" ") : text;
 }
 
+/** Whether a line asks nothing itself, as in "Let me ask that again. Please answer the question first, then add anything else." */
+export const asksNothing = (line: string): boolean => !sentences(line).some((s) => s.endsWith("?"));
+
 /** How many real dates a text gives. */
 export function dateCount(text: string): number {
   // Count each span once, even if two patterns match it.
@@ -155,6 +158,35 @@ export function holdsAnswer(question: string, said: string): boolean {
   if (!HOW_MUCH.test(asks) || AMOUNT.test(said)) return true;
   // "...or what goods do you want returned?" "I want my bike back." Money wanted back still needs the amount.
   return /\bgoods\b/i.test(asks) && GOODS_BACK.test(said) && !MONEY.test(said);
+}
+
+const DOCUMENT = "(?:texts?|messages?|emails?|letters?|notes?|notices?|photos?|pictures?|videos?|receipts?|invoices?|bills?|quotes?|estimates?|contracts?|agreements?|leases?|reports?|records?|logs?|lists?|forms?|requests?|statements?|orders?)";
+// "I made it", "Casey sent it": says who made it, and points at the document just named.
+const DID_IT = "\\b(?:(?:made|wrote|took|signed|prepared|printed) (?:it|this|that|these|those|them)|(?:sent|texted|emailed|issued) (?:it|this|that|these|those))\\b";
+// Words that say who made a document: "my invoice", "the city's report", "I texted", "signed by the landlord".
+const MADE_BY = new RegExp(
+  `\\b(?:my|our|his|her|their|your|(?!(?:it|that|there|here|he|she|this|what|who)[’'])\\w+[’']s)\\s+(?:\\w+\\s+){0,2}${DOCUMENT}\\b` +
+    `|\\b(?:i|we|he|she|they|you|the \\w+)\\s+(?:made|wrote|took|sent|signed|texted|emailed|prepared|printed|issued)\\b` +
+    `|\\b(?:made|written|taken|sent|signed|prepared|issued) by\\b|${DID_IT}`,
+  "i",
+);
+const POINTS_BACK = new RegExp(`^(?:and )?(?:(?:that|it|this|these|those)\\b|they(?:[’']re| are| were)\\b)|${DID_IT}`, "i");
+
+/**
+ * Whether the sentences of one answer already say when an exhibit is from, or who made it: in the
+ * sentence that names it, or in the one beside it when a word points there ("I texted them on
+ * November 3. That's Exhibit 1."). One date for two exhibits doesn't settle either, unless they're
+ * named together.
+ */
+export function saysOfExhibit(what: "date" | "maker", exhibit: number, said: string[]): boolean {
+  const gives = (s: string, exhibits = 1) => (what === "maker" ? MADE_BY.test(s) : dateCount(s) >= exhibits);
+  return said.some((s, i) => {
+    const named = exhibitNumbers(s);
+    if (!named.includes(exhibit)) return false;
+    if (gives(s, /\bexhibits\b/i.test(s) ? 1 : named.length)) return true;
+    const [before, after] = [said[i - 1] ?? "", said[i + 1] ?? ""];
+    return (POINTS_BACK.test(s) && !exhibitNumbers(before).length && gives(before)) || (POINTS_BACK.test(after) && !exhibitNumbers(after).length && gives(after));
+  });
 }
 
 // Ways of telling someone that leave something to show, by kind.

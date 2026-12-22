@@ -22,7 +22,7 @@ import { rolesFor, type Roles } from "./roles.ts";
 import { checkReply } from "./guard.ts";
 import { callModelJson, type ConverseFn } from "./model.ts";
 import type { Logger } from "./log.ts";
-import { dateCount, exhibitNumbers, IF_PART_RULE, questionPart, sentences, stillWants } from "./text.ts";
+import { asksNothing, dateCount, exhibitNumbers, IF_PART_RULE, questionPart, sentences, stillWants } from "./text.ts";
 
 export type ScoreDeps = { converse: ConverseFn; log?: Logger };
 
@@ -62,7 +62,7 @@ type Pair = { index: number; asked?: Turn; askedItem?: BankItem; question?: Turn
 const isQuestionItem = (item?: BankItem) => item?.kind === "question" || item?.kind === "followup";
 /** An adjudicator followup that asks nothing itself repeats the question before it. */
 const repeatsQuestion = (line: Turn, item?: BankItem) =>
-  line.speaker === "adjudicator" && item?.kind === "followup" && !sentences(line.text).some((s) => s.endsWith("?"));
+  line.speaker === "adjudicator" && item?.kind === "followup" && asksNothing(line.text);
 
 function pairs(transcript: Turn[], items: Map<string, BankItem>): Pair[] {
   const itemOf = (t?: Turn) => (t?.questionId ? items.get(t.questionId) : undefined);
@@ -333,7 +333,7 @@ export async function scoreRound(input: ScoreInput, deps?: ScoreDeps): Promise<S
 
   const found: Candidate[] = [];
   const readable = new Set(input.exhibits.map(({ number }) => number));
-  const leftOut = countLeftOut(bank, input.transcript);
+  const leftOut = countLeftOut(bank, input.transcript, [...readable]);
   const answers = await answersCheck(ps, found, readable, input.caseType, leftOut, deps);
   const checks: ClarityChecks = {
     dates: datesCheck(ps, found),

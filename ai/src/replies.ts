@@ -353,7 +353,8 @@ export async function turnWithModel(
     if (flag === "injection") choices.flag = flag;
   }
   const lastAi = [...round.turns].reverse().find((t) => t.speaker !== "user");
-  const justAsked = asked && lastAi?.questionId === asked.id;
+  // One followup for a question: after it, the hearing moves on.
+  const justAsked = asked && lastAi?.questionId === asked.id && !hearing.justFollowedUp(bank, round.turns);
   const judged =
     justAsked &&
     asked.speaker === "adjudicator" &&

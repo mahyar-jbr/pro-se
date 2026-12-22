@@ -9,7 +9,8 @@
     "details.landlordName": "The landlord's name, if the user gave one",
     "timeline.first.date": "The date of the earliest approved event",
     "timeline.last.date": "The date of the latest approved event",
-    "exhibit.number": "The number of an exhibit the hearing logic picks, one the user hasn't mentioned yet if possible"
+    "exhibit.withoutDate": "The number of an exhibit whose date the user hasn't given, one they haven't mentioned yet if possible. When they've given every date, the question is left out",
+    "exhibit.withoutMaker": "The number of an exhibit the user hasn't said who made, one they haven't mentioned yet if possible. When they've said it for all of them, the question is left out"
   },
   "sources": {
     "hearing-day": {
@@ -237,7 +238,7 @@
       "expects": "answer",
       "text": "I have a question for the tenant. What is the date on Exhibit {exhibitNumber}?",
       "slots": {
-        "exhibitNumber": "exhibit.number"
+        "exhibitNumber": "exhibit.withoutDate"
       },
       "fallback": "I have a question for the tenant. Do you have any documents or photos that show the dates you mentioned?",
       "source": "evidence-direction"
@@ -250,7 +251,7 @@
       "expects": "answer",
       "text": "Who made Exhibit {exhibitNumber}, and when?",
       "slots": {
-        "exhibitNumber": "exhibit.number"
+        "exhibitNumber": "exhibit.withoutMaker"
       },
       "fallback": "Who made the documents or photos you mentioned, and when?",
       "source": "evidence-direction"

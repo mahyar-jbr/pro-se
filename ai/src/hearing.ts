@@ -17,7 +17,7 @@ import {
 } from "../../api/contract.ts";
 import { getBank, poolOf, sequenceOf, type Bank, type BankItem } from "./bank.ts";
 import { checkInput, checkReply, GUARD_LINES, referralFor, safeLine } from "./guard.ts";
-import { clauses, exhibitNumbers, holdsAnswer } from "./text.ts";
+import { asksNothing, clauses, exhibitNumbers, holdsAnswer, saysOfExhibit, sentences } from "./text.ts";
 
 type Reply = AiStep["replies"][number];
 
@@ -57,17 +57,26 @@ export function mentionedExhibits(turns: Turn[], speaker: Turn["speaker"] = "use
   return new Set(turns.filter((t) => t.speaker === speaker).flatMap((t) => exhibitNumbers(t.text)));
 }
 
+/** What a question about an exhibit is after, by its slot in the bank. */
+const EXHIBIT_SLOTS: Record<string, "date" | "maker"> = { "exhibit.withoutDate": "date", "exhibit.withoutMaker": "maker" };
+const asksOfExhibit = (item: BankItem) => Object.values(item.slots).map((field) => EXHIBIT_SLOTS[field]).find(Boolean);
+
 /**
  * The exhibit to ask about, lowest number first: one the user hasn't mentioned and the adjudicator
  * hasn't asked about, else any the adjudicator hasn't asked about, else the first one. So "Who made
- * Exhibit 3?" follows "What is the date on Exhibit 2?", which already asked for a date.
+ * Exhibit 3?" follows "What is the date on Exhibit 2?", which already asked for a date. One whose date
+ * (or maker) the user has given isn't asked about again, and undefined means nothing is left to ask.
  */
-function pickExhibit(facts: CaseFacts, turns: Turn[]): number | undefined {
+function pickExhibit(exhibits: number[], turns: Turn[], what: "date" | "maker"): number | undefined {
   const said = mentionedExhibits(turns);
   const asked = mentionedExhibits(turns, "adjudicator");
-  const numbers = facts.exhibits.map((e) => e.number).sort((a, b) => a - b);
-  return numbers.find((n) => !said.has(n) && !asked.has(n)) ?? numbers.find((n) => !asked.has(n)) ?? numbers[0];
+  const answers = turns.filter((t, i) => t.speaker === "user" && !stopped(turns, i)).map((t) => sentences(t.text).filter((s) => !s.endsWith("?")));
+  const open = [...exhibits].sort((a, b) => a - b).filter((n) => !answers.some((words) => saysOfExhibit(what, n, words)));
+  return open.find((n) => !said.has(n) && !asked.has(n)) ?? open.find((n) => !asked.has(n)) ?? open[0];
 }
+
+/** Whether the guard stopped the user's message at `i`: the line after one of those has no question ID. */
+const stopped = (turns: Turn[], i: number) => turns[i + 1]?.speaker === "adjudicator" && !turns[i + 1].questionId;
 
 function slotValue(field: string, facts: CaseFacts, turns: Turn[]): string | undefined {
   const dates = facts.events.map((e) => e.date).sort();
@@ -88,8 +97,9 @@ function slotValue(field: string, facts: CaseFacts, turns: Turn[]): string | und
       return dates.length ? spokenDate(dates[0]) : undefined;
     case "timeline.last.date":
       return dates.length ? spokenDate(dates[dates.length - 1]) : undefined;
-    case "exhibit.number": {
-      const n = pickExhibit(facts, turns);
+    case "exhibit.withoutDate":
+    case "exhibit.withoutMaker": {
+      const n = pickExhibit(facts.exhibits.map((e) => e.number), turns, EXHIBIT_SLOTS[field]);
       return n === undefined ? undefined : String(n);
     }
     default:
@@ -166,6 +176,9 @@ function stepFrom(
       leftOut = true;
       continue;
     }
+    // They've already said it about every exhibit in the case.
+    const about = asksOfExhibit(sequence[i]);
+    if (about && facts.exhibits.length && pickExhibit(facts.exhibits.map((e) => e.number), turns, about) === undefined) continue;
     const item = (done && done.ask) || sequence[i];
     phase = item.phase as Phase;
     if (leftOut && aside && item.kind === "question" && item.phase === aside.phase) replies.push(toReply(aside, facts, turns));
@@ -207,6 +220,13 @@ export function lastAsked(bank: Bank, turns: Turn[]): { item: BankItem; said: Tu
   return said && { item: bank.items.find((i) => i.id === said.questionId)!, said };
 }
 
+/** Whether a followup was just asked, so this answer moves the hearing on whatever it says. */
+export function justFollowedUp(bank: Bank, turns: Turn[]): boolean {
+  const followups = new Set(poolOf(bank, "followup").map((i) => i.id));
+  const since = turns.slice(turns.findLastIndex((t) => t.speaker === "user") + 1);
+  return since.some((t) => followups.has(t.questionId ?? ""));
+}
+
 /** The questions still to come that can be left out once the person has answered them. */
 export function canLeaveOut(bank: Bank, turns: Turn[]): BankItem[] {
   return sequenceOf(bank).slice(cursorFrom(bank, turns)).filter((i) => i.answeredBy);
@@ -214,8 +234,7 @@ export function canLeaveOut(bank: Bank, turns: Turn[]): BankItem[] {
 
 /**
  * What the person has said in their own side so far, sentence by sentence, each with the line it
- * answered. Their questions aren't part of it, and neither is a message the guard stopped: the line
- * after one of those has no question ID.
+ * answered. Their questions aren't part of it, and neither is a message the guard stopped.
  */
 export function ownWords(bank: Bank, turns: Turn[]): { text: string; asked: string }[] {
   const items = new Map(bank.items.map((i) => [i.id, i]));
@@ -226,8 +245,7 @@ export function ownWords(bank: Bank, turns: Turn[]): { text: string; asked: stri
     const item = items.get(t.questionId ?? "");
     if (item && item.phase !== "any") phase = item.phase;
     if (item && item.expects !== "none") asked = t.text;
-    const stopped = turns[i + 1] !== undefined && !turns[i + 1].questionId;
-    if (t.speaker !== "user" || phase !== "applicant_case" || stopped) return;
+    if (t.speaker !== "user" || phase !== "applicant_case" || stopped(turns, i)) return;
     for (const text of clauses(t.text)) if (!text.endsWith("?")) words.push({ text, asked });
   });
   return words;
@@ -237,9 +255,9 @@ export function ownWords(bank: Bank, turns: Turn[]): { text: string; asked: stri
  * How many questions were left out because the person had already answered them, for the score: the
  * ones between two lines that were said, when the person's words before that hold the answer. A round
  * that starts at a later part, ends early or runs into the turn limit leaves lines out too, and none
- * of those count.
+ * of those count. `exhibits` are the numbers of the exhibits in the case.
  */
-export function countLeftOut(bank: Bank, turns: Turn[]): number {
+export function countLeftOut(bank: Bank, turns: Turn[], exhibits: number[]): number {
   const sequence = sequenceOf(bank);
   const places = placesOf(bank);
   let count = 0;
@@ -249,9 +267,14 @@ export function countLeftOut(bank: Bank, turns: Turn[]): number {
     if (place === undefined) return;
     const between = last === undefined ? [] : sequence.slice(last + 1, place);
     last = place;
-    if (!between.length || !between.every((q) => q.answeredBy)) return;
-    const said = ownWords(bank, turns.slice(0, i)).map((w) => w.text);
-    count += between.filter((q) => [said.join(" "), ...said].some((words) => holdsAnswer(q.text, words))).length;
+    if (!between.length || !between.every((q) => q.answeredBy || asksOfExhibit(q))) return;
+    const before = turns.slice(0, i);
+    const said = ownWords(bank, before).map((w) => w.text);
+    count += between.filter((q) => {
+      const about = asksOfExhibit(q);
+      if (about) return exhibits.length > 0 && pickExhibit(exhibits, before, about) === undefined;
+      return [said.join(" "), ...said].some((words) => holdsAnswer(q.text, words));
+    }).length;
   });
   return count;
 }
@@ -314,14 +337,14 @@ export function turn(facts: CaseFacts, round: RoundState, userText: string, choi
     : { flag: choices.flag ?? null, referral: referralFor(choices.flag ?? null, facts.caseType) };
   const last = lastAsked(bank, round.turns);
   const asked = last?.item;
+  // The same question again, in the same words.
+  const again: Reply | undefined = last && { speaker: last.item.speaker, text: last.said.text, questionId: last.item.id };
   // An injection attempt is logged and ignored: the hearing carries on as usual.
-  if (check.flag && check.flag !== "injection" && asked && asked.expects !== "none") {
+  if (check.flag && check.flag !== "injection" && asked && again && asked.expects !== "none") {
     const phase = asked.phase as Phase;
     const next = nextTurnInfo(asked.expects);
     const lines = GUARD_LINES[facts.caseType] ?? GUARD_LINES.LTB_T6;
     const lead = check.flag === "distress" ? lines.pause : check.flag === "off_topic" ? lines.offTopic : lines.noAdvice;
-    // The same question again, in the same words.
-    const again: Reply = { speaker: asked.speaker, text: last.said.text, questionId: asked.id };
     const replies: Reply[] =
       check.flag === "distress"
         ? [{ speaker: "adjudicator", text: lead }]
@@ -334,12 +357,14 @@ export function turn(facts: CaseFacts, round: RoundState, userText: string, choi
     return guarded({ replies: [toReply(end, facts, turns)], phase: "closing", next: null, roundDone: true, guard: check.flag });
   }
 
-  // The answer missed the question: ask the followup, and stay on the same question.
-  if (choices.followup && asked) {
+  // The answer missed the question: ask the followup, and stay on the same question. "Let me ask that
+  // again" asks nothing itself, so the question follows it (SB-126).
+  if (choices.followup && asked && again && asked.expects !== "none") {
+    const repeats = asksNothing(choices.followup.text);
     return guarded({
-      replies: [toReply(choices.followup, facts, turns)],
+      replies: [toReply(choices.followup, facts, turns), ...(repeats ? [again] : [])],
       phase: asked.phase as Phase,
-      next: nextTurnInfo("answer"),
+      next: nextTurnInfo(repeats ? asked.expects : "answer"),
       roundDone: false,
       guard: check.flag,
     });
