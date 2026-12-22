@@ -153,15 +153,15 @@ Gen 3 is new, so we checked every detail we rely on against the official docs on
 
 | Item | Monthly (estimate) |
 |---|---|
-| Claude Haiku 5.5, 240 to 900 practice rounds and their files | $0.30 to $1.80 |
+| Claude Haiku 5.5, 240 to 900 practice rounds and their files | $0.30 to $2.20 |
 | Claude Haiku 5.5, the live guard set on every push to `main`, while we build (to Jan 14) | $2 to $4 |
 | Amazon Polly, the two voices for those rounds and our testing (daily caps keep it under $15) | $1 to $15 |
 | S3 storage and uploads | $0 to $1 |
 | Lambda and EventBridge (the API and one nightly call fit the free tier) | $0 |
 | Amplify Gen 3, Basic plan | $0 |
-| **Total** | **$3.30 to $21.80 while we build, $1.30 to $17.80 after** |
+| **Total** | **$3.30 to $22.20 while we build, $1.30 to $18.20 after** |
 
-We measured the costs below from our own logs, which hold token counts, timings and characters, never what anyone says. From Dec 12 to Dec 20, before any outside tester practised, the live app scored 22 practice rounds. At Claude Haiku 5.5's price with US-only inference ($0.11 per million input tokens and $0.55 per million output tokens), their AI cost 0.11 cents a round on average, score included. A turn that asks Claude costs about 0.008 cents and a score about 0.03 cents, so even a full round of 20 answers that all ask Claude costs at most about 0.19 cents. Reading one file into events costs about 0.035 cents (20 fictional files on dev), so a full case of 10 files costs about 0.35 cents. At 240 to 900 rounds a month, that's about $0.26 to $1.71, plus a few cents for reading files. Every push to `main` first plays the 92 guard prompts against the live model, 3 times each, for about 1.7 cents, and only then can CI deploy; at our 4 to 7 pushes a day, that's about $2 to $4 a month. If guests hit our daily cap of 200 rounds every day, guest rounds would cost at most about 38 cents a day, and our Anthropic workspace has a $50 monthly spend limit.
+We measured the costs below from our own logs, which hold token counts, timings and characters, never what anyone says. From Dec 12 to Dec 20, before any outside tester practised, the live app scored 22 practice rounds. At Claude Haiku 5.5's price with US-only inference ($0.11 per million input tokens and $0.55 per million output tokens), their AI cost 0.11 cents a round on average, score included. A turn that asks Claude costs about 0.008 cents and a score about 0.03 cents, so a full round of 20 answers that all ask Claude cost at most about 0.19 cents. On Dec 22 the adjudicator learned to leave out questions you've already answered, which takes one more short check after each answer in your own side: 48 full rounds on dev cost 0.10 to 0.23 cents each, 0.15 on average, and the costliest round we could play cost about 0.5 cents. Reading one file into events costs about 0.035 cents (20 fictional files on dev), so a full case of 10 files costs about 0.35 cents. At 240 to 900 rounds a month, that's about $0.24 to $2.07, plus a few cents for reading files. Every push to `main` first plays the 92 guard prompts against the live model, 3 times each, for about 1.7 cents, and only then can CI deploy; at our 4 to 7 pushes a day, that's about $2 to $4 a month. If guests hit our daily cap of 200 rounds every day, guest rounds would cost about 30 cents a day, and at most about $1 if every one were the costliest kind. Our Anthropic workspace has a $50 monthly spend limit.
 
 The voices cost $30 per million characters. The 96 shared lines (57 for the LTB, 39 for Small Claims) were made once, for about 19 cents. In a sample round, almost every line is one of those sound files on the site. Polly reads only the lines made for your round: mostly the landlord's representative's answers to your questions, which Claude words. On the live app those answers averaged 178 characters, about half a cent each (19 lines, Dec 12 to 20), so a sample round uses about half a cent of voice for each question you ask. A round of your own case also has Polly read the up to 4 lines with your file number, address, landlord's name or dates, about 300 characters, so it uses about 1 to 2 cents in all. We worked that one out from the question bank, because the live app has no test accounts. A daily cap of 14,000 characters in production and 2,000 on dev keeps the voices under $15 a month, all paid from our AWS credit; past it, your device's own voice reads.
 
@@ -173,7 +173,7 @@ Measured from the same logs, before any outside tester practised.
 
 | Measure | Result | Measured from |
 |---|---|---|
-| AI cost of a practice round, score included | 0.11 cents on average; at most about 0.19 cents for a full round of 20 answers | Token counts for the 22 rounds scored on the live app, Dec 12 to 20 |
+| AI cost of a practice round, score included | 0.15 cents on average for a full round, between 0.10 and 0.23 | Token counts for 48 full rounds on dev with made-up answers, Dec 22. On the live app from Dec 12 to 20, before the adjudicator checked what you've already answered, 22 rounds cost 0.11 cents on average |
 | Voice cost of a sample round | About half a cent for each question you ask the landlord's representative | Polly's character counts for the same days (19 lines) |
 | Time to a reply | Half took under 0.7 seconds on our server, and 95% under 2 seconds | Server timings for the 231 turns that asked Claude, Dec 12 to 20 |
 | Time to the Clarity score | Half took under 1.8 seconds | The same 22 rounds |

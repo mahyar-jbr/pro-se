@@ -154,7 +154,9 @@ aws lambda invoke --function-name "${FN}:live" --cli-binary-format raw-in-base64
 #   {"selfTest":"turns","count":20}        median turn time and schema checks (SB-17)
 #   {"selfTest":"play","phase":"respondent_case","answers":["Why did the technician not come?"],"runs":5}
 #       made-up answers played from any part of the hearing, with the lines that came back; add
-#       "caseType":"SMALL_CLAIMS" for a fictional claim or "score":true for the score (SB-127)
+#       "caseType":"SMALL_CLAIMS" for a fictional claim or "score":true for the score (SB-127);
+#       "say":{"t6.applicant.started":"On November 3.","*":"No."} answers by the question's ID or its
+#       own words instead of in order, so a round that leaves questions out still gets the right answers (SB-126)
 ```
 
 ### Roll back the API
