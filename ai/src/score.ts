@@ -42,7 +42,11 @@ import {
   withoutNumber,
 } from "./text.ts";
 
-export type ScoreDeps = { converse: ConverseFn; log?: Logger };
+/** `limitMs`: how long the score waits for the model, all answers together. */
+export type ScoreDeps = { converse: ConverseFn; log?: Logger; limitMs?: number };
+// Every answer is a call of its own, all at once, so one slow call would hold up the card. An answer the
+// model hasn't judged by now is judged by rules.
+const JUDGE_LIMIT_MS = 5_000;
 
 // "I've lived there for a long time" has no day to give, so it isn't one of them.
 const VAGUE_TIME =
@@ -260,7 +264,14 @@ function ruleVerdict(question: string, said: string[], topic?: RegExp): Answered
 const JUDGED_PHASES = new Set(["roll_call", "procedure", "applicant_case", "questions", "any"]);
 
 /** Asks the model which sentence of one answer first answers its question. Undefined when it can't say. */
-async function judge(question: string, said: string[], opening: boolean, caseType: CaseType, deps: ScoreDeps): Promise<Answered | undefined> {
+async function judge(
+  question: string,
+  said: string[],
+  opening: boolean,
+  caseType: CaseType,
+  deps: ScoreDeps,
+  signal?: AbortSignal,
+): Promise<Answered | undefined> {
   const r: Roles = rolesFor(caseType);
   const { value, ok } = await callModelJson({
     job: "scorer",
@@ -283,6 +294,7 @@ async function judge(question: string, said: string[], opening: boolean, caseTyp
     maxTokens: 100,
     fallback: { first: 0 },
     converse: deps.converse,
+    signal,
     log: deps.log,
   });
   if (!ok || value.first > said.length) return undefined;
@@ -310,6 +322,7 @@ async function answersCheck(
   );
   if (!judged.length) return 25;
 
+  const signal = deps && AbortSignal.timeout(deps.limitMs ?? JUDGE_LIMIT_MS);
   const verdicts = await Promise.all(
     judged.map(async (p) => {
       const question = p.question!.text;
@@ -317,7 +330,7 @@ async function answersCheck(
       const opening = p.questionItem?.expects === "opening";
       if (plainlyAnswers(question, said[0] ?? "", readable)) return { p, said, opening, answered: "yes" as const, sure: true };
       const nothingSaid = said.length === 0 || onlyDoesntKnow(p.answer.text);
-      const fromModel = nothingSaid ? "no" : deps && (await judge(question, said, opening, caseType, deps));
+      const fromModel = nothingSaid ? "no" : deps && (await judge(question, said, opening, caseType, deps, signal));
       const topic = opening ? (OPENING_TOPIC[caseType] ?? OPENING_TOPIC.LTB_T6) : undefined;
       return { p, said, opening, answered: fromModel ?? ruleVerdict(question, said, topic), sure: fromModel !== undefined };
     }),

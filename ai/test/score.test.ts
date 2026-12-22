@@ -216,6 +216,19 @@ describe("answers", () => {
     }
   });
 
+  it("never waits long for a slow answer: the rules judge it instead (SB-132)", async () => {
+    const quick = fakeModel(() => 0).deps.converse;
+    const stuck: ScoreDeps["converse"] = (_, signal) => new Promise((_ok, fail) => signal?.addEventListener("abort", () => fail(signal.reason)));
+    const isStuck = (text = "") => text.includes("The building is old.");
+    const converse: ScoreDeps["converse"] = (input, signal) => (isStuck(input.messages?.[0]?.content?.[0]?.text) ? stuck : quick)(input, signal);
+    const started = Date.now();
+    const r = await score(turns, { converse, log: () => {}, limitMs: 50 });
+    expect(Date.now() - started).toBeLessThan(1_000);
+    // The model said no to the first answer, and rules let the stuck one through, with no note.
+    expect(r.checks.answers).toBe(13);
+    expect(r.highlights).toEqual([{ quote: "There's no heat.", note: ANSWER_NOTE }]);
+  });
+
   it("asks the model which exhibit only when the answer gives no number", async () => {
     const { deps, asked } = fakeModel(() => 1);
     expect((await score(transcript([["t6.followup.which_exhibit", "Exhibit 3, the photo of the ceiling."]]), deps)).checks.answers).toBe(25);
