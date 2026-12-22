@@ -39,7 +39,7 @@ Run these checks on the dev and production API Function URLs after promotion. Ch
 
 ## Verification
 
-Run `npm --prefix api test` for Hono routing and JWT cases and `npm --prefix ai test -- test/case-timeline.test.ts` for service validation. The native suite uses PostgreSQL 17, a `pg` Node driver installed outside the repo and a new private Unix-socket cluster. It applies the checked-out migrations and creates local fixtures for the Amplify roles and JWT claims.
+Run `npm --prefix api test` for Hono routing and JWT cases and `npm --prefix ai test -- test/case-timeline.test.ts` for service validation. The native suite uses PostgreSQL 17, a `pg` Node driver installed outside the repo and a new private Unix-socket cluster. It applies the checked-out migrations and creates local fixtures for the Amplify roles and JWT claims. Its Small Claims test (SB-106) runs the real Hono routes from create to score and into the pack, so install the API's packages first with `npm ci --prefix api`.
 
 ```sh
 sb30_scratch=$(mktemp -d /tmp/shadowbox-sb30.XXXXXX)

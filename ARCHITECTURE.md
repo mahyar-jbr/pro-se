@@ -430,7 +430,7 @@ ops/usage-alerts.json
 
 The sample case's six files are fictional and public, so the web app serves them as static files. Guests never get file copies.
 
-**Masking.** Before any text is saved (exhibit text, events, turns), rules replace numbers that look like a SIN (9 digits), a card (13 to 19 digits that pass a Luhn check) or a bank account (5 to 12 digits next to words like account or transit) with `[hidden]`. The reader prompt also masks anything the rules miss. Names and addresses stay, because they are part of the user's own case and private to them. Photos are re-encoded in the browser before upload, which also drops location data.
+**Masking.** Before any text is saved (exhibit text, events, turns), rules replace numbers that look like a SIN (9 digits), a card (13 to 19 digits that pass a Luhn check) or a bank account (5 to 12 digits next to words like account or transit) with `[hidden]`. A file or claim number is kept as typed only in its own field. If the rules would hide it, the roll call uses its line without a number. The reader prompt also masks anything the rules miss. Names and addresses stay, because they are part of the user's own case and private to them. Photos are re-encoded in the browser before upload, which also drops location data.
 
 **Retention.**
 
@@ -492,7 +492,7 @@ A direct insert, update or delete from the browser fails, and so does calling a 
 - `POST /score` ends an open round first, and returns the saved score if the round was already scored.
 - `POST /rounds` with no approved events returns `invalid_input` ("Check your timeline first").
 - Uploads accept JPEG, PNG, WebP and PDF (up to 10 pages) through a pre-signed POST with a 10 MB limit and a fixed content type. The browser converts HEIC before upload.
-- Optional case details for the roll call: file number, unit address, tenant and landlord names.
+- Optional case details for the roll call: file number, unit address, tenant and landlord names; for Small Claims, the claim number and the plaintiff's and defendant's names.
 - `POST /score` returns a `metricsId`, which `POST /feedback` sends back, so survey answers join the anonymous metrics row.
 - The contract also defines the shape of `sample/seed.json`.
 
