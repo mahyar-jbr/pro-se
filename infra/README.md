@@ -152,6 +152,9 @@ aws lambda invoke --function-name "${FN}:live" --cli-binary-format raw-in-base64
   --payload "{\"selfTest\":\"image\",\"siteUrl\":\"$SITE\"}" /dev/stdout    # one model call with an image (SB-14)
 #   {"selfTest":"reader","siteUrl":"..."}  the six sample files, each under 10 s (SB-15)
 #   {"selfTest":"turns","count":20}        median turn time and schema checks (SB-17)
+#   {"selfTest":"play","phase":"respondent_case","answers":["Why did the technician not come?"],"runs":5}
+#       made-up answers played from any part of the hearing, with the lines that came back; add
+#       "caseType":"SMALL_CLAIMS" for a fictional claim or "score":true for the score (SB-127)
 ```
 
 ### Roll back the API
@@ -162,6 +165,12 @@ aws lambda update-alias --function-name <ApiFunction name> --name live --functio
 ```
 
 The Function URL serves the `live` alias, so this takes effect at once. The next `sam deploy` moves the alias forward again.
+
+**Hearing packs (SB-57).** The first successful guest PDF object write is the rollback boundary, even if nobody downloads the file. `VITE_PACK_PDF` controls the web button. `deploy-api-code.sh` switches the `live` alias before the health probe, so an authorized pack request can write to S3 during that check.
+
+For the first rollout, apply migration 19 after migration 18, then stage a reviewed cleanup-only API and nightly bundle. That API leaves generation unavailable while keeping the guest-pack purge and SQS consumer active. Verify the cleanup-only version is live before promoting a bundle that serves packs. A failed health check then restores a version that can clean up objects written during the promotion.
+
+After a guest PDF write, restore a cleanup-capable revision or complete a verified drain of guest objects, cleanup receipts and queued notifications before reverting to a pre-SB-57 API. Follow the [hearing pack deployment and rollback procedure](../db/hearing-pack.md#deploy-and-roll-back) for the staging and drain checks.
 
 ## The Pro Se address
 
@@ -215,8 +224,8 @@ aws cloudformation deploy --template-file infra/api-deploy-role.yaml --stack-nam
 # The guard set's environment accepts workflow runs from main only (D91), so pull
 # requests and forks can never assume the role that reads the model key.
 printf '%s' '{"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}' \
-  | gh api -X PUT repos/mahyar-jbr/shadowbox/environments/guard-live --input -
-gh api -X POST repos/mahyar-jbr/shadowbox/environments/guard-live/deployment-branch-policies -f name=main -f type=branch
+  | gh api -X PUT repos/mahyar-jbr/pro-se/environments/guard-live --input -
+gh api -X POST repos/mahyar-jbr/pro-se/environments/guard-live/deployment-branch-policies -f name=main -f type=branch
 
 # Each stack's RoleArn output becomes a secret, so the account ID never shows in the
 # repo's public Actions logs. Piping it in keeps it off the screen too.

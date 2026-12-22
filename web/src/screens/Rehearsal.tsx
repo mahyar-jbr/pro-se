@@ -18,6 +18,7 @@ import { AppBar, Masthead } from "../components/frame";
 import { AnswerDock, CasePage, HearingRoom, PhaseTrack, Transcript, Turn as TurnEntry, type NewLines, type RoomMood } from "../components/round";
 import type { MouthSource } from "../components/cast";
 import { castFaces, castLines, type CastLine } from "../lib/cast";
+import { useOneTap } from "../components/useOneTap";
 import { useWide } from "../components/useWide";
 import { Loading, Notice } from "../components/notices";
 import { ActionList, Dialog, Sheet } from "../components/overlays";
@@ -48,20 +49,37 @@ const READ_ALOUD_KEY = "shadowbox.readAloud";
 const nowMs = () => Date.now();
 /** Motion only when the browser says it's welcome: reduced motion, or no way to ask, gets the calm version. */
 const calmMotion = () => typeof window.matchMedia !== "function" || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-/** A short laptop window, as rehearsal.css sets it: the room is a letterbox and the record's help card is set tighter. */
-const SHORT_WINDOW = "(min-width: 960px) and (max-height: 1000px)";
 
 /** The record's own page where it scrolls by itself (a laptop), or null where the whole window scrolls. */
 function recordPage(log: HTMLElement | null) {
   const page = log?.closest<HTMLElement>(".round__page");
-  return page && page.scrollHeight > page.clientHeight && getComputedStyle(page).overflowY === "auto" ? page : null;
+  return page && getComputedStyle(page).overflowY === "auto" ? page : null;
 }
 
-/** How far to scroll so the record's last line ends clear of the answer box, in pixels: 0 or less when it already does. */
-function behindDock(log: HTMLElement | null, dock: HTMLElement | null) {
-  const last = log?.lastElementChild;
+/** How far down the record is, and how far down it goes. */
+function recordPlace(log: HTMLElement | null) {
+  const page = recordPage(log);
+  const { scrollHeight, clientHeight } = page ?? document.documentElement;
+  return { at: page ? page.scrollTop : window.scrollY, end: scrollHeight - clientHeight };
+}
+
+/** The record's lines since your last answer, oldest first. The newest is always there, even when it's yours. */
+function linesSince(log: HTMLElement | null) {
+  const lines: Element[] = [];
+  for (let line = log?.lastElementChild; line && !(lines[0] && line.querySelector(".sb-turn--user")); line = line.previousElementSibling) lines.unshift(line);
+  return lines;
+}
+
+/** Where the record's window starts: under the round's bar, which stays at the top on a phone, or 0 where it scrolls away. */
+function underBar(log: HTMLElement | null) {
+  const bar = log?.closest(".round")?.querySelector(".sb-appbar");
+  return bar && getComputedStyle(bar).position === "fixed" ? bar.getBoundingClientRect().bottom : 0;
+}
+
+/** How far to scroll so a line of the record ends clear of the answer box, in pixels: 0 or less when it already does. */
+function behindDock(line: Element | null | undefined, dock: HTMLElement | null) {
   const box = dock?.getBoundingClientRect();
-  return last && box && box.height > 0 ? last.getBoundingClientRect().bottom + 12 - box.top : 0;
+  return line && box && box.height > 0 ? line.getBoundingClientRect().bottom + 12 - box.top : 0;
 }
 
 /** Your newest words still show above the answer box while your line ends less than this past its place. A line of words is 28px. */
@@ -70,12 +88,27 @@ const WORDS_SHOW = 24;
 /** Each entry in the record, with when it started in the round. An AI line also says what kind of line it is, for the cast. */
 type Item = ({ key: string; turn: Turn; cast?: CastLine } | { key: string; referral: Referral }) & { at?: number };
 type Spoken = { key: string; turn: Turn };
+
+/** The line you have to answer: the newest of theirs. A pause for distress asks nothing, so after one it's still the line before it. */
+function questionIn(items: Item[]) {
+  let question: Item | undefined;
+  let before: Item | undefined;
+  for (const item of items) {
+    if ("turn" in item && item.turn.speaker === "user") before = question;
+    else if ("turn" in item) question = item;
+    else if (item.referral.kind === "crisis") question = before;
+  }
+  return question;
+}
+
 type Status = "failed" | "starting" | "active" | "sending" | "paused" | "conflict" | "ended" | "done";
 type Problem = { message: string; canRetry: boolean };
 
 const NO_ANSWER: Answer = { text: "", openMs: 0 };
 /** The longest speaking time the server takes: 15 minutes, far past any answer's time limit. */
 const MAX_SPOKEN_MS = 900_000;
+/** The longest answer the server takes, in characters: about 700 words, or nearly five minutes of talking. */
+const MAX_ANSWER_CHARS = 4000;
 
 const errorMessage = (e: unknown) => (e instanceof ApiRequestError ? e.message : MESSAGES.server);
 
@@ -104,7 +137,8 @@ export function Rehearsal() {
   const [problem, setProblem] = useState<Problem | null>(null);
   const [conflict, setConflict] = useState<string | null>(null);
   const [startProblem, setStartProblem] = useState<{ message: string; timelineFirst: boolean } | null>(null);
-  const [emptyError, setEmptyError] = useState(false);
+  // Why Send did nothing: the box was empty, or held more than the server takes
+  const [refused, setRefused] = useState<"empty" | "long" | null>(null);
   const submissionRef = useRef<{ roundId: string; sending: boolean } | null>(null);
   const conflictRef = useRef<HTMLElement>(null);
   const { state: caseState } = useCase(caseId);
@@ -150,7 +184,7 @@ export function Rehearsal() {
   const [mouth, setMouth] = useState<MouthSource | null>(null);
   const [impatient, setImpatient] = useState(false);
   const listenerRef = useRef<Listener | null>(null);
-  const following = useRef(true); // your newest words are kept in view
+  const rereading = useRef(false); // you've scrolled back up the record
   const micRef = useRef<HTMLButtonElement>(null);
   // The device's own voices: not looked for yet, none (null), or the two picked
   const voicesRef = useRef<Record<AiSpeaker, Voicing> | null | undefined>(undefined);
@@ -328,7 +362,7 @@ export function Rehearsal() {
     }
     listenerRef.current = listener;
     if (!before.text) beginLine(); // else your line goes on where it is
-    following.current = true;
+    rereading.current = false;
     setCaption({ settled: before.text, guessing: "" });
     setOpenMs(before.openMs);
     setListening(true);
@@ -425,52 +459,66 @@ export function Rehearsal() {
   }, [status]);
 
   const wide = useWide();
+  const oneTap = useOneTap();
   const roundTitle = useId();
   const answerRef = useRef<HTMLTextAreaElement>(null);
   const crisisRef = useRef<HTMLElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
+  const problemRef = useRef<HTMLElement>(null);
   const logRef = useRef<HTMLDivElement>(null);
+  const questionRef = useRef<HTMLDivElement>(null);
   const dockRef = useRef<HTMLFormElement>(null);
-  const [focusTarget, setFocusTarget] = useState<"answer" | "crisis" | "end" | null>(null);
+  const [focusTarget, setFocusTarget] = useState<"answer" | "problem" | "crisis" | "end" | null>(null);
 
   // On a laptop the round fills the window, so it opens at the top whatever the last screen's scroll was.
   useLayoutEffect(() => {
     if (wide) document.documentElement.scrollTop = 0;
   }, [wide]);
 
-  // Keep the newest message in view, above the docked answer box. On a laptop the record scrolls
-  // inside its own page, so only that page moves and the window stays where it is: new replies
-  // show from their start, just under the record's top fade (as tall as its top padding), so a
-  // reply's speaker and its first words are never faded, however short the record is. In a short
-  // window a free legal help card that comes with a reply shows whole: its links are what someone
-  // acts on, so it may lift the reply's start under the fade.
-  const seenItems = useRef(new WeakSet<Element>());
+  // The record goes down by itself to keep what you need above the answer box. Someone who scrolls
+  // back up to reread something is left there, until they come back down or something new comes.
+  const leftAt = useRef(0); // how far down it last went
+  const goDown = useCallback((by: number) => {
+    const page = recordPage(logRef.current);
+    if (by > 0 && page) page.scrollTop += by;
+    else if (by > 0) window.scrollBy(0, by);
+    leftAt.current = recordPlace(logRef.current).at;
+  }, []);
   useEffect(() => {
-    if (status === "paused" && !crisisOpen) return; // a reply that comes meanwhile shows from its start once the round goes on
+    const onScroll = () => {
+      const { at, end } = recordPlace(logRef.current);
+      rereading.current = at < Math.min(leftAt.current, end) - WORDS_SHOW; // a smaller answer box moves the end up
+    };
+    window.addEventListener("scroll", onScroll, { capture: true, passive: true }); // the record's own scroll doesn't bubble
+    return () => window.removeEventListener("scroll", onScroll, { capture: true });
+  }, []);
+
+  /**
+   * Keeps the question you have to answer in view above the answer box, with as many of the lines
+   * before it as fit. A help or care card comes after the question: it shows as far as it goes
+   * without pushing out the question's words or, on a phone, the reply it came with. On a laptop, a
+   * reply read aloud to someone answering by voice shows from its start, and the record follows the
+   * voice down to the question.
+   */
+  const showQuestion = useCallback(() => {
     const log = logRef.current;
+    const question = questionRef.current;
+    const lines = linesSince(log);
+    const last = lines.at(-1);
+    if (!log || !question || !last || rereading.current) return;
     const page = recordPage(log);
-    const fresh = log ? [...log.querySelectorAll(".sb-turn, .sb-notice--help")].filter((item) => !seenItems.current.has(item)) : [];
-    for (const item of fresh) seenItems.current.add(item);
-    if (page) {
-      // Your own answer arrives with the reply to it: the reply is what's new to read
-      const start = fresh.find((item) => item.classList.contains("sb-turn") && !item.classList.contains("sb-turn--user"));
-      if (!start) {
-        page.scrollTop = page.scrollHeight;
-        return;
-      }
-      const fade = parseFloat(getComputedStyle(page).paddingTop);
-      page.scrollTop += start.getBoundingClientRect().top - page.getBoundingClientRect().top - fade;
-      const help = fresh.find((item) => item.classList.contains("sb-notice--help"))?.getBoundingClientRect();
-      const cut = help ? help.bottom - page.getBoundingClientRect().bottom : 0;
-      if (help && cut > 0 && help.height <= page.clientHeight - fade && window.matchMedia?.(SHORT_WINDOW).matches) page.scrollTop += cut;
-      return;
-    }
-    log?.lastElementChild?.scrollIntoView?.({ block: "nearest" });
-    // The pinned dock can be taller than the scroll margin (a two-line label, the typing box): move
-    // the rest of the way so it never covers the newest line.
-    const covered = behindDock(log, dockRef.current);
-    if (covered > 0) window.scrollBy(0, covered);
-  }, [items.length, status, crisisOpen]);
+    const card = last.matches(".sb-notice--help, .sb-notice--crisis");
+    // Only the voice dock has the mic: someone typing can answer while the reply is still being read
+    const read = page && micRef.current ? log.querySelector(".sb-turn--speaking") : null;
+    const first = card && page ? question.querySelector(".sb-turn__text")! : lines.includes(question) ? lines[0]! : question;
+    const top = page ? page.getBoundingClientRect().top + parseFloat(getComputedStyle(page).paddingTop) : underBar(log); // a laptop's record fades over its padding
+    const behind = (line: Element) => behindDock(line, dockRef.current);
+    goDown(Math.max(Math.min(behind(last), first.getBoundingClientRect().top - top), behind(read ?? (card ? question : last))));
+  }, [goDown]);
+  useLayoutEffect(() => {
+    rereading.current = false;
+    showQuestion();
+  }, [items.length, status, wide, showQuestion]);
 
   // While you answer by voice, your words show in the record from the first one until they're saved
   const yourWords = caption ?? { settled: draft.text.trim(), guessing: "" };
@@ -481,53 +529,64 @@ export function Rehearsal() {
   const lineShown = yourLine !== null;
 
   // Your own line goes in at the end of the record as the mic opens, and grows as your words are
-  // heard: keep its newest words in view above the answer box. Someone who scrolls them out of view
-  // to reread something is left there, until they scroll back down to them or open the mic again.
+  // heard: its newest words stay in view above the answer box
   const followWords = useCallback(() => {
-    const behind = behindDock(logRef.current, dockRef.current);
-    if (!following.current || behind < WORDS_SHOW) return;
-    const page = recordPage(logRef.current);
-    if (page) page.scrollTop += behind;
-    else window.scrollBy(0, behind);
-  }, []);
+    const behind = behindDock(logRef.current?.lastElementChild, dockRef.current);
+    if (!rereading.current && behind >= WORDS_SHOW) goDown(behind);
+  }, [goDown]);
   useLayoutEffect(() => {
     if (!lineShown) return;
-    following.current = true;
-    const onScroll = () => {
-      following.current = behindDock(logRef.current, dockRef.current) < WORDS_SHOW;
-    };
-    window.addEventListener("scroll", onScroll, { capture: true, passive: true }); // the record's own scroll doesn't bubble
+    rereading.current = false;
     window.addEventListener("resize", followWords);
-    return () => {
-      window.removeEventListener("scroll", onScroll, { capture: true });
-      window.removeEventListener("resize", followWords);
-    };
+    return () => window.removeEventListener("resize", followWords);
   }, [lineShown, wide, followWords]);
   useLayoutEffect(() => {
     if (lineShown) followWords();
   }, [lineShown, caption, wide, followWords]);
 
+  // The question stays in view as the voice goes on to the next line or ends, as you type (new text
+  // in place of old shrinks the answer box for a moment, which moves the record), as you change how
+  // you answer, and as the answer box or the window changes size
+  const live = status === "active" || status === "sending";
+  useLayoutEffect(() => {
+    if (live && !lineShown) showQuestion();
+  }, [live, lineShown, speakingKey, mode, draft.text, showQuestion]);
+  useEffect(() => {
+    const page = logRef.current?.closest(".round__page");
+    if (!live || lineShown || !page || !dockRef.current || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(showQuestion);
+    observer.observe(page);
+    observer.observe(dockRef.current);
+    return () => observer.disconnect();
+  }, [live, lineShown, showQuestion]);
+
   /**
-   * For a new part's card on a phone: where the lines since your last answer start in the window,
-   * and the newest of them, or the answer box where that's higher.
+   * For a new part's card on a phone: where the bar ends, where the lines since your last answer
+   * start in the window, and the newest of them, or the answer box where that's higher.
    */
   const newLines = useCallback((): NewLines | null => {
-    const newest = logRef.current?.lastElementChild;
-    if (!newest) return null;
-    let first = newest;
-    for (let line = newest.previousElementSibling; line && !line.querySelector(".sb-turn--user"); line = line.previousElementSibling) first = line;
+    const lines = linesSince(logRef.current);
+    if (!lines.length) return null;
     const dock = dockRef.current?.getBoundingClientRect().top ?? window.innerHeight;
     const top = (line: Element) => Math.min(line.getBoundingClientRect().top, dock);
-    return { first: top(first), newest: top(newest) };
+    return { from: underBar(logRef.current), first: top(lines[0]!), newest: top(lines.at(-1)!) };
   }, []);
 
   useEffect(() => {
     if (!focusTarget) return;
-    const box = answerRef.current;
+    const at = document.activeElement;
+    const box = at?.closest('[aria-modal="true"]') ? null : answerRef.current; // a sheet you've opened keeps focus
     // You answer in the box or with the mic. The mic takes focus only when it's nowhere, because the
-    // button you pressed has gone (Use the mic, Keep practising), never from something you moved on to
-    const mic = document.activeElement === document.body ? micRef.current : null;
-    const el = { answer: box ?? mic, crisis: crisisRef.current, end: endRef.current }[focusTarget];
+    // button you pressed has gone (Use the mic, Keep practising), never from something you moved on to.
+    // An error does the same: its Try again has focus back when you pressed it and that failed too
+    const lost = at === document.body;
+    const notice = lost ? problemRef.current : null;
+    const el = {
+      answer: box ?? (lost ? micRef.current : null),
+      problem: notice?.querySelector("button") ?? notice,
+      crisis: crisisRef.current,
+      end: endRef.current,
+    }[focusTarget];
     el?.focus({ preventScroll: focusTarget === "answer" });
     if (box && el === box) {
       // A box that opens with words in it has its cursor in front of them: put it after, where typing goes on
@@ -607,6 +666,7 @@ export function Rehearsal() {
       const message = errorMessage(e);
       setStartProblem({ message, timelineFirst: e instanceof ApiRequestError && e.code === "invalid_input" });
       setProgress("failed");
+      setFocusTarget("problem");
     }
   }
 
@@ -656,15 +716,22 @@ export function Rehearsal() {
     const submission = submissionRef.current;
     if (status !== "active" || !roundId || submission?.roundId !== roundId || submission.sending) return;
     const text = answer.text.trim();
-    if (!text) {
-      setEmptyError(true);
-      answerRef.current?.focus();
+    if (!text || text.length > MAX_ANSWER_CHARS) {
+      setRefused(text ? "long" : "empty");
+      setProblem(null);
+      setProgress("active");
+      if (mode === "typed") answerRef.current?.focus();
+      else {
+        // A spoken answer can only be shortened in the box, so the box opens with the words in it
+        setTyping(true);
+        setFocusTarget("answer");
+      }
       return;
     }
     submission.sending = true;
     skipSpeech(); // answering ends any reply still being read
     openSound(); // in the tap, so the replies can be heard even if this round opened without one
-    setEmptyError(false);
+    setRefused(null);
     setProblem(null);
     setVoiceProblem(null);
     // Same text after a failure: reuse the id, so the server never saves the turn twice.
@@ -700,6 +767,7 @@ export function Rehearsal() {
       const canRetry = !(e instanceof ApiRequestError && (e.code === "rate_limited" || e.code === "invalid_input"));
       setProblem({ message: errorMessage(e), canRetry });
       setProgress("active");
+      setFocusTarget("problem");
     } finally {
       submission.sending = false;
     }
@@ -711,6 +779,8 @@ export function Rehearsal() {
     submissionRef.current = null;
     stopVoice();
     setDraft(NO_ANSWER); // an answer that wasn't sent ends with its round
+    setRefused(null);
+    if (!micBlocked) setVoiceProblem(null); // a blocked mic still is in the next round, and it says why
     setProgress("ended");
     setProblem(null);
     setFocusTarget("end");
@@ -749,6 +819,7 @@ export function Rehearsal() {
 
   const firstAdjudicatorKey = items.find((it) => "turn" in it && it.turn.speaker === "adjudicator")?.key;
   const lastUserItem = [...items].reverse().find((it) => "turn" in it && it.turn.speaker === "user");
+  const question = questionIn(items);
   const lastCrisisItem = [...items].reverse().find((it) => "referral" in it && it.referral.kind === "crisis");
   // Who spoke last, so an answer is labelled for whoever asked
   const lastLine = [...items].reverse().find((it) => "turn" in it && it.turn.speaker !== "user");
@@ -785,6 +856,8 @@ export function Rehearsal() {
   const speakingTurn = items.find((it) => it.key === speakingKey);
   const lit = crisis ? null : listening ? "user" : speakingTurn && "turn" in speakingTurn ? speakingTurn.turn.speaker : null;
   const dockState = status === "sending" ? "waiting" : listening ? "listening" : speakingKey ? "speaking" : "ready";
+  // Your line is in the record with the mic off: it goes on from there, unless that answer is whole
+  const goesOn = dockState === "ready" && yourLine !== null && !draft.whole;
   // How the round feels, which the room shows in its light. An advice reply stays serious until the next question.
   const last = items.at(-1);
   const advising = last !== undefined && "referral" in last && last.referral.kind !== "crisis";
@@ -836,13 +909,14 @@ export function Rehearsal() {
   };
 
   return (
-    <div className={held ? "round round--held" : "round"} data-mood={mood ?? undefined}>
+    <div className={held ? "round round--held" : "round"} data-mood={mood ?? undefined} {...oneTap}>
       <Masthead
         bar={
           <AppBar
-            back={{ label: "Leave the round", onClick: back }}
+            // Under way, the way out says what it does. It asks first, like the browser's own Back.
+            back={{ label: inRound || status === "starting" ? "End the round" : "Leave the round", onClick: back, inWords: inRound || status === "starting" }}
             title={`Round ${roundNumber}`}
-            subtitle={status === "paused" ? "Paused" : caseTitle}
+            subtitle={status === "paused" ? "Paused" : <span className="round__case">{caseTitle}</span>}
             actions={
               // Pause is the promise: one tap, in the same place in every state. While paused (and at the
               // crisis pause) it shows pressed and only Keep practising resumes; Back and More stay usable.
@@ -892,6 +966,7 @@ export function Rehearsal() {
               <Notice
                 kind="error"
                 title="The round didn't start"
+                ref={problemRef}
                 actions={
                   <Button variant="secondary" onClick={retry}>
                     Try again
@@ -923,7 +998,7 @@ export function Rehearsal() {
                   }
                   const { turn } = item;
                   return (
-                    <div key={item.key}>
+                    <div key={item.key} ref={item === question ? questionRef : undefined}>
                       <TurnEntry
                         speaker={turn.speaker}
                         seconds={item.at}
@@ -941,6 +1016,8 @@ export function Rehearsal() {
                   <Notice
                     kind="error"
                     title="Your answer wasn't sent"
+                    ref={problemRef}
+                    focusable
                     actions={
                       problem.canRetry && (
                         <Button variant="secondary" icon={<RotateCcw className="sb-icon" />} onClick={() => void send()}>
@@ -996,12 +1073,15 @@ export function Rehearsal() {
                 timeLimitSec={next.timeLimitSec}
                 timeLeftSec={next.timeLimitSec - elapsed}
                 budget={<span className={words > wordBudget(next) ? "rehearsal__over" : undefined}>{budgetLine(words, next)}</span>}
-                hint={voiceProblem ?? (status === "sending" && slow ? "Getting the reply… Still working on it." : null)}
+                hint={
+                  voiceProblem ??
+                  (status === "sending" && slow ? "Getting the reply… Still working on it." : goesOn ? "Tap the mic to go on." : null)
+                }
                 canUseMic={micOn}
                 value={draft.text}
                 onChange={(value) => {
                   setDraft(value.trim() ? { text: value, openMs: draft.openMs, typed: true } : { ...NO_ANSWER, text: value });
-                  if (emptyError) setEmptyError(false);
+                  if (refused === "empty") setRefused(null);
                 }}
                 onSend={() => void send()}
                 onMic={() => void (listening ? stopListening() : startListening())}
@@ -1014,7 +1094,7 @@ export function Rehearsal() {
                   setFocusTarget("answer");
                 }}
                 onExhibits={exhibits.length > 0 ? () => setExhibitsOpen(true) : undefined}
-                emptyError={emptyError}
+                refused={refused === "long" && draft.text.trim().length <= MAX_ANSWER_CHARS ? null : refused}
                 answerRef={answerRef}
               />
             </form>

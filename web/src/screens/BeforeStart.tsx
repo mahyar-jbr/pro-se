@@ -17,6 +17,7 @@ import { AppBar, Masthead } from "../components/frame";
 import { HearingRoom, PhaseTrack } from "../components/round";
 import { useWide } from "../components/useWide";
 import { usePageTitle } from "../components/newPage";
+import { ROUND_LENGTH, SAMPLE_ROLE } from "../copy";
 import { briefLead } from "../lib/hearing";
 
 export function BeforeStart() {
@@ -78,9 +79,11 @@ export function BeforeStart() {
       <div className="page binder-spread">
           <section className="binder-spread__page binder-spread__page--left before__left" aria-labelledby="before-title">
             <h1 id="before-title">Before you start</h1>
+            {isGuest && <p className="before__role">{SAMPLE_ROLE}</p>}
             <p className="before__lead">{caseType && briefLead(caseType)}</p>
-            {wide && room}
+            <p className="before__lead">{ROUND_LENGTH}</p>
             {wide && ways}
+            {wide && room}
           </section>
           <section className="binder-spread__page binder-spread__page--right before__right" aria-labelledby="before-checks">
             <h2 id="before-checks">What your score listens for</h2>

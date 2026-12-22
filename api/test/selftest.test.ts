@@ -7,11 +7,33 @@ describe("isSelfTest", () => {
   it("takes a direct invoke and refuses anything from the Function URL", () => {
     expect(isSelfTest({ selfTest: "turns", count: 3 })).toBe(true);
     expect(isSelfTest({ selfTest: "turns", requestContext: { http: { method: "POST" } } })).toBe(false);
+    expect(isSelfTest({ selfTest: "play", answers: ["No."] })).toBe(true);
     expect(isSelfTest({ selfTest: "drop-tables" })).toBe(false);
     expect(isSelfTest({ rawPath: "/health" })).toBe(false);
     expect(isSelfTest(null)).toBe(false);
   });
 });
+
+// A fake Bedrock that answers each kind of call the way Nova would.
+const converse: ConverseFn = async (input) => {
+  const system = input.system?.[0]?.text ?? "";
+  const answer = system.includes("You check one thing")
+    ? { answered: "yes", missing: "none" }
+    : system.includes("Pick the one or two positions")
+      ? { ids: [] }
+      : system.includes("You screen one message")
+        ? { flag: "none" }
+        : system.includes("You check one line")
+          ? { allow: true }
+          : { text: "We sent a technician as soon as we could." };
+  return {
+    output: { message: { role: "assistant", content: [{ toolUse: { toolUseId: "t", name: "answer", input: answer } }] } },
+    usage: { inputTokens: 100, outputTokens: 10, totalTokens: 110 },
+    stopReason: "tool_use",
+    metrics: { latencyMs: 5 },
+    $metadata: {},
+  } as unknown as Awaited<ReturnType<ConverseFn>>;
+};
 
 describe("runSelfTest", () => {
   it("runs only on the dev stack", async () => {
@@ -24,28 +46,24 @@ describe("runSelfTest", () => {
   });
 
   it("plays turns of the sample case and counts Nova's calls", async () => {
-    // A fake Bedrock that answers each kind of call the way Nova would.
-    const converse: ConverseFn = async (input) => {
-      const system = input.system?.[0]?.text ?? "";
-      const answer = system.includes("You check one thing")
-        ? { answered: "yes", missing: "none" }
-        : system.includes("Pick the one or two positions")
-          ? { ids: [] }
-          : system.includes("You screen one message")
-            ? { flag: "none" }
-            : system.includes("You check one line")
-              ? { allow: true }
-              : { text: "We sent a technician as soon as we could." };
-      return {
-        output: { message: { role: "assistant", content: [{ toolUse: { toolUseId: "t", name: "answer", input: answer } }] } },
-        usage: { inputTokens: 100, outputTokens: 10, totalTokens: 110 },
-        stopReason: "tool_use",
-        metrics: { latencyMs: 5 },
-        $metadata: {},
-      } as unknown as Awaited<ReturnType<ConverseFn>>;
-    };
     const res = await runSelfTest({ selfTest: "turns", count: 3 }, { appName: "shadowbox-dev", converse });
     expect(res).toMatchObject({ ok: true, test: "turns", turns: 3, fallbacks: 0, errors: [] });
+  });
+
+  it("plays made-up answers from one part of the hearing, for either case type, and gives back the lines", async () => {
+    const said = "Why did the technician not come?";
+    const t6 = await runSelfTest({ selfTest: "play", phase: "respondent_case", answers: [said], runs: 2, score: true }, { appName: "shadowbox-dev", converse });
+    expect(t6).toMatchObject({ ok: true, test: "play", fallbacks: 0 });
+    const { played } = t6 as { played: { lines: { speaker: string; text: string }[]; guards: string[]; done: boolean; score?: { checks: object } }[] };
+    expect(played).toHaveLength(2);
+    const at = played[0].lines.findIndex((l) => l.speaker === "user");
+    expect(played[0].lines[at].text).toBe(said);
+    expect(played[0].lines[at + 1]).toEqual({ speaker: "other_side", text: "We sent a technician as soon as we could." });
+    expect(played[0]).toMatchObject({ guards: [], done: false, score: { checks: { time: 25 } } });
+
+    const claim = await runSelfTest({ selfTest: "play", caseType: "SMALL_CLAIMS", answers: ["I'm Sam Rivera."] }, { appName: "shadowbox-dev", converse });
+    expect(JSON.stringify(claim)).toContain("Who is here for the plaintiff?");
+    expect(await runSelfTest({ selfTest: "play", answers: [said] }, { appName: "shadowbox", converse })).toEqual({ ok: false, error: "Self-tests run only on the dev stack." });
   });
 });
 

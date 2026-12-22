@@ -96,6 +96,19 @@ it("says the deputy judge runs a Small Claims practice, in the trial's order", a
   ]);
 });
 
+it("on the sample case, says who you're playing, and how long a round takes before every round", async () => {
+  const role = "You're playing Sam Rivera, a tenant whose apartment had no heat from November 3 to December 14.";
+  const { unmount } = renderBefore();
+  const screenful = screen.getByRole("region", { name: "Before you start" });
+  expect(within(screenful).getByText(role)).toBeTruthy();
+  expect(within(screenful).getByText(/^A full round takes about \d+ minutes\. After your first answer, you can end it early and still get a score\.$/)).toBeTruthy();
+  unmount();
+  localStorage.clear(); // the same case, but not the sample of someone trying it out: in your own you play yourself
+  renderBefore();
+  expect(screen.queryByText(role)).toBeNull();
+  expect(screen.getByText(/^A full round takes about \d+ minutes\./)).toBeTruthy();
+});
+
 it("on a first round, offers the microphone check or typing", async () => {
   const loaded = caseLoaded();
   renderBefore();

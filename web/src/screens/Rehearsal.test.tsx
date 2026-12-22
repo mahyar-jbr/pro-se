@@ -9,7 +9,7 @@ import { Rehearsal } from "./Rehearsal";
 /** End the round, from the More sheet in the round's app bar. */
 async function endRound() {
   await userEvent.click(screen.getByRole("button", { name: "More" }));
-  await userEvent.click(await screen.findByRole("button", { name: /^End the round/ }));
+  await userEvent.click(within(await screen.findByRole("dialog", { name: "More" })).getByRole("button", { name: /^End the round/ }));
 }
 
 let caseId: string;
@@ -107,6 +107,18 @@ it("sends the user back to the timeline when nothing is checked", async () => {
   expect(await screen.findByText("Case page")).toBeTruthy();
 });
 
+it("puts the keyboard back on Try again when the round still doesn't start", async () => {
+  renderRehearsal(); // nothing is checked, so it can't
+  const first = await screen.findByRole("button", { name: "Try again" });
+  first.focus();
+  await userEvent.keyboard("{Enter}");
+  await vi.waitFor(() => {
+    const again = screen.getByRole("button", { name: "Try again" });
+    expect(again).not.toBe(first);
+    expect(document.activeElement).toBe(again);
+  });
+});
+
 it("shows two replies in one turn and says who the user is talking to", async () => {
   await approveTimeline();
   await startRound();
@@ -120,17 +132,18 @@ it("shows two replies in one turn and says who the user is talking to", async ()
 });
 
 it("on a phone, keeps a new part's card clear of the lines since your answer, and of the answer box", async () => {
-  // jsdom has no layout, so this stands in for it: the cover scrolled away, the card 110px tall (60px with only its name),
-  // your answer at 20px and each line after it where `starts` says
+  // jsdom has no layout, so this stands in for it: the cover scrolled away with only its bar left in view, 56px tall; the card
+  // 110px tall (60px with only its name), your answer at 20px and each line after it where `starts` says
   const starts = { first: 130, newest: 300, dock: 560 };
   const style = document.head.appendChild(document.createElement("style"));
-  style.textContent = ".sb-partcard { top: 0px }";
+  style.textContent = ".sb-partcard { top: 0px } .sb-appbar { position: fixed }";
   vi.stubGlobal("scrollBy", vi.fn());
   vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
     return this.dataset.size === "name" ? 60 : 110;
   });
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
     const fromEnd = this.parentElement?.matches(".sb-transcript") ? this.parentElement.children.length - Array.from(this.parentElement.children).indexOf(this) : 0;
+    if (this.matches(".sb-appbar")) return { top: 0, bottom: 56 } as DOMRect;
     const top = this.matches(".round__dock") ? starts.dock : ([-300, starts.newest, starts.first][fromEnd] ?? 20);
     return { top, bottom: top + 40 } as DOMRect;
   });
@@ -144,6 +157,7 @@ it("on a phone, keeps a new part's card clear of the lines since your answer, an
     const card = document.querySelector<HTMLElement>(".sb-partcard")!;
     expect(card.textContent).toContain("Landlord's side");
     await vi.waitFor(() => expect(card.dataset.size).toBe("whole")); // clear of both replies; your own answer may go under it
+    expect(card.style.getPropertyValue("--view-top")).toBe("56px"); // from under the round's bar
     const move = (to: Partial<typeof starts>) => {
       Object.assign(starts, to);
       window.dispatchEvent(new Event("scroll"));
@@ -195,12 +209,12 @@ it("pauses the round on distress, with the crisis card focused", async () => {
   expect(screen.queryByRole("textbox")).toBeNull(); // the crisis card takes the dock's place
   expect(screen.queryByRole("navigation", { name: "Parts of the hearing" })).toBeNull();
   expect(within(document.querySelector(".sb-appbar") as HTMLElement).getByText("Paused")).toBeTruthy(); // the cover says so
-  // Pause shows pressed and can't resume by accident: only Keep practising does. Back and More stay usable
+  // Pause shows pressed and can't resume by accident: only Keep practising does. End the round and More stay usable
   const pauseButton = screen.getByRole("button", { name: "Pause the round" });
   expect(pauseButton.getAttribute("aria-pressed")).toBe("true");
   expect((pauseButton as HTMLButtonElement).disabled).toBe(true);
   expect((screen.getByRole("button", { name: "More" }) as HTMLButtonElement).disabled).toBe(false);
-  expect(screen.getByRole("button", { name: "Leave the round" })).toBeTruthy(); // the way out stays open
+  expect(screen.getByRole("button", { name: "End the round" })).toBeTruthy(); // the way out stays open
   expect(screen.getByRole("img", { name: "The hearing room in morning light. The round is paused." })).toBeTruthy();
   expect(document.querySelector(".round")?.getAttribute("data-mood")).toBe("care"); // the room steps back almost to dark
   await userEvent.click(screen.getByRole("button", { name: "Keep practising" }));
@@ -223,17 +237,20 @@ it("marks the person's own dates and exhibits, never the other side's", async ()
   expect(log().querySelector("article time")?.textContent).toMatch(/^\d+:\d\d$/); // the record's timecode margin
 });
 
-it("asks before leaving the round, and ends it only when asked", async () => {
+it("ends the round from a button in its bar, which says so in words and asks first", async () => {
   await approveTimeline();
   await startRound();
   await say("I'm the tenant.");
-  await userEvent.click(screen.getByRole("button", { name: "Leave the round" }));
+  const end = screen.getByRole("button", { name: "End the round" });
+  expect(end.textContent).toBe("End the round"); // on the button itself, not only for a screen reader
+  expect(end.closest(".sb-appbar")).toBeTruthy();
+  await userEvent.click(end);
   const dialog = await screen.findByRole("dialog", { name: "Leave this round?" });
   await userEvent.click(within(dialog).getByRole("button", { name: "Keep practising" }));
   await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(screen.getByRole("textbox")).toBeTruthy();
 
-  await userEvent.click(screen.getByRole("button", { name: "Leave the round" }));
+  await userEvent.click(screen.getByRole("button", { name: "End the round" }));
   await userEvent.click(within(await screen.findByRole("dialog", { name: "Leave this round?" })).getByRole("button", { name: "End the round" }));
   expect(await screen.findByText("Between rounds")).toBeTruthy();
 });
@@ -365,8 +382,82 @@ it("asks for text before sending", async () => {
   await approveTimeline();
   await startRound();
   await userEvent.click(screen.getByRole("button", { name: "Send answer" }));
-  expect(screen.getByText("Type your answer first.")).toBeTruthy();
+  expect(screen.getByRole("alert").textContent).toBe("Type your answer first.");
   expect(turnCalls).toBe(0);
+  await userEvent.type(screen.getByRole("textbox"), "I");
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("doesn't ask for text again when the next round begins", async () => {
+  await approveTimeline();
+  await startRound();
+  await userEvent.click(screen.getByRole("button", { name: "Send answer" }));
+  await endRound();
+  await userEvent.click(screen.getByRole("button", { name: "Start a new round" }));
+  await screen.findByRole("textbox");
+  expect(screen.queryByText("Type your answer first.")).toBeNull();
+});
+
+describe("an answer that's too long to send", () => {
+  const box = () => screen.getByRole("textbox") as HTMLTextAreaElement;
+  const write = (value: string) => fireEvent.change(box(), { target: { value } });
+  const TOO_LONG = "That answer is too long to send. Shorten it, then send it again.";
+
+  beforeEach(async () => {
+    await approveTimeline();
+    await startRound();
+  });
+
+  it("stays in the box, which says so until it's short enough, and then it sends", async () => {
+    write("a".repeat(4_010));
+    box().focus();
+    box().setSelectionRange(5, 5);
+    await userEvent.keyboard("{Enter}");
+    expect(screen.getByRole("alert").textContent).toBe(TOO_LONG);
+    expect(box().getAttribute("aria-invalid")).toBe("true");
+    expect(document.getElementById(box().getAttribute("aria-describedby")!.split(" ")[0]!)?.textContent).toBe(TOO_LONG);
+    expect(turnCalls).toBe(0);
+    expect(box().value).toHaveLength(4_010);
+    expect(document.activeElement).toBe(box());
+    expect(box().selectionStart).toBe(5); // where they were typing
+
+    write("a".repeat(4_001));
+    expect(screen.getByRole("alert").textContent).toBe(TOO_LONG); // shorter, not short enough
+    write("a".repeat(4_000));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(box().getAttribute("aria-invalid")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Send answer" }));
+    await screen.findByText(/When did you first tell the landlord/);
+    expect(turnCalls).toBe(1);
+  });
+
+  it("doesn't count the spaces around it", async () => {
+    write(`  ${"a".repeat(4_000)}\n\n`);
+    await userEvent.click(screen.getByRole("button", { name: "Send answer" }));
+    await screen.findByText(/When did you first tell the landlord/);
+  });
+
+  it("takes the place of an earlier problem: one thing to fix at a time", async () => {
+    write("test offline");
+    await userEvent.click(screen.getByRole("button", { name: "Send answer" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Your answer wasn't sent");
+    write(`test offline ${"a".repeat(4_000)}`);
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(screen.getByRole("alert").textContent).toBe(TOO_LONG); // the only one
+    expect(document.activeElement).toBe(box());
+    expect(turnCalls).toBe(1);
+  });
+
+  it("doesn't follow you into the next round", async () => {
+    write("a".repeat(4_001));
+    await userEvent.click(screen.getByRole("button", { name: "Send answer" }));
+    await endRound();
+    await userEvent.click(screen.getByRole("button", { name: "Start a new round" }));
+    await screen.findByRole("textbox");
+    expect(box().value).toBe("");
+    write("a".repeat(4_001)); // nothing is wrong with this one until it's sent
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
 });
 
 it("works with the keyboard alone", async () => {

@@ -184,6 +184,23 @@ export function lastAsked(bank: Bank, turns: Turn[]): BankItem | undefined {
   return undefined;
 }
 
+// The words people use to say they have no question: "No, thank you. That's all." Any other word
+// means there's more to hear, so "No, that's not true, you never came" still gets an answer.
+const NO_QUESTION_WORDS = new Set(
+  (
+    "no nope none nothing dont do not i we have any further other more questions question to ask for from " +
+    "the landlord landlords representative defendant them him her me now at this time right moment today really " +
+    "thank you thanks thats that is all it your sir maam um uh"
+  ).split(" "),
+);
+const DECLINES = /\b(?:no|nope|none|nothing|don[’']?t|do not|not (?:really|now|right now|today|at)|that(?:[’']?s| is) (?:all|it))\b/i;
+
+/** Whether someone invited to question the other side only says they have no question (SB-127). */
+export function hasNoQuestion(text: string): boolean {
+  const words = text.toLowerCase().replace(/[’']/g, "").match(/[a-z0-9]+/g) ?? [];
+  return !text.includes("?") && DECLINES.test(text) && words.every((w) => NO_QUESTION_WORDS.has(w) || /^honou?r$/.test(w));
+}
+
 /** Every line is checked before it's sent; a blocked one becomes a safe line in the same role. */
 function guarded(step: AiStep): AiStep {
   return {
@@ -253,11 +270,12 @@ export function turn(facts: CaseFacts, round: RoundState, userText: string, choi
     });
   }
 
-  // The user just asked the landlord a question: the landlord answers first.
+  // The user just asked the landlord a question: the landlord answers first. "No questions" needs no answer.
   const lead: Reply[] = [];
-  if (asked?.expects === "question" && choices.landlordAnswer) {
+  const hasQuestion = asked?.expects === "question" && !hasNoQuestion(userText);
+  if (hasQuestion && choices.landlordAnswer) {
     lead.push({ speaker: "other_side", text: choices.landlordAnswer });
-  } else if (asked?.expects === "question") {
+  } else if (hasQuestion) {
     const used = new Set(round.turns.map((t) => t.questionId));
     const answers = poolOf(bank, "answer");
     const answer = answers.find((a) => !used.has(a.id)) ?? answers[0];

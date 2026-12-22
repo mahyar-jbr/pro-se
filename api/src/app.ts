@@ -12,6 +12,8 @@ import { registerHearingRoutes } from "./hearing-routes.ts";
 import { registerScoreRoutes } from "./score-routes.ts";
 import { registerSpeechRoutes } from "./speech-routes.ts";
 import type { CaseStorage } from "./case-storage.ts";
+import { registerPack } from "./pack-routes.ts";
+import type { PackStorage } from "./pack-storage.ts";
 import { registerRetention } from "./retention.ts";
 import { createRequestAccess } from "./user-auth.ts";
 
@@ -55,13 +57,14 @@ async function checkBackend(env: AppEnv): Promise<HealthRes["db"]> {
  * exists only when `speak` is given (Polly in AWS; tests pass a fake).
  */
 export function createApp(env: AppEnv, registerLocalRoutes?: (app: Hono) => void,
-  ai: Pick<AiModule, "openRound" | "turn" | "score"> = createAi(), speak?: Speak, evidence?: EvidenceDeps, caseStorage?: CaseStorage) {
+  ai: Pick<AiModule, "openRound" | "turn" | "score"> = createAi(), speak?: Speak, evidence?: EvidenceDeps, caseStorage?: CaseStorage, packStorage?: PackStorage) {
   const app = new Hono();
 
   if (registerLocalRoutes) registerLocalRoutes(app);
   else {
     const access = createRequestAccess(env);
     registerCaseRoutes(app, env, access, evidence?.storage);
+    registerPack(app, env, access, packStorage, caseStorage);
     registerRetention(app, env, access, caseStorage);
     registerEvidenceRoutes(app, env, access, evidence);
     registerHearingRoutes(app, env, access, ai);

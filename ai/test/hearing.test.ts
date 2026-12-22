@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 import { LIMITS, type AiStep, type CaseFacts, type Phase, type Turn } from "../../api/contract.ts";
 import { getBank, sequenceOf } from "../src/bank.ts";
-import { fillLine, mentionedExhibits, openRound, spokenDate, turn } from "../src/hearing.ts";
+import { fillLine, hasNoQuestion, mentionedExhibits, openRound, spokenDate, turn } from "../src/hearing.ts";
 
 // The sample case, as the route builds it from approved events.
 const sample: CaseFacts = {
@@ -142,6 +142,12 @@ describe("a whole round", () => {
     expect(steps[i + 1].replies[1].questionId).toBe("t6.questions.landlord_asks");
   });
 
+  it("makes up no answer when the tenant has no question (SB-127)", async () => {
+    const { steps } = await play(sample, () => "No questions, thank you.");
+    const i = steps.findIndex((s) => s.next?.turn === "question");
+    expect(steps[i + 1].replies.map((r) => r.questionId)).toEqual(["t6.questions.landlord_asks", "t6.questions.other_contact"]);
+  });
+
   it("asks about an exhibit the user hasn't mentioned yet", async () => {
     const { steps } = await play(sample, () => "It's in Exhibit 1 and Exhibit 2.");
     const asked = steps.flatMap((s) => s.replies).find((r) => r.questionId === "t6.questions.exhibit_date")!;
@@ -203,6 +209,16 @@ describe("helpers", () => {
     ]);
     expect([...said].sort()).toEqual([3, 5]);
   });
+
+  it.each([
+    "No.", "no", "Nope.", "None.", "No questions.", "No, thank you.", "No, I don't have any questions.", "I don\u2019t have any further questions.",
+    "No, I do not have any questions for the landlord's representative.", "Not at this time.", "That's all, thank you.", "um no",
+  ])("hears %j as having no question", (text) => expect(hasNoQuestion(text)).toBe(true));
+
+  it.each([
+    "Why did the technician not come?", "No, but why did the technician not come", "No, that's not true, you never came.",
+    "No, I'm not okay.", "You never fixed it.", "I do have a question.", "Do you have any more", "Thank you.",
+  ])("doesn't hear %j as having no question", (text) => expect(hasNoQuestion(text)).toBe(false));
 
   it("falls back when a slot has no value", () => {
     const item = getBank("LTB_T6").items.find((i) => i.id === "t6.other.first_told")!;

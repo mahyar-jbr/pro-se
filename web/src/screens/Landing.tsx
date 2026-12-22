@@ -13,7 +13,7 @@ import { Notice } from "../components/notices";
 import { Turn as TurnEntry } from "../components/round";
 import { usePageTitle } from "../components/newPage";
 import { Plate } from "../components/Plate";
-import { PRODUCT_NAME } from "../copy";
+import { PRODUCT_NAME, WHO_FOR } from "../copy";
 import { nightPlate, useTheme } from "../lib/theme";
 
 /** The free services named on the landing page, at the addresses we've checked. */
@@ -209,6 +209,7 @@ export function Landing() {
             A practice Landlord and Tenant Board hearing or Small Claims Court trial, built from your own evidence. An AI adjudicator or
             deputy judge asks the questions, the other side answers back, and you speak, in the same order as the real thing.
           </p>
+          <p className="hero__who">{WHO_FOR}</p>
           <div className="hero__ctas">
             <ButtonLink size="lg" full to="/sample" viewTransition>
               Try the sample case

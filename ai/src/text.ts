@@ -1,0 +1,95 @@
+// What a line asks and what an answer says, read by rules alone: sentences, dates, exhibit
+// numbers, and whether a question still wants a date once it's answered. The hearing and the
+// score share these, so what counts on the score card is never asked for again (SB-127).
+
+const MONTH =
+  "(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)";
+const DATE_PATTERNS = [
+  new RegExp(`\\b${MONTH}\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?(?:,?\\s+\\d{4})?\\b`, "gi"),
+  new RegExp(`\\b\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?${MONTH}\\b`, "gi"),
+  new RegExp(`\\b${MONTH}\\.?\\s+\\d{4}\\b`, "gi"),
+  /\b\d{4}-\d{2}-\d{2}\b/g,
+  /\b\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\b/g,
+];
+const WHEN_QUESTION = /\b(when|what date|which date|exact date|how long)\b/i;
+const EXHIBIT_NUMBER = /\bexhibit\s*#?\s*(\d+)/gi;
+
+// A sentence doesn't end after a common abbreviation, so "Nov. 3" and "Ms. Rivera" stay whole.
+const ABBREVIATION = /\b(?:mr|mrs|ms|dr|st|ave|rd|blvd|apt|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)\.$/i;
+export function sentences(text: string): string[] {
+  const out: string[] = [];
+  for (const part of text.split(/(?<=[.!?])\s+/)) {
+    const s = part.trim();
+    if (!s) continue;
+    if (out.length && ABBREVIATION.test(out[out.length - 1])) out[out.length - 1] += ` ${s}`;
+    else out.push(s);
+  }
+  return out;
+}
+
+/**
+ * What a line asks: its sentences that end in "?", or the whole line when it asks without one
+ * ("Please tell me why you filed"). "When you mention a document, give its number." asks nothing.
+ */
+export function questionPart(text: string): string {
+  const asks = sentences(text).filter((s) => s.endsWith("?"));
+  return asks.length ? asks.join(" ") : text;
+}
+
+/** How many real dates a text gives. */
+export function dateCount(text: string): number {
+  // Count each span once, even if two patterns match it.
+  const spans = new Set<string>();
+  for (const re of DATE_PATTERNS) for (const m of text.matchAll(new RegExp(re.source, re.flags))) spans.add(`${m.index}`);
+  return spans.size;
+}
+
+/** The exhibit numbers a text names. */
+export const exhibitNumbers = (text: string) => Array.from(text.matchAll(EXHIBIT_NUMBER), (match) => Number(match[1]));
+
+/** Asked about one exhibit, answered about another: "What is the date on Exhibit 2?", "It's in Exhibit 4." */
+export function namesAnotherExhibit(question: string, answer: string): boolean {
+  const asked = exhibitNumbers(question);
+  const named = exhibitNumbers(answer);
+  return asked.length > 0 && named.length > 0 && !named.some((n) => asked.includes(n));
+}
+
+// "Is the problem still happening today?": words that say it goes on, and words that say it ended.
+const GOES_ON =
+  /\b(?:still|ongoing|on-going|continu(?:es|ing|ed)|never|nobody|no one|nothing(?: has|[’']s)? changed|on and off|off and on|comes and goes|not (?:yet|fixed|repaired|resolved|working|stopped)|(?:has|have|is|was|does|did)(?:n[’']?t| not) (?:(?:yet|been|really|even) )*(?:stop|end|fix|repair|resolv|work|chang)\w*)\b/i;
+const ENDED =
+  /\b(?:stopped(?! working)|ended|fixed|repaired|resolved|no longer|not any ?more|(?:works?|working|on|back|fine|okay|ok) (?:now|again)|back on)\b/i;
+const SAYS_YES = /^(?:yes|yeah|yep|yup)\b/i;
+const SAYS_NO = /^(?:no|nope|nah)(?:$|[.,!;]|\s+(?:it|it[’']s|that|the|they|we|not)\b)/i;
+
+/** Whether an answer says the problem goes on (true) or has ended (false). Undefined when the words don't settle it. */
+function goesOn(answer: string): boolean | undefined {
+  const text = answer.trim();
+  if (GOES_ON.test(text)) return true;
+  const yes = SAYS_YES.test(text);
+  if (ENDED.test(text)) return yes ? undefined : false;
+  if (yes) return true;
+  return SAYS_NO.test(text) ? false : undefined;
+}
+
+/** The same rule in words, for the prompts that judge an answer. */
+export const IF_PART_RULE =
+  "A part of the question that starts with If needs an answer only when it applies: 'Yes, it is still cold' fully answers 'Is the problem still happening today? If it stopped, on what date?', and so does 'No, it stopped on December 14'.";
+
+/**
+ * What a question that asks for a date still wants, going by the answer's own words:
+ * - "date": the answer owes one and gives none.
+ * - "nothing": the question is fully answered. "Is the problem still happening today? If it
+ *   stopped, on what date?" wants a date only when it stopped, so "Yes, it is still cold" is a
+ *   full answer, and so is "No, it stopped on December 14".
+ * - "unknown": the rules can't tell, or the question doesn't ask for a date.
+ */
+export function stillWants(question: string, answer: string): "date" | "nothing" | "unknown" {
+  const asksWhen = sentences(questionPart(question)).filter((s) => WHEN_QUESTION.test(s));
+  if (!asksWhen.length) return "unknown";
+  const dated = dateCount(answer) > 0;
+  if (asksWhen.some((s) => !/^if\b/i.test(s))) return dated ? "unknown" : "date";
+  const going = goesOn(answer);
+  if (going === undefined) return "unknown";
+  return going || dated ? "nothing" : "date";
+}

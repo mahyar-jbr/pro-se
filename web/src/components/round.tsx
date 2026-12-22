@@ -263,8 +263,11 @@ const PART_ICONS: Record<Phase, LucideIcon> = {
 const CARD_MS = 3000;
 const FOLD_MS = 200;
 
-/** Where the lines that came with a new part start in the window, and the newest of them. The answer box counts where it's higher. */
-export type NewLines = { first: number; newest: number };
+/**
+ * Where the lines that came with a new part start in the window, and the newest of them. The answer
+ * box counts where it's higher. `from` is where the window is clear, under the round's bar.
+ */
+export type NewLines = { from: number; first: number; newest: number };
 
 /** The space a phone's card keeps above those lines. */
 const CARD_GAP = 8;
@@ -277,7 +280,7 @@ const CARD_GAP = 8;
  * it, and a polite live region reads the part's name and line. Screen readers also get the part
  * and what's next in one sentence. `before`, on Before you start, marks the first part without
  * saying it's under way. The parts and their order follow the kind of hearing. On a phone the record
- * scrolls the cover away, so `newLines` lets the card drop from the top of the window instead, clear
+ * scrolls the parts away, so `newLines` lets the card drop from under the round's bar instead, clear
  * of what was just said.
  */
 export function PhaseTrack(props: { phase: Phase; before?: boolean; caseType?: CaseType; newLines?: (() => NewLines | null) | undefined }) {
@@ -307,7 +310,7 @@ export function PhaseTrack(props: { phase: Phase; before?: boolean; caseType?: C
   const carded = card ? parts[card.index]! : null;
   const CardIcon = carded ? PART_ICONS[carded.id] : null;
 
-  // On a phone the card hangs from the track while that's in view, else from the window's top edge.
+  // On a phone the card hangs from the track while that's in view, else from under the round's bar.
   // It shows whole where it clears every new line. Where room is short only the part's name shows,
   // and where even that would cover the newest line, nothing does.
   const track = useRef<HTMLElement>(null);
@@ -322,7 +325,7 @@ export function PhaseTrack(props: { phase: Phase; before?: boolean; caseType?: C
       const from = track.current?.getBoundingClientRect();
       const lines = newLines();
       if (!box || !from || !lines) return;
-      const top = window.visualViewport?.offsetTop ?? 0; // an iPhone's keyboard slides the view down the window
+      const top = Math.max(lines.from, window.visualViewport?.offsetTop ?? 0); // an iPhone's keyboard slides the view down the window
       const pinned = from.bottom < top;
       box.toggleAttribute("data-pinned", pinned);
       box.style.setProperty("--view-top", `${top}px`);
@@ -540,6 +543,11 @@ const HINTS: Record<DockState, string> = {
   speaking: "The mic is off while they speak.",
 };
 
+const REFUSED = {
+  empty: "Type your answer first.",
+  long: "That answer is too long to send. Shorten it, then send it again.",
+};
+
 /** The time against the limit: "0:41 left", or "+0:12 over" in ink. It never stops anyone. */
 function Clock(props: { left: number; limit: number }) {
   const over = props.left < 0;
@@ -578,7 +586,8 @@ export function AnswerDock(props: {
   onToggleMode: () => void;
   /** Opens the exhibits sheet, from the voice dock's right side. */
   onExhibits?: () => void;
-  emptyError?: boolean;
+  /** Typed mode: why Send did nothing. */
+  refused?: keyof typeof REFUSED | null;
   answerRef?: Ref<HTMLTextAreaElement>;
   micRef?: Ref<HTMLButtonElement>;
 }) {
@@ -606,7 +615,8 @@ export function AnswerDock(props: {
             onChange={(e) => props.onChange(e.target.value)}
             onKeyDown={sendKey}
             count={props.budget}
-            error={props.emptyError ? "Type your answer first." : undefined}
+            // An alert, so it's read out even when focus was in the box already
+            error={props.refused && <span role="alert">{REFUSED[props.refused]}</span>}
           />
           {props.hint && (
             <p className="sb-dock__hint" role="alert">

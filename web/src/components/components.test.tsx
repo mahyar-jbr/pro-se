@@ -398,7 +398,7 @@ describe("a new part's card on a phone", () => {
   // jsdom has no layout, so these stand in for it: the card 90px under the track's top, or at the window's top edge once
   // it's pinned there; 110px tall whole and 60px with only its name
   let trackAt = { top: 0, bottom: 0 };
-  let lines = { first: 0, newest: 0 };
+  let lines: { from?: number; first: number; newest: number } = { first: 0, newest: 0 };
   let style: HTMLStyleElement;
   beforeEach(() => {
     vi.useFakeTimers();
@@ -419,7 +419,7 @@ describe("a new part's card on a phone", () => {
   async function newPart(at: typeof trackAt, over: typeof lines) {
     [trackAt, lines] = [at, over];
     const { PhaseTrack } = await import("./round");
-    const newLines = () => lines;
+    const newLines = () => ({ from: 0, ...lines });
     const { rerender } = render(<PhaseTrack phase="roll_call" newLines={newLines} />);
     rerender(<PhaseTrack phase="applicant_case" newLines={newLines} />);
     act(() => vi.advanceTimersByTime(20)); // the next frame, once the record has moved
@@ -453,6 +453,13 @@ describe("a new part's card on a phone", () => {
     expect(scroll(inView, { first: 400, newest: 500 })).toBe("track, name"); // scrolled back up to the cover
     expect(live.textContent).toBe(said);
     expect(said).toBe("Tenant's side. You explain the problem. The adjudicator asks one question at a time.");
+  });
+
+  it("hangs from under the round's bar while that stays at the window's top", async () => {
+    const underTheBar = { top: 10, bottom: 50 };
+    const card = await newPart(underTheBar, { from: 56, first: 200, newest: 300 });
+    expect(place(card)).toBe("window, whole"); // the track is in the window, but behind the bar
+    expect(card.style.getPropertyValue("--view-top")).toBe("56px");
   });
 
   it("stays at the top of the view when an iPhone's keyboard slides it down the window", async () => {

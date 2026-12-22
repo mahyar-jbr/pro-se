@@ -53,6 +53,7 @@ it("shows the headline, the lines we hold and the footer note", () => {
   renderLanding();
   expect(screen.getByRole("heading", { level: 1 })).toBeTruthy();
   expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Rehearse your hearing out loud.");
+  expect(screen.getByText("For people in Ontario, Canada, who are going to a hearing without a lawyer.")).toBeTruthy();
   expect(screen.getByRole("heading", { name: "Practice, never advice" })).toBeTruthy();
   expect(screen.getByText(FOOTER_NOTE.replaceAll("\u00A0", " "))).toBeTruthy();
 });
