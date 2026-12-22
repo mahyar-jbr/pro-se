@@ -26,7 +26,7 @@ import type { AiSpeaker, CaseType, Exhibit, Phase, Speaker, TimelineEvent } from
 import { ROOM_AT_NIGHT } from "../copy";
 import type { Face } from "../lib/cast";
 import { byDay, hearingLine, shortDay } from "../lib/dates";
-import { markParts, partsFor, speakerName, timecode } from "../lib/hearing";
+import { markParts, partsFor, partsTitle, speakerName, timecode } from "../lib/hearing";
 import { useTheme } from "../lib/theme";
 import { Button, Spinner } from "./Button";
 import { ExhibitItem, ExhibitList, Stub, exhibitLook } from "./casebits";
@@ -375,13 +375,13 @@ export function PhaseTrack(props: { phase: Phase; before?: boolean; caseType?: C
   }, [index]);
 
   return (
-    <nav className="sb-phases" aria-label="Parts of the hearing" ref={track}>
+    <nav className="sb-phases" aria-label={partsTitle(props.caseType)} ref={track}>
       {/* Before the round no part is under way yet: the list says the order, the first one marked */}
       {!props.before && (
         <p className="sb-visually-hidden">{`Part ${index + 1} of ${parts.length}: ${current.label}. ${next ? `Next: ${next.label}.` : "Last part."}`}</p>
       )}
       <p className="sb-phases__title" aria-hidden="true">
-        Parts of the hearing
+        {partsTitle(props.caseType)}
       </p>
       <ol className="sb-phases__parts" ref={list} tabIndex={scrolls ? 0 : undefined}>
         {parts.map((p, i) => {

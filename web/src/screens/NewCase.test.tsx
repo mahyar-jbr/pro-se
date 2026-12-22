@@ -132,6 +132,21 @@ it("creates a Small Claims case in its own words, with only its own details", as
   ]);
 });
 
+it("takes back the date's error once the date is real, or empty", async () => {
+  renderNewCase();
+  const date = screen.getByLabelText("Hearing date, if you know it");
+  const error = "Pick a real date, or leave it empty.";
+  for (const fixed of ["2027-03-02", ""]) {
+    fireEvent.change(date, { target: { value: "0002-03-02" } }); // a year half typed
+    await create();
+    expect(screen.getByText(error)).toBeTruthy();
+    fireEvent.change(date, { target: { value: "0020-03-02" } });
+    expect(screen.getByText(error)).toBeTruthy(); // not yet
+    fireEvent.change(date, { target: { value: fixed } });
+    expect(screen.queryByText(error)).toBeNull();
+  }
+});
+
 it("needs a title, then creates the case with consent and opens it", async () => {
   renderNewCase();
   await create();
@@ -139,7 +154,11 @@ it("needs a title, then creates the case with consent and opens it", async () =>
   expect(document.activeElement).toBe(screen.getByLabelText("Short title"));
   expect(sent).toHaveLength(0);
 
-  await userEvent.type(screen.getByLabelText("Short title"), "  No heat in winter ");
+  await userEvent.type(screen.getByLabelText("Short title"), "  ");
+  expect(screen.getByText("Give your case a short title.")).toBeTruthy(); // spaces aren't a title
+  await userEvent.type(screen.getByLabelText("Short title"), "No heat in winter ");
+  expect(screen.queryByText("Give your case a short title.")).toBeNull(); // fixed, so it goes
+  expect(screen.getByLabelText("Short title").getAttribute("aria-invalid")).toBeNull();
   await userEvent.type(screen.getByLabelText("Hearing date, if you know it"), "2027-02-10");
   const more = screen.getByRole("button", { name: "Details for the roll call (optional)" });
   expect(more.getAttribute("aria-expanded")).toBe("false");

@@ -1,5 +1,5 @@
 /** Tests for the hearing helpers: each kind of hearing's parts and names, the answer box's label, marks on the person's own words, and timecodes. */
-import { answerLabel, briefLead, deciderRole, markParts, partsFor, speakerName, timecode } from "./hearing";
+import { answerLabel, briefLead, deciderRole, markParts, partsFor, partsTitle, speakerName, timecode } from "./hearing";
 
 describe("each kind of hearing", () => {
   it("keeps the LTB's order for T6, and the default", () => {
@@ -44,6 +44,11 @@ describe("each kind of hearing", () => {
     expect(answerLabel("answer", "SMALL_CLAIMS", "adjudicator")).toBe("Your answer to the deputy judge");
     expect(answerLabel("answer", "LTB_T6", "other_side")).toBe("Your answer to the landlord's representative");
     expect(answerLabel("opening", "SMALL_CLAIMS", "other_side")).toBe("Your opening, to the deputy judge");
+  });
+
+  it("calls the parts a trial's or a hearing's, by the court", () => {
+    expect(partsTitle()).toBe("Parts of the hearing");
+    expect(partsTitle("SMALL_CLAIMS")).toBe("Parts of the trial");
   });
 
   it("says who runs the practice, and who decides", () => {

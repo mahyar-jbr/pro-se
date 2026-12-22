@@ -151,7 +151,10 @@ export function NewCase() {
             autoComplete="off"
             enterKeyHint="next"
             value={title}
-            onChange={(e) => setTitle(e.target.value)}
+            onChange={(e) => {
+              setTitle(e.target.value);
+              if (e.target.value.trim()) setErrors(({ title: _t, ...rest }) => rest);
+            }}
             error={errors.title}
           />
 
@@ -159,7 +162,10 @@ export function NewCase() {
             label={form.dateLabel}
             type="date"
             value={hearingDate}
-            onChange={(e) => setHearingDate(e.target.value)}
+            onChange={(e) => {
+              setHearingDate(e.target.value);
+              if (!e.target.value || isDay(e.target.value)) setErrors(({ hearingDate: _d, ...rest }) => rest);
+            }}
             error={errors.hearingDate}
           />
 

@@ -698,8 +698,9 @@ describe("a Small Claims round", () => {
     expect(
       await screen.findByText(/This is claim SC-26-00001234-0000, Sam Rivera Design against Example Renovations Inc\. Who is here for the plaintiff\?/),
     ).toBeTruthy();
-    const parts = () => screen.getByRole("navigation", { name: "Parts of the hearing" }).textContent;
+    const parts = () => screen.getByRole("navigation", { name: "Parts of the trial" }).textContent;
     await vi.waitFor(() => expect(parts()).toContain("Part 1 of 6: Calling the case. Next: How the trial will run."));
+    expect(parts()).toContain("Parts of the trial"); // the list's own title, on a laptop
     expect(screen.getByText("the judge who decides")).toBeTruthy();
     expect(cards()).toEqual(["Deputy judge"]);
     expect(screen.getByLabelText("Your answer to the deputy judge")).toBeTruthy();

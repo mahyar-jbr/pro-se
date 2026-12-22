@@ -140,6 +140,9 @@ describe("where the PDF route is live (VITE_PACK_PDF=1)", () => {
 
   const LIVE = '[role="status"], [role="alert"], [aria-live]';
 
+  /** Focus moves in an effect just after the message appears, so wait for it rather than race it. */
+  const focusOn = (el: HTMLElement) => vi.waitFor(() => expect(document.activeElement).toBe(el));
+
   /** Holds the PDF back, as a real one takes a few seconds, until the test calls what this returns. */
   function holdPdf() {
     let made = () => {};
@@ -157,7 +160,7 @@ describe("where the PDF route is live (VITE_PACK_PDF=1)", () => {
     await userEvent.click(button);
     const link = await screen.findByRole("link", { name: "Open the PDF", description: "Your PDF is ready. The link works for up to 5 minutes." });
     expect(link.getAttribute("href")).toMatch(/^data:application\/pdf;base64,/);
-    expect(document.activeElement).toBe(link);
+    await focusOn(link);
     expect(link.closest(LIVE)).toBeNull(); // taking focus reads it out, so a live region doesn't say it again
     expect(link.closest(actions)?.contains(button)).toBe(true);
   });
@@ -169,7 +172,7 @@ describe("where the PDF route is live (VITE_PACK_PDF=1)", () => {
     screen.getByRole("main").focus();
     made();
     const link = await screen.findByRole("link", { name: "Open the PDF" });
-    expect(document.activeElement).toBe(link);
+    await focusOn(link);
   });
 
   it("says plainly when the PDF can't be made, by the button, with focus on it; trying again makes it", async () => {
@@ -178,14 +181,14 @@ describe("where the PDF route is live (VITE_PACK_PDF=1)", () => {
     const button = await screen.findByRole("button", { name: "Download PDF" });
     await userEvent.click(button);
     const problem = await screen.findByRole("group", { name: "The PDF wasn't made", description: /Check your connection/ });
-    expect(document.activeElement).toBe(problem);
+    await focusOn(problem);
     expect(problem.closest(LIVE)).toBeNull();
     expect(problem.closest(".sb-actionbar")?.contains(button)).toBe(true);
 
     failPack = false;
     await userEvent.click(button);
     const link = await screen.findByRole("link", { name: "Open the PDF" });
-    expect(document.activeElement).toBe(link);
+    await focusOn(link);
     expect(screen.queryByText("The PDF wasn't made")).toBeNull();
   });
 

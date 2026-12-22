@@ -203,6 +203,11 @@
   justify-items: start;
 }
 
+/* On a phone its words can take two lines, which start where the hint and the fields under it do */
+.new-case__details-toggle {
+  text-align: start;
+}
+
 .new-case__details-body {
   display: grid;
   justify-items: stretch;

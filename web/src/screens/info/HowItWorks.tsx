@@ -69,7 +69,7 @@ export function HowItWorks() {
                 <li key={p.id}>
                   {/* The room in miniature; the words below carry it */}
                   <span className="guide-film__room" aria-hidden="true">
-                    <HearingRoom speaking={p.speaking} listening={false} lit mini moment={p.moment} />
+                    <HearingRoom speaking={p.speaking} listening={false} lit mini moment={p.moment} caseType={o.caseType} />
                   </span>
                   <p>
                     <strong>{p.label}.</strong> {p.line}

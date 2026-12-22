@@ -66,20 +66,25 @@ export function nextRoundLabel(c: { title: string; rounds: readonly unknown[]; t
   return { title: c.title, round: c.rounds.length + 1, caseType: c.type };
 }
 
-const CHECKS: { term: string; say: string; example?: ReactNode }[] = [
+const CHECKS: { term: string; say: string; example?: (caseType: CaseType) => ReactNode }[] = [
   {
     term: "Dates",
     say: "Say when it happened.",
-    example: (
-      <>
-        “The heat stopped on <mark className="date-mark date-mark--fresh">November 3</mark>.”
-      </>
-    ),
+    example: (caseType) =>
+      caseType === "SMALL_CLAIMS" ? (
+        <>
+          “The job was finished on <mark className="date-mark date-mark--fresh">September 12</mark>.”
+        </>
+      ) : (
+        <>
+          “The heat stopped on <mark className="date-mark date-mark--fresh">November 3</mark>.”
+        </>
+      ),
   },
   {
     term: "Exhibits",
     say: "Name the exhibit when you mention your evidence.",
-    example: (
+    example: () => (
       <>
         “My text to him is <span className="exhibit-tab exhibit-tab--fresh">Exhibit 1</span>.”
       </>
@@ -92,8 +97,9 @@ const CHECKS: { term: string; say: string; example?: ReactNode }[] = [
 /**
  * The four things the score listens for, as cards behind divider tabs: what to do and, where it
  * helps, an example with the real marks (a highlighted date, a stickered exhibit). Delivery only.
+ * The examples follow the kind of case; until that's known they keep their place, unseen.
  */
-export function ScoreChecks() {
+export function ScoreChecks(props: { caseType: CaseType | undefined }) {
   return (
     <dl className="sb-brief__list">
       {CHECKS.map((c, i) => (
@@ -101,7 +107,11 @@ export function ScoreChecks() {
           <dt>{c.term}</dt>
           <dd>
             <span>{c.say}</span>
-            {c.example && <span className="sb-brief__eg">{c.example}</span>}
+            {c.example && (
+              <span className="sb-brief__eg" style={props.caseType ? undefined : { visibility: "hidden" }}>
+                {c.example(props.caseType ?? "LTB_T6")}
+              </span>
+            )}
           </dd>
         </div>
       ))}

@@ -1,7 +1,7 @@
 /** Tests for the case page and its timeline. */
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, Route, Routes } from "react-router";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { api, configureApi, ensureGuest } from "../api/client";
 import { createMockFetch } from "../api/mock";
 import type { Exhibit, TimelineEvent } from "../../../api/contract";
@@ -19,6 +19,11 @@ beforeEach(async () => {
   sampleId = (await ensureGuest()).sampleCaseId;
 });
 
+/** Before you start, with the kind of case it was told. */
+function Before() {
+  return <p>{`Before you start: ${(useLocation().state as { caseType?: string } | null)?.caseType}`}</p>;
+}
+
 function renderCase(path = `/cases/${sampleId}`) {
   return render(
     <MemoryRouter initialEntries={[path]}>
@@ -27,6 +32,7 @@ function renderCase(path = `/cases/${sampleId}`) {
         <Route path="cases/:id/evidence" element={<CaseScreen tab="evidence" />} />
         <Route path="cases/:id/timeline" element={<CaseScreen tab="timeline" />} />
         <Route path="cases/:id/practice" element={<CaseScreen tab="practice" />} />
+        <Route path="cases/:id/before" element={<Before />} />
         <Route path="cases/:id/rehearse" element={<p>Rehearsal</p>} />
       </Routes>
     </MemoryRouter>,
@@ -74,6 +80,15 @@ it("names a Small Claims case on its cover, with its trial day", async () => {
   expect(document.querySelector(".sb-casehead__date span")?.textContent).toBe("Trial on March 2, 2030");
 });
 
+it("tells Before you start which kind of case it is", async () => {
+  configureApi({ baseUrl: "/api", getAuthToken: async () => "user-token", fetch: mock });
+  const { id } = await api("POST /cases", { body: { type: "SMALL_CLAIMS", title: "Unpaid invoice", consent: true } });
+  await api("PUT /cases/:id/timeline", { params: { id }, body: { events: [{ date: "2026-10-01", what: "Invoice sent.", source: "user", approved: true }] } });
+  renderCase(`/cases/${id}/practice`);
+  await userEvent.click(await screen.findByRole("link", { name: "Start a new round" }));
+  expect(await screen.findByText("Before you start: SMALL_CLAIMS")).toBeTruthy();
+});
+
 it("shows the sample timeline oldest first, with Toronto dates and exhibit numbers", async () => {
   renderCase();
   await screen.findByRole("heading", { name: "Check your timeline" });
@@ -118,7 +133,8 @@ it("edits an event in a sheet, which then needs checking again", async () => {
   await userEvent.type(what, "Thermostat showed 15°C in the living room.");
   await userEvent.click(within(sheet).getByRole("button", { name: "Save" }));
 
-  expect(await screen.findByText("Thermostat showed 15°C in the living room.")).toBeTruthy();
+  await screen.findByText("Event saved. Check it, then tap Looks right."); // the sheet has the words too, before they're saved
+  expect(screen.getByText("Thermostat showed 15°C in the living room.")).toBeTruthy();
   expect(screen.getAllByText("To check")).toHaveLength(1);
   expect(screen.getAllByText("Added by you")).toHaveLength(1);
   expect(screen.getByRole("button", { name: "Looks right" })).toBeTruthy();
@@ -150,10 +166,11 @@ it("adds an event, and says what's missing first", async () => {
   await userEvent.selectOptions(within(sheet).getByLabelText("Exhibit"), "4");
   await userEvent.click(within(sheet).getByRole("button", { name: "Save" }));
 
-  expect(await screen.findByText("Space heaters bought.")).toBeTruthy();
+  await screen.findByText("Event added. Check it, then tap Looks right.");
   const items = timelineItems();
   expect(items).toHaveLength(7);
   expect(items[4]?.textContent).toContain("Nov 20"); // sorted into place
+  expect(items[4]?.textContent).toContain("Space heaters bought.");
   expect(items[4]?.textContent).toContain("Exhibit 4");
   expect(items[4]?.textContent).toContain("Added by you");
 });

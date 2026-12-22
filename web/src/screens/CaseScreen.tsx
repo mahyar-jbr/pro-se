@@ -298,7 +298,7 @@ function PracticePanel(props: { c: CaseRes; isSample: boolean }) {
           </Notice>
         )}
         <img className="practice__room" src="/art/room/hearing-room.svg" alt="" width={1200} height={600} decoding="async" />
-        <ButtonLink size="lg" full to={`/cases/${c.id}/before`} viewTransition>
+        <ButtonLink size="lg" full to={`/cases/${c.id}/before`} state={{ caseType: c.type }} viewTransition>
           Start a new round
         </ButtonLink>
       </div>

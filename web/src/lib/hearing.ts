@@ -107,6 +107,11 @@ export function partsFor(caseType: CaseType = "LTB_T6"): Part[] {
   return caseType === "SMALL_CLAIMS" ? SMALL_CLAIMS_PARTS : T6_PARTS;
 }
 
+/** What the list of them is called: Small Claims Court holds a trial, the LTB a hearing. */
+export function partsTitle(caseType: CaseType = "LTB_T6"): string {
+  return caseType === "SMALL_CLAIMS" ? "Parts of the trial" : "Parts of the hearing";
+}
+
 /**
  * What each speaker is called on screen, for each kind of hearing: in full (the record), and short
  * for the room's nameplates. Small Claims' words are Mahyar's (D134): "The defendant" in the record,

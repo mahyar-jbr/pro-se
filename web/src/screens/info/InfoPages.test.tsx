@@ -79,6 +79,11 @@ it("shows each kind of hearing's order on How it works", () => {
     "Closing.",
   ]);
   expect(screen.getByText("The same order as Steps to Justice's steps for a Small Claims trial.")).toBeTruthy();
+  // Each room in miniature names its own court's people
+  const rooms = (name: string) => [...screen.getByRole("region", { name }).querySelectorAll('[role="img"]')].map((room) => room.getAttribute("aria-label")).join(" ");
+  expect(rooms("At the LTB")).toMatch(/adjudicator/i);
+  expect(rooms("At Small Claims Court")).toMatch(/deputy judge.*defendant/i);
+  expect(rooms("At Small Claims Court")).not.toMatch(/adjudicator|landlord/i);
 });
 
 it("uses the approved voice notice on Privacy", () => {

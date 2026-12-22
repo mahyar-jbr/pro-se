@@ -226,8 +226,8 @@
   width: 100%;
   aspect-ratio: 1;
   /* On a short phone the room gives way, so the first button is in view when the page opens */
-  max-height: max(14rem, 100vh - 24.5rem);
-  max-height: max(14rem, 100svh - 24.5rem);
+  max-height: max(14rem, 100vh - 26.5rem);
+  max-height: max(14rem, 100svh - 26.5rem);
   overflow: hidden;
   background: var(--scene);
 }

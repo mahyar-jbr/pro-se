@@ -594,7 +594,7 @@ textarea.sb-field__input { min-height: 132px; resize: vertical; }
   cursor: pointer;
   transition: background-color var(--duration-state, 200ms) var(--ease-out, ease-out), border-color var(--duration-state, 200ms) var(--ease-out, ease-out), color var(--duration-state, 200ms) var(--ease-out, ease-out), transform var(--duration-press) var(--ease-move);
 }
-.sb-choice:not(.sb-choice--scale) .sb-choice__label { justify-content: flex-start; }
+.sb-choice:not(.sb-choice--scale) .sb-choice__label { justify-content: flex-start; padding-block: 10px; }
 @media (hover: hover) and (pointer: fine) { .sb-choice__label:hover { border-color: var(--ink); } }
 .sb-choice__label:active { transform: translateY(1px) scale(0.985); }
 .sb-choice__input:checked + .sb-choice__label { background: var(--action); border-color: var(--action); color: var(--on-action); box-shadow: var(--shadow-control); }
