@@ -2,7 +2,7 @@
 
 Every open ticket: who owns it, what it needs first, and where it stands. For phases and gates, see [ROADMAP.md](ROADMAP.md). For how the parts fit together, see [ARCHITECTURE.md](ARCHITECTURE.md).
 
-> **Now:** Phase 3, Small Claims and polish (Dec 17 to Jan 3). **Phases 1 and 2 are built and live:** 91 tickets from Dec 7 to 17, from the first commit to the voices, the Clarity score, uploads and Delete my case, all live. Their rows are in [the backlog as of Dec 17](https://github.com/mahyar-jbr/shadowbox/blob/4236c9070984838d80f2e236daeeb8dcc30d47e6/BACKLOG.md). **Dec 21:** replacing a failed file in place (SB-97), the Small Claims questions (SB-104) and the Pro Se web address (SB-101, all but the repo rename) are live. **Dec 22:** the hearing pack PDF (SB-57) is live, with Download PDF on. **Gate 2** moved from Dec 21 to Dec 23 for that PDF; what's left is one signed-in check on production (SB-60). **Testers are optional now:** two people offered to try Pro Se this week, and no gate depends on tester numbers. **Dec 17:** the night theme is live, a nightly live check now runs until Feb 28, and the Small Claims scope is set: you practise as the person who sued. **On track.**
+> **Now:** Phase 3, Small Claims and polish (Dec 17 to Jan 3). **Phases 1 and 2 are built and live:** 91 tickets from Dec 7 to 17, from the first commit to the voices, the Clarity score, uploads and Delete my case, all live. Their rows are in [the backlog as of Dec 17](https://github.com/mahyar-jbr/shadowbox/blob/4236c9070984838d80f2e236daeeb8dcc30d47e6/BACKLOG.md). **Dec 21:** replacing a failed file in place (SB-97), the Small Claims questions (SB-104) and the Pro Se web address (SB-101) are live. **Dec 22:** the hearing pack PDF (SB-57) is live, with Download PDF on, and the repo has the Pro Se name. A judge's walk of the live app gave us five new tickets (SB-126 to SB-130). **Gate 2** moved from Dec 21 to Dec 23 for that PDF; what's left is one signed-in check on production (SB-60). **Testers are optional now:** two people offered to try Pro Se this week, and no gate depends on tester numbers. **Dec 17:** the night theme is live, a nightly live check now runs until Feb 28, and the Small Claims scope is set: you practise as the person who sued. **On track.**
 
 **State:** ⬜ To do · 🔨 Doing · 👀 In review · ✅ Done · ⏳ Waiting · 🚫 Blocked
 **Size:** S = a few hours · M = about a day · L = two days or more
@@ -41,12 +41,12 @@ Every open ticket: who owns it, what it needs first, and where it stands. For ph
 | Lane | Owner | Tickets | Done |
 |---|---|---|---|
 | 🧭 Coordination | Mahyar | 1 | 0 of 1 |
-| ☁️ Hosting | Mahyar | 2 | 1 of 2 |
+| ☁️ Hosting | Mahyar | 2 | 2 of 2 |
 | 🤖 AI | Mahyar | 5 | 3 of 5 |
 | 🎨 Front end | Mahyar | 13 | 9 of 13 |
 | 🗄️ Backend and data | Kasra | 1 | 0 of 1 |
 | 📣 Testers and writing | Kasra | 1 | 0 of 1 |
-| **Total** | | **23** | **13 of 23** |
+| **Total** | | **23** | **14 of 23** |
 
 | State | ID | Task | Owner | Size | Needs | Due | Done when |
 |---|---|---|---|---|---|---|---|
