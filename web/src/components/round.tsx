@@ -272,6 +272,9 @@ export type NewLines = { from: number; first: number; newest: number };
 /** The space a phone's card keeps above those lines. */
 const CARD_GAP = 8;
 
+/** How far a laptop's card may hang below the list it covers: over the record's empty top, never its words. */
+const CARD_HANG = 24;
+
 /**
  * The parts of the hearing, in order, each with its divider icon: done ones ticked, the current
  * one open. On a phone they hang from the cover as binder dividers, the current one named; on a
@@ -281,7 +284,8 @@ const CARD_GAP = 8;
  * and what's next in one sentence. `before`, on Before you start, marks the first part without
  * saying it's under way. The parts and their order follow the kind of hearing. On a phone the record
  * scrolls the parts away, so `newLines` lets the card drop from under the round's bar instead, clear
- * of what was just said.
+ * of what was just said. On a laptop the card covers the list; where the list is too short for the
+ * card's words, only the part's name shows.
  */
 export function PhaseTrack(props: { phase: Phase; before?: boolean; caseType?: CaseType; newLines?: (() => NewLines | null) | undefined }) {
   const parts = partsFor(props.caseType);
@@ -318,7 +322,12 @@ export function PhaseTrack(props: { phase: Phase; before?: boolean; caseType?: C
   const cardIndex = card?.index;
   const { newLines } = props;
   useEffect(() => {
-    if (cardIndex === undefined || !newLines) return;
+    if (cardIndex === undefined) return;
+    if (!newLines) {
+      const box = cardBox.current;
+      if (box && track.current && box.offsetHeight > track.current.offsetHeight + CARD_HANG) box.dataset.size = "name";
+      return;
+    }
     let step = 0; // only ever forward while the card is up, so it never flickers
     const place = () => {
       const box = cardBox.current;
