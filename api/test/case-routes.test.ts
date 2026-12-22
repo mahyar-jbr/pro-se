@@ -197,6 +197,24 @@ describe("signed-in case management", () => {
     expect(send).toHaveBeenCalledTimes(3);
   });
 
+  it("hides a SIN or a card written like a claim number everywhere but the claim number's own field", async () => {
+    const { app, send } = appFixture({ writeProof: "server-proof-fixture" });
+    const headers = { Authorization: `Bearer ${await sign()}` };
+    const sin = "SC-04-64542-86", card = "SC-30-56930902-5904", details = { fileNumber: "SC-25-00012345-0000" };
+    const request = (method: string, route: string, body: object) => app.request(route, { method, headers, body: JSON.stringify(body) });
+    const answers = [
+      await request("POST", "/cases", { ...newCase, type: "SMALL_CLAIMS", title: `Claim ${card}`, details }),
+      await request("PATCH", path, { title: `Claim ${sin}`, notes: `My SIN is ${sin}. They paid with ${card}.` }),
+      await request("PUT", `${path}/timeline`, { events: [{ date: "2026-12-08", what: `They paid with ${card}.`, source: "user", approved: true }] }),
+    ];
+    expect(answers.map(({ status }) => status)).toEqual([200, 200, 200]);
+    expect(send.mock.calls.slice(1).map(([, options]) => JSON.parse(String(options?.body)))).toMatchObject([
+      { p_title: "Claim SC-[hidden]", p_details: details },
+      { p_changes: { title: "Claim SC-[hidden]", notes: "My SIN is SC-[hidden]. They paid with SC-[hidden]." } },
+      { events: [{ what: "They paid with SC-[hidden]." }] },
+    ]);
+  });
+
   it("forwards a validated retention extension through the existing D77 edit RPC", async () => {
     const { app, send } = appFixture({ writeProof: "server-proof-fixture" });
     const headers = { Authorization: `Bearer ${await sign()}` };

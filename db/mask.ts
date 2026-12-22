@@ -31,10 +31,6 @@ const PHONE_LABEL_BEFORE =
   /\b(?:phone|telephone|tel\.?|mobile|cell|fax)(?:\s*(?:number|no\.?|#))?\s*:?[\s]*$/iu;
 const PHONE_LABEL_AFTER = /^\s*(?:phone|telephone|tel\.?|mobile|cell|fax)(?:\s*(?:number|no\.?|#))?\b/iu;
 
-// A Small Claims claim number, like SC-26-00001234-0000. Its digits can add up like a card's or a SIN's.
-const CLAIM_PREFIX_BEFORE = /\bSC-$/iu;
-const CLAIM_NUMBER = /^\d{2}-\d{1,8}-\d{2,4}$/;
-
 const ADDRESS_LABEL_BEFORE = /\b(?:unit|suite|apartment|apt\.?)\s*#?\s*$/iu;
 const ADDRESS_AFTER =
   /^\s+(?:[\p{L}][\p{L}'’.-]*\s+){0,4}(?:street|st\.?|avenue|ave\.?|road|rd\.?|boulevard|blvd\.?|drive|dr\.?|lane|ln\.?|court|ct\.?|way|crescent|cres\.?)\b/iu;
@@ -124,7 +120,6 @@ function maskCandidate(candidate: string, before: string, after: string): string
   const digits = candidate.replace(/\D/g, "");
   // A run inside a word or identifier is not a standalone sensitive number.
   if (/[\p{L}_]$/u.test(before) || /^[\p{L}_]/u.test(after)) return candidate;
-  if (CLAIM_PREFIX_BEFORE.test(before) && CLAIM_NUMBER.test(candidate)) return candidate;
   if (EXACT_SLASH_DATE.test(candidate) || EXACT_DECIMAL_AMOUNT.test(candidate) || isDateLike(candidate)) return candidate;
   const bankLength = isBankLength(digits.length);
   if (bankLength && BANK_LABEL_BEFORE.test(before) && !MONEY_AFTER.test(after) && !/^\.\d/.test(after)) {

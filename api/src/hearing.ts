@@ -64,6 +64,15 @@ function turnRequest(body: unknown): TurnReq | undefined {
   return { roundId, clientTurnId, text: maskNumbers(text.trim()), spokenMs };
 }
 
+/**
+ * The roll call reads the file or claim number aloud. If the masking would hide any of it, it's left out here, and
+ * the bank's line without a number is used.
+ */
+function spokenDetails(details: CaseRes["details"]): CaseRes["details"] {
+  const masked = Object.entries(details).map(([key, value]) => [key, maskNumbers(value)]);
+  return Object.fromEntries(masked.filter(([key, value]) => key !== "fileNumber" || value === details.fileNumber));
+}
+
 function caseFacts(snapshot: CaseRes): CaseFacts {
   const exhibits = snapshot.exhibits.filter(({ status }) => status === "read");
   const readable = new Set(exhibits.map(({ number }) => number));
@@ -71,7 +80,7 @@ function caseFacts(snapshot: CaseRes): CaseFacts {
     caseType: snapshot.type,
     title: maskNumbers(snapshot.title),
     hearingDate: snapshot.hearingDate,
-    details: Object.fromEntries(Object.entries(snapshot.details).map(([key, value]) => [key, maskNumbers(value)])),
+    details: spokenDetails(snapshot.details),
     events: snapshot.timeline.filter(({ approved }) => approved).map(({ date, what, exhibitNumber }) => ({
       date,
       what: maskNumbers(what).replace(/\bexhibit\s*#?\s*(\d+)\b/gi,

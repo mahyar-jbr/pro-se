@@ -301,17 +301,19 @@ test("a Small Claims case runs on the real routes from create to score and into 
   assert.deepEqual((await send("GET", "/cases")).cases.map((item) => item.details), [details]);
   await send("PUT", `/cases/${created.id}/timeline`, { events: [
     { date: "2026-09-14", what: "I finished the kitchen work and sent the invoice.", source: "user", approved: true },
+    { date: "2026-09-20", what: "They paid a part with SC-30-56930902-5904.", source: "user", approved: true },
   ] });
+  await send("PATCH", `/cases/${created.id}`, { notes: "My SIN is SC-04-64542-86." });
 
   const { roundId, ...opening } = await send("POST", "/rounds", { caseId: created.id, mode: "typed" });
   const replies = [...opening.replies];
   for (let step = opening; !step.roundDone;) {
     step = await send("POST", "/turn", { roundId, clientTurnId: randomUUID(), text: step.next.turn === "question"
-      ? "When did you read the invoice?" : "I finished the work on September 14, 2026 and sent the invoice that day." });
+      ? "When did you read the invoice?" : "I finished the work on September 14, 2026. My SIN is SC-04-64542-86." });
     replies.push(...step.replies);
   }
-  assert.equal(replies[0].text, "Good morning. This is claim SC-25-00012345-0000, " +
-    "Sam Rivera Design against Example Renovations Inc. Who is here for the plaintiff?");
+  // This claim number adds up like a card's, so the roll call leaves it out. Its own field and the pack keep it.
+  assert.equal(replies[0].text, "Good morning. This is a Small Claims Court trial. Who is here for the plaintiff?");
   // This name comes from the hearing's own read of the case, after the opening.
   assert(replies.some(({ text }) => text === "Good morning, Your Honour. I'm the defendant, Example Renovations Inc."));
   assert.deepEqual(replies.filter(({ questionId }) => !questionId?.startsWith("sc.")), []);
@@ -326,6 +328,12 @@ test("a Small Claims case runs on the real routes from create to score and into 
   assert(text.includes("Court Small Claims Court Plaintiff Sam Rivera Design Defendant Example Renovations Inc. " +
     "Claim number SC-25-00012345-0000 Practice so far 1 round"));
   assert.doesNotMatch(text, /LTB|Hearing-day/);
+  // A SIN and a card written like claim numbers are hidden in the timeline, the notes and the turns, so in the pack too.
+  assert(text.includes("They paid a part with SC-[hidden]."));
+  assert(text.includes("My SIN is SC-[hidden]."));
+  const { rows: said } = await pool.query("select text from public.turns where round_id = $1", [roundId]);
+  assert(said.some((turn) => turn.text.endsWith("My SIN is SC-[hidden].")));
+  assert.doesNotMatch(JSON.stringify([scored, said, text]), /04-64542-86|30-56930902-5904/);
 });
 
 const uploadDigest =(text = randomUUID()) => createHash("sha256").update(text).digest("base64");

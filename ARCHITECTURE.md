@@ -430,7 +430,7 @@ ops/usage-alerts.json
 
 The sample case's six files are fictional and public, so the web app serves them as static files. Guests never get file copies.
 
-**Masking.** Before any text is saved (exhibit text, events, turns), rules replace numbers that look like a SIN (9 digits), a card (13 to 19 digits that pass a Luhn check) or a bank account (5 to 12 digits next to words like account or transit) with `[hidden]`. A Small Claims claim number (SC- and its digits) stays, because the round reads it back. The reader prompt also masks anything the rules miss. Names and addresses stay, because they are part of the user's own case and private to them. Photos are re-encoded in the browser before upload, which also drops location data.
+**Masking.** Before any text is saved (exhibit text, events, turns), rules replace numbers that look like a SIN (9 digits), a card (13 to 19 digits that pass a Luhn check) or a bank account (5 to 12 digits next to words like account or transit) with `[hidden]`. A file or claim number is kept as typed only in its own field. If the rules would hide it, the roll call uses its line without a number. The reader prompt also masks anything the rules miss. Names and addresses stay, because they are part of the user's own case and private to them. Photos are re-encoded in the browser before upload, which also drops location data.
 
 **Retention.**
 

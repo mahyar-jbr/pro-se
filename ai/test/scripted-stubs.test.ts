@@ -188,7 +188,7 @@ describe("scripted routes", () => {
   });
 
   it("keeps a Small Claims case's claim number and both names", async () => {
-    const details = { fileNumber: "SC-25-00012345-0000", plaintiffName: "Sam Rivera Design", defendantName: "Example Renovations Inc." };
+    const details = { fileNumber: "SC-26-00001234-0000", plaintiffName: "Sam Rivera Design", defendantName: "Example Renovations Inc." };
     const claim = await newCase({ type: "SMALL_CLAIMS", title: "Unpaid kitchen invoice", details });
     expect(claim).toMatchObject({ type: "SMALL_CLAIMS", details });
     expect((await getCase(claim.id, owner)).details).toEqual(details);
