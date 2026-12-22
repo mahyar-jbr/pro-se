@@ -280,8 +280,8 @@ describe("hearing pack PDF", () => {
     let last = -1;
     for (const service of [
       "Free Legal Advice Hotline (Pro Bono Ontario) https://www.probonoontario.org/",
-      "Go to your trial (CLEO (Steps to Justice)) https://stepstojustice.ca/steps/tribunals-and-courts/4-go-your-trial/",
-      "Small Claims Court guided pathways (CLEO (Steps to Justice)) https://stepstojustice.ca/guided-pathways/small-claims-court/",
+      "Go to your trial (Steps to Justice) https://stepstojustice.ca/steps/tribunals-and-courts/4-go-your-trial/",
+      "Small Claims Court guided pathways (Steps to Justice) https://stepstojustice.ca/guided-pathways/small-claims-court/",
       "Small Claims Court (Superior Court of Justice) https://www.ontariocourts.ca/scj/small-claims-court/",
       "Law Society Referral Service (Law Society of Ontario) https://lso.ca/public-resources/finding-a-lawyer-or-paralegal/law-society-referral-service",
     ]) {
