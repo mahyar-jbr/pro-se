@@ -1685,7 +1685,7 @@ textarea.sb-field__input { min-height: 132px; resize: vertical; }
 .sb-dock__tool:disabled { color: var(--ink-soft); cursor: default; }
 @media (hover: hover) and (pointer: fine) { .sb-dock__tool:hover:not(:disabled) { background: var(--shade); } }
 .sb-dock__body { animation: sb-arrive var(--duration-fast) var(--ease-move) both; }
-.sb-dock__hint { margin: 0; text-align: center; font-size: 1rem; line-height: 1.5rem; color: var(--ink-soft); min-height: 24px; }
+.sb-dock__hint { margin: 0; max-width: none; text-align: center; font-size: 1rem; line-height: 1.5rem; color: var(--ink-soft); min-height: 24px; }
 .sb-dock__typed { display: grid; gap: var(--space-2); }
 .sb-dock__row { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); }
 

@@ -538,6 +538,11 @@ const HINTS: Record<DockState, string> = {
   speaking: "The mic is off while they speak.",
 };
 
+const REFUSED = {
+  empty: "Type your answer first.",
+  long: "That answer is too long to send. Shorten it, then send it again.",
+};
+
 /** The time against the limit: "0:41 left", or "+0:12 over" in ink. It never stops anyone. */
 function Clock(props: { left: number; limit: number }) {
   const over = props.left < 0;
@@ -576,7 +581,8 @@ export function AnswerDock(props: {
   onToggleMode: () => void;
   /** Opens the exhibits sheet, from the voice dock's right side. */
   onExhibits?: () => void;
-  emptyError?: boolean;
+  /** Typed mode: why Send did nothing. */
+  refused?: keyof typeof REFUSED | null;
   answerRef?: Ref<HTMLTextAreaElement>;
   micRef?: Ref<HTMLButtonElement>;
 }) {
@@ -604,7 +610,8 @@ export function AnswerDock(props: {
             onChange={(e) => props.onChange(e.target.value)}
             onKeyDown={sendKey}
             count={props.budget}
-            error={props.emptyError ? "Type your answer first." : undefined}
+            // An alert, so it's read out even when focus was in the box already
+            error={props.refused && <span role="alert">{REFUSED[props.refused]}</span>}
           />
           {props.hint && (
             <p className="sb-dock__hint" role="alert">

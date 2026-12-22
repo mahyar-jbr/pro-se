@@ -9,13 +9,38 @@
 //       the six sample files read and checked against the seed, each in under 10 s (SB-15)
 //   {"selfTest":"turns","count":20}
 //       turns through the hearing logic and the model: timing and schema validity (SB-17)
+//   {"selfTest":"play","phase":"respondent_case","answers":["Why did the technician not come?"],"runs":5}
+//       these made-up answers, played from that part of the hearing, with the lines that came back
+//       (SB-127). "caseType":"SMALL_CLAIMS" plays a fictional claim; "score":true adds the score.
 //
-// Results are counts, timings and dates only; every model call also logs its own line.
-import type { CaseFacts, ReadEvidenceInput, RoundState, SampleSeed, Turn, UploadType } from "../contract.ts";
+// Results are counts, timings and dates; only "play" returns lines, all about a fictional case,
+// and none are logged. Every model call also logs its own line of counts.
+import {
+  LIMITS,
+  type CaseFacts,
+  type CaseType,
+  type Phase,
+  type ReadEvidenceInput,
+  type RoundState,
+  type SampleSeed,
+  type Turn,
+  type UploadType,
+} from "../contract.ts";
 import seedJson from "../../sample/seed.json" with { type: "json" };
 import { consoleLogger, createModelAi, modelConverse, type AiCallLog, type ConverseFn } from "../../ai/src/index.ts";
 
-export type SelfTestEvent = { selfTest: "image" | "reader" | "turns"; siteUrl?: string; count?: number };
+const TESTS = ["image", "reader", "turns", "play"] as const;
+export type SelfTestEvent = {
+  selfTest: (typeof TESTS)[number];
+  siteUrl?: string;
+  count?: number;
+  /** For "play": what to say, from which part, how many times, and whether to score it. */
+  answers?: string[];
+  phase?: Phase;
+  caseType?: CaseType;
+  runs?: number;
+  score?: boolean;
+};
 
 /** A direct invoke asking for a self-test. Function URL events always carry requestContext. */
 export function isSelfTest(event: unknown): event is SelfTestEvent {
@@ -24,7 +49,7 @@ export function isSelfTest(event: unknown): event is SelfTestEvent {
     event !== null &&
     "selfTest" in event &&
     !("requestContext" in event) &&
-    ["image", "reader", "turns"].includes(String((event as { selfTest: unknown }).selfTest))
+    (TESTS as readonly string[]).includes(String((event as { selfTest: unknown }).selfTest))
   );
 }
 
@@ -42,6 +67,23 @@ export function sampleFacts(): CaseFacts {
     exhibits: seed.exhibits.map((x) => ({ number: x.number, title: x.title, date: x.date })),
   };
 }
+
+/** A fictional Small Claims claim, for "play". */
+const CLAIM: CaseFacts = {
+  caseType: "SMALL_CLAIMS",
+  title: "Deposit not returned (fictional)",
+  details: { plaintiffName: "Sam Rivera", defendantName: "Example Renovations Ltd." },
+  events: [
+    { date: "2026-08-04", what: "The plaintiff pays a $2,400 deposit for a kitchen renovation.", exhibitNumber: 1 },
+    { date: "2026-09-15", what: "The plaintiff emails the defendant that no work has started.", exhibitNumber: 2 },
+    { date: "2026-10-01", what: "The plaintiff asks for the deposit back in writing.", exhibitNumber: 3 },
+  ],
+  exhibits: [
+    { number: 1, title: "Deposit receipt" },
+    { number: 2, title: "Email about the start date" },
+    { number: 3, title: "Letter asking for the deposit back" },
+  ],
+};
 
 /** Typed tenant answers for the turns check: plain statements that name dates and exhibits. */
 const ANSWERS = [
@@ -120,6 +162,35 @@ export async function runSelfTest(
       maxMs: Math.max(...times),
       ...summarize(logs),
     };
+  }
+
+  if (event.selfTest === "play") {
+    const ai = createModelAi({ converse, log });
+    const facts = event.caseType === "SMALL_CLAIMS" ? CLAIM : sampleFacts();
+    const answers = (event.answers ?? []).slice(0, LIMITS.userTurnsPerRound);
+    const playOnce = async () => {
+      const turns: Turn[] = [];
+      const guards: string[] = [];
+      let step = await ai.openRound(facts, { startPhase: event.phase });
+      const save = (replies: { speaker: Turn["speaker"]; text: string; questionId?: string }[]) => {
+        for (const r of replies) turns.push({ seq: turns.length + 1, ...r });
+      };
+      save(step.replies);
+      for (const text of answers) {
+        if (step.roundDone) break;
+        step = await ai.turn(facts, { phase: step.phase, turns: [...turns] }, text);
+        if (step.guard) guards.push(step.guard);
+        save([{ speaker: "user", text }, ...step.replies]);
+      }
+      return {
+        lines: turns.map(({ speaker, text, questionId }) => ({ speaker, text, ...(questionId ? { questionId } : {}) })),
+        guards,
+        done: step.roundDone,
+        ...(event.score ? { score: await ai.score({ caseType: facts.caseType, transcript: turns, exhibits: facts.exhibits }) } : {}),
+      };
+    };
+    const runs = Math.min(Math.max(event.runs ?? 1, 1), 10);
+    return { ok: true, test: "play", played: await Promise.all(Array.from({ length: runs }, playOnce)), ...summarize(logs) };
   }
 
   const site = event.siteUrl ?? "";

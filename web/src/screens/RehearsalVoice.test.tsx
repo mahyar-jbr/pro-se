@@ -273,6 +273,34 @@ it("drops to typing when the mic is refused", async () => {
   await screen.findByText("Typing instead.", { selector: ".sb-turn__text" });
 });
 
+/** Ends a round that has no answer yet, and starts the next. */
+async function endAndStartAgain() {
+  await leaveAndEnd();
+  await userEvent.click(await screen.findByRole("button", { name: "Start a new round" }));
+}
+
+it("starts the next round without the last one's trouble with the mic", async () => {
+  await setup();
+  await startRound();
+  await userEvent.click(await screen.findByRole("button", { name: "Start answering" }));
+  await tapStop();
+  await screen.findByText("We didn't catch that. Try again, or type your answer.");
+  await endAndStartAgain();
+  await screen.findByRole("button", { name: "Start answering" });
+  expect(screen.getByText("Tap the mic and answer out loud.")).toBeTruthy();
+});
+
+it("still says why there's no mic in the next round, when it was refused", async () => {
+  await setup();
+  await startRound();
+  await userEvent.click(await screen.findByRole("button", { name: "Start answering" }));
+  FakeRecognition.latest.fail("not-allowed");
+  await screen.findByText("Your browser didn't allow the microphone. You can type your answer instead.");
+  await endAndStartAgain();
+  await screen.findByRole("textbox");
+  expect(screen.getByText("Your browser didn't allow the microphone. You can type your answer instead.")).toBeTruthy();
+});
+
 it("stays quiet with Read replies aloud off, and remembers it", async () => {
   const speech = await setup({ readAloud: false });
   await startRound();
@@ -455,6 +483,10 @@ async function speakUp(...heard: [settled?: string, guessing?: string]) {
 }
 const tapStop = () => tap("Stop and send your answer");
 const settle = (rec: FakeRecognition) => act(async () => rec.endByItself());
+async function leaveAndEnd() {
+  await tap("Leave the round");
+  await userEvent.click(within(await screen.findByRole("dialog", { name: "Leave this round?" })).getByRole("button", { name: "End the round" }));
+}
 
 it("sends an answer even when the mic was left on for longer than the server counts", async () => {
   await setup();
@@ -1107,6 +1139,102 @@ describe("a double tap", () => {
   });
 });
 
+describe("a spoken answer that's too long to send", () => {
+  const TOO_LONG = "That answer is too long to send. Shorten it, then send it again.";
+  const LONG = "The heat stopped. ".repeat(230).trim(); // 4,139 characters
+
+  /** Five minutes of talking, up to Stop. */
+  async function talkOn(opts?: Parameters<typeof setup>[0]) {
+    await setup(opts);
+    await startRound();
+    const rec = await speakUp(LONG);
+    now += 5 * 60_000;
+    await tapStop();
+    return rec;
+  }
+
+  it("opens in the box with all its words, to be shortened and sent from there", async () => {
+    await settle(await talkOn());
+    expect(screen.getByRole("alert").textContent).toBe(TOO_LONG);
+    expect(turns).toHaveLength(0);
+    expect(box().value).toBe(LONG);
+    expect(yourLine()).toBeUndefined(); // in the box now, not in the record
+    await vi.waitFor(() => expect(document.activeElement).toBe(box()));
+    expect(box().selectionStart).toBe(LONG.length);
+
+    fireEvent.change(box(), { target: { value: "The heat stopped on November 3." } });
+    expect(screen.queryByRole("alert")).toBeNull();
+    await tap("Send answer");
+    await screen.findByText(/When did you first tell the landlord/);
+    expect(turns).toHaveLength(1);
+    expect(turns[0]!.text).toBe("The heat stopped on November 3.");
+    expect(turns[0]).not.toHaveProperty("spokenMs"); // not the words they spoke, so not the time either
+    expect(yourWords()).toBe("The heat stopped on November 3.");
+  });
+
+  it("can be said again instead, from the start", async () => {
+    await settle(await talkOn());
+    await tap("Use the mic");
+    expect(yourWords()).toBe(LONG);
+    expect(screen.getByText("Tap the mic and answer out loud.")).toBeTruthy();
+    const again = await speakUp("The heat stopped on November 3.");
+    now += 3_000;
+    await tapStop();
+    await settle(again);
+    await vi.waitFor(() => expect(turns).toHaveLength(1));
+    expect(turns[0]).toMatchObject({ text: "The heat stopped on November 3.", spokenMs: 3_000 });
+  });
+
+  it("is counted whole when it was interrupted", async () => {
+    await setup();
+    await startRound();
+    await speakUp("a".repeat(2_000));
+    await tap("Pause the round");
+    await tap("Keep practising");
+    const rest = await speakUp("b".repeat(1_999)); // 4,000 with the space between
+    await tapStop();
+    await settle(rest);
+    await vi.waitFor(() => expect(turns).toHaveLength(1));
+    expect(turns[0]!.text).toHaveLength(4_000);
+    await screen.findByText(/When did you first tell the landlord/);
+
+    await speakUp("a".repeat(2_000));
+    await tap("Pause the round");
+    await tap("Keep practising");
+    const more = await speakUp("b".repeat(2_000));
+    await tapStop();
+    await settle(more);
+    expect(screen.getByRole("alert").textContent).toBe(TOO_LONG);
+    expect(box().value).toHaveLength(4_001);
+    expect(turns).toHaveLength(1);
+  });
+
+  it("is said once: the next answer's box starts clean", async () => {
+    await settle(await talkOn());
+    await tap("Use the mic");
+    const again = await speakUp("The heat stopped on November 3.");
+    await tapStop();
+    await settle(again);
+    await screen.findByText(/When did you first tell the landlord/);
+    await tap("Type instead");
+    fireEvent.change(box(), { target: { value: LONG } });
+    expect(screen.queryByRole("alert")).toBeNull(); // not before they've tried to send it
+  });
+
+  it("waits for you when you've left the page meanwhile", async () => {
+    const rec = await talkOn();
+    page("hidden");
+    await settle(rec);
+    page("visible");
+    expect(screen.getByRole("dialog", { name: "Your practice is paused" })).toBeTruthy();
+    await tap("Keep practising");
+    expect(screen.getByRole("alert").textContent).toBe(TOO_LONG);
+    expect(box().value).toBe(LONG);
+    await vi.waitFor(() => expect(document.activeElement).toBe(box()));
+    expect(turns).toHaveLength(0);
+  });
+});
+
 describe("words already heard", () => {
   /** Starts an answer that never gets to Stop. */
   async function speakSome() {
@@ -1181,26 +1309,24 @@ describe("an answer that was interrupted", () => {
     await tap("Pause the round");
     await tap("Keep practising");
   }
-  async function leaveAndEnd() {
-    await tap("Leave the round");
-    await userEvent.click(within(await screen.findByRole("dialog", { name: "Leave this round?" })).getByRole("button", { name: "End the round" }));
-  }
 
-  it.each<[string, (rec: FakeRecognition) => unknown]>([
-    ["a pause", pauseAndGoOn],
+  it.each<[string, string, (rec: FakeRecognition) => unknown]>([
+    ["a pause", "Tap the mic to go on.", pauseAndGoOn],
     [
       "a call or a locked screen",
+      "Tap the mic to go on.",
       async () => {
         page("hidden");
         page("visible");
         await tap("Keep practising");
       },
     ],
-    ["a lost connection", (rec) => act(() => rec.fail("network"))],
-  ])("goes on where you left off after %s, and Stop sends all of it", async (_, interrupt) => {
+    ["a lost connection", "Speech needs a connection here. Check it, or type your answer.", (rec) => act(() => rec.fail("network"))],
+  ])("goes on where you left off after %s, and Stop sends all of it", async (_, hint, interrupt) => {
     const first = await halfAnswer();
     const line = yourLine();
     await interrupt(first);
+    expect(screen.getByText(hint)).toBeTruthy();
     expect(yourWords()).toBe(HALF); // still in the record
     expect(yourLine()).toBe(line);
     expect(yourTime()).toBe("0:12");
@@ -1209,6 +1335,7 @@ describe("an answer that was interrupted", () => {
 
     now += 60_000; // the time away doesn't count
     const second = await speakUp();
+    expect(screen.getByText("Listening. Tap again when you're done.")).toBeTruthy();
     expect(yourWords()).toBe(HALF); // the mic is open, and nothing has gone
     expect(clock()).toBe("0:56left");
     act(() => second.hear("the property manager."));
@@ -1256,6 +1383,7 @@ describe("an answer that was interrupted", () => {
     await userEvent.type(box(), "I'm Sam Rivera,");
     now = 20_000;
     await tap("Use the mic");
+    expect(screen.getByText("Tap the mic to go on.")).toBeTruthy();
     expect(yourWords()).toBe("I'm Sam Rivera,"); // the box has gone, the words haven't
     expect(yourTime()).toBe("0:20");
     const rec = await speakUp("the tenant.");
@@ -1270,6 +1398,17 @@ describe("an answer that was interrupted", () => {
     expect(yourTime()).toBe("0:20");
   });
 
+  it("goes on only once the mic is back on, when a reply was playing", async () => {
+    await setup({ typed: true, manualSpeech: true });
+    await startRound();
+    await screen.findByText("Speaking");
+    await userEvent.type(box(), "I'm Sam Rivera,");
+    await tap("Use the mic");
+    expect(screen.getByText("The mic is off while they speak.")).toBeTruthy();
+    await tap("Skip");
+    expect(screen.getByText("Tap the mic to go on.")).toBeTruthy();
+  });
+
   it("keeps the time you spoke when you type on after it, and starts over when you clear the box", async () => {
     await halfAnswer();
     await tap("Type instead");
@@ -1280,6 +1419,7 @@ describe("an answer that was interrupted", () => {
     await tap("Type instead");
     await userEvent.clear(box());
     await tap("Use the mic");
+    expect(screen.getByText("Tap the mic and answer out loud.")).toBeTruthy(); // nothing to go on from
     expect(yourLine()).toBeUndefined();
     expect(clock()).toBe("1:00left");
     const rec = await speakUp("No heat since November 3.");
@@ -1321,6 +1461,7 @@ describe("an answer that was interrupted", () => {
     await tapStop();
     await settle(whole);
     await screen.findByRole("alert");
+    expect(screen.getByText("Tap the mic and answer out loud.")).toBeTruthy(); // not to go on
 
     const silent = await speakUp();
     expect(yourWords()).toBe(""); // from the start

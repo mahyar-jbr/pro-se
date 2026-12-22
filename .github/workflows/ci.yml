@@ -88,7 +88,7 @@ jobs:
     runs-on: ubuntu-latest
     # The line's gate before every deploy (D91): once the GUARD_LIVE repo variable is "on",
     # every push to main, and every "Run workflow" on main (so a release window can promote
-    # the API without a push), plays the 68 guard prompts against the model the stacks use
+    # the API without a push), plays every guard prompt against the model the stacks use
     # (AI_PROVIDER: anthropic or nova), and both deploy jobs wait for it. It runs in the
     # guard-live environment, which accepts main only; the role trusts that environment
     # alone (infra/ci-role.yaml), so pull requests and forks can't reach the key. The

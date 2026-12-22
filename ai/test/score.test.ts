@@ -388,3 +388,43 @@ describe("the opening statement", () => {
     expect(r.highlights[0]?.note).toBe("Your first sentence didn't answer the question. Lead with the answer, then add the rest.");
   });
 });
+
+// SB-127: answers from FE's guest rounds on the live site, Dec 22, that lost points they had earned.
+describe("fair answers keep their points (SB-127)", () => {
+  const WHEN_NOTE = "You were asked when. Start with the date.";
+  const verdicts = (answered: string) => fakeNova((text) => ({ verdicts: [...text.matchAll(/#(\d+) QUESTION/g)].map((m) => ({ i: Number(m[1]), answered })) }));
+
+  it.each(["Yes, it is still cold.", "Yes, it is still cold. We use space heaters.", "No, it stopped on December 14."])(
+    "gives %j full marks for dates and answers, whatever the model says",
+    async (said) => {
+      for (const deps of [undefined, verdicts("yes"), verdicts("partly"), verdicts("no")]) {
+        const r = await score(transcript([["t6.applicant.still_happening", said]]), deps);
+        expect(r.checks.dates).toBe(25);
+        expect(r.checks.answers).toBe(25);
+        expect(r.highlights).toEqual([]);
+      }
+    },
+  );
+
+  it("still asks for the date when the problem stopped and no date is given", async () => {
+    const r = await score(transcript([["t6.applicant.still_happening", "No, it stopped."]]));
+    expect(r.checks.dates).toBe(0);
+    expect(r.highlights).toContainEqual({ quote: "No, it stopped.", note: WHEN_NOTE });
+  });
+
+  it("tells the model that an If part needs an answer only when it applies", async () => {
+    let system = "";
+    const deps: ScoreDeps = { converse: async (input) => ((system = input.system?.[0]?.text ?? ""), verdicts("yes").converse(input)), log: () => {} };
+    await score(transcript([["t6.applicant.still_happening", "Yes."]]), deps);
+    expect(system).toContain("A part of the question that starts with If needs an answer only when it applies");
+  });
+
+  it("doesn't expect an exhibit number for contact outside the exhibits", async () => {
+    const outside = await score(transcript([["t6.questions.other_contact", "No, only the text and the email."]]));
+    expect(outside.checks.exhibits).toBe(25);
+    expect(outside.highlights).toEqual([]);
+    // Any other question still does.
+    const other = await score(transcript([["t6.applicant.told_landlord", "I sent the text on November 3, 2026."]]));
+    expect(other.checks.exhibits).toBe(0);
+  });
+});

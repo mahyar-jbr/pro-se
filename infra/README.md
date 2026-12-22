@@ -152,6 +152,9 @@ aws lambda invoke --function-name "${FN}:live" --cli-binary-format raw-in-base64
   --payload "{\"selfTest\":\"image\",\"siteUrl\":\"$SITE\"}" /dev/stdout    # one model call with an image (SB-14)
 #   {"selfTest":"reader","siteUrl":"..."}  the six sample files, each under 10 s (SB-15)
 #   {"selfTest":"turns","count":20}        median turn time and schema checks (SB-17)
+#   {"selfTest":"play","phase":"respondent_case","answers":["Why did the technician not come?"],"runs":5}
+#       made-up answers played from any part of the hearing, with the lines that came back; add
+#       "caseType":"SMALL_CLAIMS" for a fictional claim or "score":true for the score (SB-127)
 ```
 
 ### Roll back the API
@@ -221,8 +224,8 @@ aws cloudformation deploy --template-file infra/api-deploy-role.yaml --stack-nam
 # The guard set's environment accepts workflow runs from main only (D91), so pull
 # requests and forks can never assume the role that reads the model key.
 printf '%s' '{"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}' \
-  | gh api -X PUT repos/mahyar-jbr/shadowbox/environments/guard-live --input -
-gh api -X POST repos/mahyar-jbr/shadowbox/environments/guard-live/deployment-branch-policies -f name=main -f type=branch
+  | gh api -X PUT repos/mahyar-jbr/pro-se/environments/guard-live --input -
+gh api -X POST repos/mahyar-jbr/pro-se/environments/guard-live/deployment-branch-policies -f name=main -f type=branch
 
 # Each stack's RoleArn output becomes a secret, so the account ID never shows in the
 # repo's public Actions logs. Piping it in keeps it off the screen too.

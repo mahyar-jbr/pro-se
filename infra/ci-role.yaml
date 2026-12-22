@@ -9,12 +9,12 @@ Description: >-
 Parameters:
   Repository:
     Type: String
-    Default: mahyar-jbr@107087318/shadowbox@1487377772
+    Default: mahyar-jbr@107087318/pro-se@1487377772
     Description: >-
       The repository part of GitHub's OIDC subject. This repository uses GitHub's
       immutable subject, which adds the owner's and the repository's IDs, so a renamed
       or re-created repository can't take its place. Read it with
-      `gh api repos/mahyar-jbr/shadowbox/actions/oidc/customization/sub`.
+      `gh api repos/mahyar-jbr/pro-se/actions/oidc/customization/sub`.
   CreateOidcProvider:
     Type: String
     AllowedValues: ["true", "false"]
