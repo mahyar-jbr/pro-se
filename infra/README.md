@@ -152,6 +152,9 @@ aws lambda invoke --function-name "${FN}:live" --cli-binary-format raw-in-base64
   --payload "{\"selfTest\":\"image\",\"siteUrl\":\"$SITE\"}" /dev/stdout    # one model call with an image (SB-14)
 #   {"selfTest":"reader","siteUrl":"..."}  the six sample files, each under 10 s (SB-15)
 #   {"selfTest":"turns","count":20}        median turn time and schema checks (SB-17)
+#   {"selfTest":"play","phase":"respondent_case","answers":["Why did the technician not come?"],"runs":5}
+#       made-up answers played from any part of the hearing, with the lines that came back; add
+#       "caseType":"SMALL_CLAIMS" for a fictional claim or "score":true for the score (SB-127)
 ```
 
 ### Roll back the API
