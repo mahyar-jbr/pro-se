@@ -659,24 +659,39 @@
     font-size: 1.875rem;
   }
 
+  /* The buttons sit on the cover, in view as the page opens. The PDF's message comes under them, no
+     wider than they are, so nothing moves when it does. */
+  .pack__top {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: var(--space-6);
+    align-items: start;
+  }
+
   .pack__acts {
+    display: grid;
+    gap: var(--space-4);
+    padding-top: 9px;
+  }
+
+  .pack__buttons {
     display: flex;
     gap: var(--space-3);
-    align-items: flex-start;
-    margin-top: 26px;
   }
 
-  .pack__acts > .sb-btn {
-    flex: none;
+  /* As wide as "Making the PDF…" */
+  .pack__buttons > .sb-btn--primary {
+    min-width: 15.5rem;
   }
 
-  .pack__ready {
-    align-self: center;
-  }
-
+  /* Paper on the cover: its words and focus ring are the page's again */
   .pack__acts > .pack__ready,
   .pack__acts > .sb-notice {
-    margin: 0 0 0 var(--space-3);
+    --focus: var(--you);
+    width: 0;
+    min-width: 100%;
+    margin: 0;
+    color: var(--ink);
   }
 }
 
@@ -685,7 +700,6 @@
   .shell > .sb-footer,
   .pack .sb-masthead,
   .pack .sb-actionbar,
-  .pack__acts,
   .pack__notes-form,
   .pack-binder__tabs,
   .pack-binder__spine,
