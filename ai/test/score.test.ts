@@ -227,6 +227,29 @@ describe("answers", () => {
     expect((await score(which)).checks.answers).toBeLessThan(25);
   });
 
+  it("takes a date as part of who made an exhibit and when, unless it's about another one (SB-132)", async () => {
+    const who = getBank("LTB_T6").items.find((i) => i.id === "t6.questions.exhibit_who")!;
+    const answer = async (said: string) => {
+      const model = fakeModel(() => 0);
+      const turns: Turn[] = [
+        { seq: 1, speaker: "adjudicator", text: "Who made Exhibit 2, and when?", questionId: who.id },
+        { seq: 2, speaker: "user", text: said },
+      ];
+      const r = await scoreRound({ caseType: "LTB_T6", transcript: turns, exhibits: [{ number: 2, title: "" }, { number: 4, title: "" }] }, model.deps);
+      return { points: r.checks.answers, asked: model.asked.length, system: model.systems[0] };
+    };
+    expect(await answer("The city gave it to me on November 24.")).toMatchObject({ points: 25, asked: 0 });
+    expect(await answer("Yes. That's in Exhibit 4 from November 17.")).toMatchObject({ points: 0, asked: 1 });
+    // "Which documents...? For each one, please say what it is, who made it and its date." wants the documents.
+    const documents = getBank("SMALL_CLAIMS").items.find((i) => i.id === "sc.applicant.documents")!;
+    const model = fakeModel(() => 0);
+    const said: Turn[] = [{ seq: 1, speaker: "adjudicator", text: documents.text, questionId: documents.id }, { seq: 2, speaker: "user", text: "I've been waiting since August 4." }];
+    expect((await scoreRound({ caseType: "SMALL_CLAIMS", transcript: said, exhibits: [] }, model.deps)).checks.answers).toBe(0);
+    expect(model.systems[0]).not.toContain("Whoever took");
+    // Who made it is for the model, which is told that sending or taking counts.
+    expect((await answer("My sister took it.")).system).toContain("Whoever took, wrote, sent or posted something is who made it.");
+  });
+
   it("counts an exhibit number that speech-to-text wrote as a word (SB-126)", async () => {
     const say = (exhibit: string) =>
       transcript([
