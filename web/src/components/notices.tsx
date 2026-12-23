@@ -87,17 +87,20 @@ export function Notice(props: {
   );
 }
 
-/** Words with an icon after them, kept on the last word's line, so words that wrap never leave the icon alone. */
+/**
+ * Words with an icon after them, kept on the last word's line, so words that wrap never leave the
+ * icon alone. All in one box: side by side in a flex link, the two parts lose the space between them.
+ */
 export function WithIcon(props: { words: string; icon: ReactNode }) {
   const last = props.words.lastIndexOf(" ") + 1;
   return (
-    <>
+    <span>
       {last > 0 && props.words.slice(0, last)}
       <span className="sb-keep">
         {props.words.slice(last)}
         {props.icon}
       </span>
-    </>
+    </span>
   );
 }
 
