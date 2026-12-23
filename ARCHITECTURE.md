@@ -125,7 +125,7 @@ sequenceDiagram
 ```
 *Files never pass through our backend on the way in. The user approves every event before rehearsal uses it.*
 
-Each file gives up to 20 dates. A longer file, such as a bank statement, keeps the first 20 in its own order, because choosing the dates that matter would be judging evidence. In a list, each row is an event; in a chat, each day is. The user adds any others. Claude copies no text out of the file. If the user leaves while a file is being read, the Evidence screen reads any file still marked uploaded or failed when it opens again, two at a time.
+Each file gives up to 20 dates. A longer file, such as a bank statement, keeps the first 20 in its own order, because choosing the dates that matter would be judging evidence. In a list, each row is an event; in a chat, each day is. Each event is a sentence or two, kept whole, because half a sentence can say something the file doesn't. The reader is told to call people "they", because a name doesn't show whether someone is a man or a woman. The user adds any others. Claude copies no text out of the file. If the user leaves while a file is being read, the Evidence screen reads any file still marked uploaded or failed when it opens again, two at a time.
 
 ### One rehearsal turn
 
@@ -268,7 +268,7 @@ Tap to talk and tap to stop, with no auto-listen. The mic stays off while a repl
 
 | Job | Called by | Input | Output (JSON) | Temperature |
 |---|---|---|---|---|
-| Evidence reader | `POST /evidence/:exhibitId/read` | One file, case type, exhibit number | Title, date, summary under 40 words, up to 20 dates per file (the first 20 in the file's own order), each in under 25 words | 0 |
+| Evidence reader | `POST /evidence/:exhibitId/read` | One file, case type, exhibit number | Title, date, short summary, up to 20 dates per file (the first 20 in the file's own order), each with one sentence. The prompt asks for under 40 words in the summary and under 25 in a sentence; code keeps up to 80 and 60, and ends what it cuts in "…" | 0 |
 | Adjudicator follow-up | `ai.turn`, only when an answer misses the question or leaves out a date or exhibit number it needs (never one the person already gave) | Case summary, exhibit list, last 6 turns, the question asked | One short follow-up question | 0.3 |
 | Other side | `ai.turn`, in the landlord's side and in questions | Role prompt, case summary, exhibit list, last 6 turns, the other side's responses for the phase | Text, response ID | 0.5 |
 | Scorer | `POST /score` | Full transcript, exhibit numbers and titles | Answers check per question, up to 3 highlights | 0 |

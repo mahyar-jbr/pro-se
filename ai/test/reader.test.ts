@@ -53,9 +53,10 @@ const T6_PROMPT = [
   '{"title": a short neutral title, under 8 words; "date": the document\'s own date as {"date": "MM-DD", "year": the year written in it, or null, "weekday": the weekday written beside it, or null}, or null if it shows none;',
   '"summary": what the file is and what it shows, in under 40 neutral words;',
   '"kind": "list" if it\'s rows that each show their own date, like a bank statement, a rent ledger or a log, "chat" if it\'s messages between people, or "other", like a letter, a lease, a bill or a photo; "one event for": "each row" for a list, "each day" for a chat, "each dated thing" for other;',
-  '"events": [{"date": "MM-DD", "year": the year written in that date, or null if that date shows none, "weekday": the weekday written beside it, or null, "what": one neutral sentence under 25 words}] for each of those, in turn from the top of the file}.',
+  '"events": [{"date": "MM-DD", "year": the year written in that date, or null if that date shows none, "weekday": the weekday written beside it, or null, "what": one neutral sentence under 25 words that says "they" for a person, never "he" or "she"}] for each of those, in turn from the top of the file}.',
   "Skip none, and stop after 25 events. Rows of a list that share a date are still separate events.",
   "Replace any SIN, card number or bank account number with [hidden].",
+  `A name doesn't show whether someone is a man or a woman, so in the title, the summary and the events write "they", "them" and "their" for one person, never "he", "she", "him", "his" or "her". Give each date its own event, even when one sentence names two.`,
   'Never judge relevance, strength, credibility or who is right. Never guess a year. A rule like "due on the 1st of each month" has no date.',
   CANADIAN_SPELLING,
 ].join(" ");
@@ -99,7 +100,7 @@ describe("readEvidence", () => {
     expect(t6.system).toBe(T6_PROMPT);
     expect(claim.system).toBe(
       T6_PROMPT.replace("a tenant uploaded for their own practice hearing.", "a plaintiff uploaded for their own practice trial.")
-        .replace("Never judge", "Name people the way the file does. Never say who the plaintiff or the defendant is unless the file does. Never judge"),
+        .replace("A name doesn't", "Name people the way the file does. Never say who the plaintiff or the defendant is unless the file does. A name doesn't"),
     );
     expect(claim.system).not.toMatch(/tenant|landlord|hearing/i);
     expect(claim.rest).toBe(t6.rest);
@@ -192,8 +193,8 @@ describe("readEvidence", () => {
       const twice = (n: number) => lines(n).flatMap((l, i) => (i === 4 ? [l, { ...l }] : [l]));
       expect(await read([statement(twice(24)), "end_turn"])).toEqual({ calls: 1, kept: firstLines(20) });
       expect(await read([statement(twice(19)), "end_turn"])).toEqual({ calls: 1, kept: firstLines(19) });
-      // They're the same once they're cut to 24 words and an account number is hidden, too.
-      const what = "Sent a transfer to account 12345678 for the rent of the unit on the second floor, as agreed with the landlord by text the week before";
+      // They're the same once they're cut to 60 words and an account number is hidden, too.
+      const what = `Sent a transfer to account 12345678 for the rent of the unit on the second floor${", as agreed by text".repeat(12)}`;
       const alike = [1, 2].map((n) => ({ ...lines(1)[0], what: `${what.replace("12345678", `1234567${n}`)}, part ${n}` }));
       expect((await read([statement([...alike, ...lines(25)]), "end_turn"])).kept).toHaveLength(20);
       expect((await read([statement(alike), "end_turn"])).kept).toHaveLength(1);
@@ -233,18 +234,28 @@ describe("readEvidence", () => {
     expect(calls[0].messages![0].content![0].image?.format).toBe("jpeg");
   });
 
-  it("trims long lines", async () => {
-    const long = JSON.stringify({
-      title: "A very long and rambling title that goes on and on and on",
-      date: null,
-      summary: "word ".repeat(80),
-      events: [{ date: "2026-11-03", what: "word ".repeat(40) }],
+  describe("a long sentence", () => {
+    const words = (n: number, of = "word") => Array.from({ length: n }, (_, i) => `${of}${i + 1}`).join(" ");
+    const read = async (title: string, summary: string, what: string) => {
+      const out = await readEvidence(input("image/png"), setup(JSON.stringify({ title, date: null, summary, events: [{ date: "2026-11-03", year: "2026", weekday: null, what }] })).deps);
+      return { title: out.title, summary: out.summary, what: out.events[0].what };
+    };
+
+    // The model is asked for under 8, 40 and 25 words. A whole day of messages can need more, and half a sentence can say
+    // what the file doesn't.
+    it("stays whole, even past what we ask for", async () => {
+      const day = "They said someone would come about the bedroom window between 1 and 3, and management said nobody showed up. They then said the window was on the list for this week, and management said the part costs $75.75.";
+      expect(day.split(" ").length).toBeGreaterThan(24);
+      expect((await read("Texts", "Texts.", day)).what).toBe(day);
+      const most = { title: words(12), summary: `${words(80)}.`, what: `${words(60)}.` };
+      expect(await read(most.title, most.summary, most.what)).toEqual(most);
     });
-    const out = await readEvidence(input("image/png"), setup(long).deps);
-    expect(out.title.split(" ").length).toBeLessThanOrEqual(8);
-    expect(out.summary.split(" ").length).toBeLessThan(40);
-    expect(out.events[0].what.split(" ").length).toBeLessThan(25);
-    expect(out).not.toHaveProperty("date");
+
+    it("ends in \"…\" when it's cut, so it never looks like a whole one", async () => {
+      expect(await read(words(13), `${words(81)}.`, `${words(61)}.`)).toEqual({ title: `${words(12)}…`, summary: `${words(80)}…`, what: `${words(60)}…` });
+      // No comma or full stop is left before it.
+      for (const mark of [",", ";", ":", "."]) expect((await read("Texts", "Texts.", `${words(60)}${mark} and more`)).what).toBe(`${words(60)}…`);
+    });
   });
 
   it("refuses a HEIC photo with a plain message, whatever its declared type", async () => {
