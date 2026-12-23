@@ -37,7 +37,7 @@ export function useNewPage() {
   const last = useRef<string | null>(null);
 
   // The window keeps its scroll from page to page, so a button at the foot of one would open the next
-  // part-way down. This runs before the new page is drawn, so the slide between the two shows its top.
+  // part-way down. This runs before the new page is drawn.
   useLayoutEffect(() => {
     if (byHistory) return;
     const page = document.documentElement;
@@ -59,10 +59,11 @@ export function useNewPage() {
       const main = document.getElementById("main");
       const heading = main?.querySelector<HTMLElement>("h1");
       if (!main || !heading) return false;
-      // Focus is free when it's nowhere, or still on the frame around the page (a footer link,
-      // the app bar); a place the page chose, or an open dialog, keeps it
+      // Focus is free when it's nowhere, on the page as a whole (where Safari puts it when you press a
+      // link or a button, and main stays from page to page), or still on the frame around the page (a
+      // footer link, the app bar); a place the page chose, or an open dialog, keeps it
       const at = document.activeElement;
-      const free = at === null || at === document.body || (!main.contains(at) && at.closest('[aria-modal="true"]') === null);
+      const free = at === null || at === document.body || at === main || (!main.contains(at) && at.closest('[aria-modal="true"]') === null);
       if (free) {
         heading.tabIndex = -1;
         heading.focus({ preventScroll: true });

@@ -150,7 +150,7 @@ Loops and clocks, which aren't moves: the sunbeams drift over 14s (28s while you
 - Press feedback is 1px down and `scale(0.985)`, on buttons and tabs only. Never animate from `scale(0)`. Never use `transition: all`.
 - Exits are quicker than entrances: a sheet takes 320ms to arrive and 200ms to leave.
 - Hover effects only under `@media (hover: hover) and (pointer: fine)`.
-- With reduced motion on, things fade instead of moving: marks fade in, sheets, tabs and screens fade, the listening ring and the speaking bars hold still, and spinners pulse instead of turning.
+- With reduced motion on, things fade instead of moving: marks fade in, sheets and tabs fade, the listening ring and the speaking bars hold still, and spinners pulse instead of turning.
 
 ### Every action, and what moves
 
@@ -161,7 +161,7 @@ Loops and clocks, which aren't moves: the sunbeams drift over 14s (28s while you
 | A tab is chosen | The paper tab cross-fades; the new panel slides 24px in from the side you moved toward, fading in | `duration-mid`, `ease-move`; fade `duration-fast` |
 | A sheet opens or closes | It slides up over a fading scrim; down to close, or follows a finger and lets go | `ease-sheet`, 320ms in, 240ms out |
 | A confirmation opens | It fades in from 97% | 200ms in, 150ms out |
-| You move to another screen | Forward slides the new screen in 24px from the right; back from the left; both fade. With reduced motion, only the fade | `duration-mid` in, `duration-fast` out |
+| You move to another screen | Nothing: it opens at once. The design's slide (24px from the right going forward, from the left going back, with a fade) isn't used. The code still asks for it (`viewTransition`), but React Router leaves it out while every screen sits in `App`'s nested routes | None |
 | The mic starts listening | It turns blue and becomes a stop button; a ring breathes around it and grows with your voice | 200ms; ring follows `level` |
 | Your words are heard | Captions settle from `ink-soft` to ink; dates get the highlighter, exhibit numbers the sticker | `duration-mark`, once each |
 | A reply arrives | The new turn settles in from 6px below; while it's read aloud its nameplate shows moving bars | 200ms |
