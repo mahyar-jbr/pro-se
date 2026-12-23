@@ -70,6 +70,7 @@ const getEnv = () => (env ??= detect());
 /** Tests swap in fakes. */
 export function configureVoice(options: Partial<VoiceEnv>): void {
   env = { ...getEnv(), ...options };
+  lastWordsWait = PATIENT;
 }
 
 /** True when this browser can turn speech into text. */
@@ -144,6 +145,15 @@ type ListenOptions = {
    */
   onSound?: (event: "open" | "start" | "end") => void;
 };
+
+/**
+ * How long the last words may take after Stop, in milliseconds. The browser says when it's done, mostly
+ * within a tenth of a second, but a slow speech service can take two seconds over them. Some browsers
+ * never say it, so after an answer where this one didn't, the wait is shorter until it does.
+ */
+const PATIENT = 4000;
+const SHORT = 1500;
+let lastWordsWait = PATIENT;
 
 /**
  * One answer, or the rest of one that was interrupted (`before`). Browsers end a session after a
@@ -241,8 +251,14 @@ export class Listener {
         this.abort();
         resolve(this.heard);
       };
-      const limit = setTimeout(finish, 1500); // some browsers never fire `end` after stop(); don't wait forever
-      this.ended = finish;
+      const limit = setTimeout(() => {
+        lastWordsWait = SHORT;
+        finish();
+      }, lastWordsWait);
+      this.ended = () => {
+        lastWordsWait = PATIENT;
+        finish();
+      };
       if (!this.rec) return finish();
       this.rec.stop();
     });
