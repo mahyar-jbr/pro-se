@@ -832,7 +832,7 @@
 }
 
 /* Moving between screens: forward slides in 24px from the right, back from the left, fading in;
-   with reduced motion it's only the fade. */
+   with reduced motion it's only the fade. Not used now: docs/design/README.md says why. */
 ::view-transition-old(root) {
   animation: var(--duration-fast) var(--ease-move) both sb-nav-out;
 }

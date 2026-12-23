@@ -1,6 +1,6 @@
 // The one log line per model call: counts and timings, never text.
 /** Which AI job made a call. */
-export type AiJob = "reader" | "other_side" | "followup" | "already_answered" | "scorer" | "guard" | "live_check";
+export type AiJob = "reader" | "other_side" | "followup" | "already_answered" | "scorer" | "guard" | "crisis" | "live_check";
 
 /**
  * One line per model call. Counts and timings only: never the prompt, the reply,

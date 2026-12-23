@@ -240,6 +240,7 @@ aws cloudformation describe-stacks --stack-name shadowbox-api-deploy-role --regi
 
 # A repo variable switches each job on, once its role and the AWS side are ready.
 gh variable set AI_PROVIDER --body anthropic  # the model the stacks use (D90), for the guard set
+# After changing AI_PROVIDER, press "Run workflow" on main: a push that only changes docs won't play the guard set.
 gh variable set GUARD_LIVE --body on          # once that model answers: every deploy then waits for the live guard set
 gh variable set DEPLOY_PRODUCTION --body on   # once the production app exists
 gh variable set DEPLOY_API --body on          # once both API stacks exist

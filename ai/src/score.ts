@@ -19,7 +19,7 @@ import {
 import { getBank, type BankItem } from "./bank.ts";
 import { countLeftOut } from "./hearing.ts";
 import { rolesFor, type Roles } from "./roles.ts";
-import { checkReply } from "./guard.ts";
+import { checkReply, isPause } from "./guard.ts";
 import { callModelJson, type ConverseFn } from "./model.ts";
 import type { Logger } from "./log.ts";
 import { asksNothing, dateCount, exhibitNumbers, IF_PART_RULE, OPENING_TOPIC, questionPart, sentences, stillWants } from "./text.ts";
@@ -64,13 +64,17 @@ const isQuestionItem = (item?: BankItem) => item?.kind === "question" || item?.k
 const repeatsQuestion = (line: Turn, item?: BankItem) =>
   line.speaker === "adjudicator" && item?.kind === "followup" && asksNothing(line.text);
 
+/**
+ * What someone said just before the crisis card isn't an answer, so it's never scored or quoted.
+ * Their next answer goes with the question from before the pause (SB-140).
+ */
 function pairs(transcript: Turn[], items: Map<string, BankItem>): Pair[] {
   const itemOf = (t?: Turn) => (t?.questionId ? items.get(t.questionId) : undefined);
   const out: Pair[] = [];
   transcript.forEach((t, index) => {
-    if (t.speaker !== "user") return;
+    if (t.speaker !== "user" || isPause(transcript[index + 1])) return;
     let at = index - 1;
-    while (at >= 0 && transcript[at].speaker === "user") at--;
+    while (at >= 0 && (transcript[at].speaker === "user" || isPause(transcript[at]))) at--;
     const asked = at >= 0 ? transcript[at] : undefined;
     const askedItem = itemOf(asked);
     let question = asked;
