@@ -27,6 +27,7 @@ On the upload screen, a file name with "fail-read" fails its first read, one wit
 **Against the local API.** The API's scripted routes serve all 16 routes over HTTP, with the same scripts as the mock ([api/stubs/README.md](../api/stubs/README.md)). In one terminal:
 
 ```bash
+npm ci --prefix ai     # the API uses the AI module, so it needs both
 cd api
 npm ci
 SHADOWBOX_API_MODE=local-scripted SHADOWBOX_FIXTURE_USER_TOKEN=local-dev-token npm run dev   # http://127.0.0.1:8787
