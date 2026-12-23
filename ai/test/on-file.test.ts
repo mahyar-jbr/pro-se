@@ -158,9 +158,20 @@ describe("a line that says only what's on file", () => {
     expect(added("You were first told on February 11, 2026 that he would order a part.", door)).toEqual(["first"]);
   });
 
+  it("doesn't let \"I was told\" turn round who said it", () => {
+    const sitter = facts("SMALL_CLAIMS", [["2026-09-08", "called sitter. she said Bella jumped the fence", 1]], ["texts and call log"]);
+    expect(added("I was told on September 8, 2026, that Bella jumped the fence.", sitter)).toEqual(["I was told"]);
+    expect(added("On September 8, 2026, you called me, and I said Bella jumped the fence.", sitter)).toEqual([]);
+    // Their opening line said it first.
+    const opening = { text: "The landlord's side's records show the landlord's side were first told about the problem on September 3, 2026." };
+    const line = "We were first told about the problem on September 3, 2026.";
+    expect(addedTo(line, [...factsOnFile(mice), opening])).toEqual([]);
+    expect(addedTo(line, factsOnFile(mice))).toContain("We were first told");
+  });
+
   it("doesn't let one day's event lend its words to another day", () => {
-    expect(added("On September 3, 2026, the superintendent put down two traps.", mice)).toEqual(["put", "down", "two", "traps"]);
-    expect(added("I signed your quote of $4,850 on August 21, 2026.", trim)).toEqual(["$4,850"]);
+    expect(added("On September 3, 2026, the superintendent put down two traps.", mice)).toEqual(["put", "down", "2", "traps"]);
+    expect(added("I signed your quote of $4,850 on August 21, 2026.", trim)).toEqual(["$4850"]);
   });
 });
 
@@ -200,7 +211,7 @@ describe("the dates the other side's positions name", () => {
     expect(datesOnFile(c, { told: 1, fixed: 0 })).toEqual({ told: "2026-06-01" });
   });
 
-  it.each(["The heat still hasn't been fixed.", "The landlord says it will be fixed by Friday.", "The tenant asks for the sink to be repaired.", "The heat is not working again."])(
+  it.each(["The heat still hasn't been fixed.", "The landlord says it will be fixed by Friday.", "The tenant asks for the sink to be repaired.", "The heat is not working again.", "Plumber came, wasnt fixed", "They said they'd get it fixed"])(
     "doesn't hear %j as fixed",
     (what) => expect(datesOnFile(t6(what), { told: 0, fixed: 1 })).toEqual({}),
   );

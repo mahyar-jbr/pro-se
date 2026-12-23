@@ -362,9 +362,9 @@ export async function answerTenantQuestion(
     const added = [...new Set(answerSentences(text).flatMap((s) => addedTo(s, known, facts.title)))];
     if (!added.length && (await replyAllowed(text, known, facts, r, deps))) return rest ? `${text} ${rest}` : text;
     const again = added.length
-      ? `These words aren't in the lines: ${added.join(", ")}. Say the same again without them, in the lines' own words.`
-      : "It doesn't match the lines, or it breaks a rule above. Answer again, closer to the lines.";
-    note = `\n\nYour last answer was: "${text}" ${again} Still speak to the ${r.user} as you, in the past tense.`;
+      ? `These words aren't in the lines: ${added.join(", ")}. Say the same again without them, in the lines' own words, and keep who did what.`
+      : "It doesn't match the lines, such as who did it, or it breaks a rule above. Answer again, closer to the lines.";
+    note = `\n\nYour last answer was: "${text}" ${again} Say ${r.self} and you for the ${r.user}, in the past tense.`;
   }
   return safe;
 }

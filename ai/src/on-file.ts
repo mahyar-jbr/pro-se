@@ -5,6 +5,7 @@
 import type { CaseFacts, CaseType } from "../../api/contract.ts";
 import { rolesFor, type Named } from "./roles.ts";
 import { exhibitNumbers, sentences } from "./text.ts";
+import { stem, wordsOf } from "./wording.ts";
 
 /** One thing the other side knows. `date` is the event's own, as YYYY-MM-DD. */
 export type Fact = { text: string; date?: string };
@@ -104,53 +105,16 @@ function takeDates(text: string): { dates: string[]; rest: string } {
 }
 const sameDate = (a: string, b: string) => a.endsWith(b) || b.endsWith(a);
 
-// Verbs whose past isn't "-ed", so "you bought it" is the timeline's "The plaintiff buys it", and other words for the same thing.
-const SAME =
-  "pay paid|send sent|tell told|say said|buy bought|write wrote written|come came|go goes went gone|take took taken|give gave given|get got gotten|" +
-  "make made|find found|leave left|hold held|keep kept|break broke broken|steal stole stolen|begin began begun|see saw seen|speak spoke spoken|" +
-  "meet met|lend lent|sell sold|bring brought|lose lost|build built|fall fell fallen|run ran|drive drove driven|sit sat|feel felt|ring rang rung|" +
-  "show shown|forget forgot forgotten|choose chose chosen|tear tore torn|throw threw thrown|freeze froze frozen|hide hid hidden|deal dealt|" +
-  "spend spent|sleep slept|burn burnt|be am is are was were been|do does did done|have has had|will would|can could|not no|" +
-  "reply replies replied answer answers answered respond responds responded|super superintendent|photo photograph picture|" +
-  "fridge refrigerator|tv television";
-const BASE = new Map(SAME.split("|").flatMap((forms) => forms.split(" ").map((form, _i, [base]) => [form, base] as const)));
-
-/** A word without its ending: "replaces", "replaced" and "replacing" all give "replac". */
-function stem(word: string): string {
-  let w = BASE.get(word) ?? BASE.get(word.replace(/s$/, "")) ?? word;
-  if (/\d/.test(w)) return w;
-  if (/(?:ies|ied)$/.test(w) && w.length > 4) return `${w.slice(0, -3)}y`;
-  if (/..(?:ing|ed)$/.test(w) && w.length > 4) w = w.replace(/(?:ing|ed)$/, "").replace(/([bdfgmnprt])\1$/, "$1");
-  else if (/(?:ss|x|z|ch|sh)es$/.test(w)) w = w.slice(0, -2);
-  else if (/[^s]s$/.test(w) && w.length > 3) w = w.slice(0, -1);
-  return w.length > 3 ? w.replace(/e$/, "") : w;
-}
-
-/**
- * A text's words and numbers, with "wasn't" as "was not" and "I'll" as "I will". Sold "as is" is a claim, so it
- * stays whole, and the "there" in "there was no heat" isn't a place.
- */
-const wordsOf = (text: string): string[] =>
-  text
-    .toLowerCase()
-    .replace(/[’‘]/g, "'")
-    .replace(/\bwon't\b/g, "will not")
-    .replace(/\bcan(?:'t|not)\b/g, "can not")
-    .replace(/n't\b/g, " not")
-    .replace(/'ll\b/g, " will")
-    .replace(/\bthere(?=(?:'s| (?:is|are|was|were|has|have|had))\b)/g, " ")
-    .replace(/'(?:s|m|re|ve|d)?\b/g, " ")
-    .match(/\bas is\b|\$?\d+(?:[.,]\d+)*(?:%|°c?)?|\p{L}+/gu) ?? [];
-
-// Words that say nothing about the case: grammar, who's in the room, and "our records show". Words for
-// time, order, reasons, plans, doubt and denial aren't here, because those do say something, and neither
-// are "sent" and "received": a letter written on a day isn't one received that day.
+// Words that say nothing about the case: grammar, who's in the room, "our records show", and "a price of"
+// before an amount, which has to be on file itself. Words for time, order, reasons, plans, doubt and denial
+// aren't here, because those do say something, and neither are "sent" and "received": a letter written on a
+// day isn't one received that day.
 const NEUTRAL = new Set(
   (
     "a an the this that these those it its i me my mine we us our ours you your yours they them their who which what when where " +
     "and or but as of in on at by for from to with about into onto be do have " +
     "tenant landlord plaintiff defendant representative board court honour judge adjudicator " +
-    "exhibit record show say state date case tell write same day according"
+    "exhibit record show say state list date case tell write according cost price amount"
   )
     .split(" ")
     .map(stem),
@@ -166,14 +130,32 @@ const OTHER_SIDE: Record<CaseType, RegExp> = {
 // the day of a photo isn't the day anyone saw it. So it takes an event that tells or shows something, or a
 // message as its exhibit. An incident report isn't one.
 const TOLD = /(?<!\brecords )\b(?:tell|told|say|said|show(?:ed|n)?|write|wrote|written)\b[^,;.]*?\b(?:us|me)\b|\b(?:was|were) (?:\w+ )?told\b/i;
-const tellsSomeone = ({ text }: Fact): boolean => {
-  const [event, exhibit = ""] = text.split(" (Exhibit ");
+// "I was told that the cat got out" can turn round who said it, and the model check doesn't hear that either.
+// "You told me" and "I told you" say it plainly. "We were first told" is fine once they've said it before.
+const WE_WERE_TOLD = /\b(?:I|we) (?:was|were) (?:\w+ )?told\b/i;
+const WERE_TOLD = /\b(?:was|were) (?:\w+ )?told\b/i;
+const eventAndExhibit = ({ text }: Fact): string[] => text.split(" (Exhibit ");
+const tellsSomeone = (fact: Fact): boolean => {
+  const [event, exhibit = ""] = eventAndExhibit(fact);
   return (
     wordsOf(event).some((w) => TELLS.has(stem(w)) || ["say", "reply"].includes(stem(w))) ||
     /\b(?:text|email|letter|message|voicemail)/i.test(exhibit) ||
     Object.values(OTHER_SIDE).some((other) => other.test(/\bshow(?:s|ed|n)?\b[^,;.]*/i.exec(event)?.[0] ?? ""))
   );
 };
+
+/** Words that say someone was told, when these facts don't. */
+function toldAdded(sentence: string, about: Fact[]): string | undefined {
+  const weWere = WE_WERE_TOLD.exec(sentence)?.[0];
+  if (weWere && !about.some((f) => WERE_TOLD.test(f.text))) return weWere;
+  return about.some(tellsSomeone) ? undefined : TOLD.exec(sentence)?.[0];
+}
+
+// Phrases that say no more than another word of the sentence does: "sent us an email" is "emailed us", but
+// "sent the tickets" says something, and so does "sent a letter", which may only have been written. "The same
+// day" is the date.
+const SAYS_NO_MORE =
+  /\bexhibits?\s+(?:\d+|\p{L}+)|\b(?:the same|same|that) day\b|\bsen[dt]\b(?= (?:(?:us|me|you) )?(?:(?:an?|the|another|that|your|my|our) )?(?:e-?mail|text|message|e-?transfer|fax)\b)/giu;
 
 /** What an answer rests on: the facts it points at, by number, and what's on file for the dates it names. */
 export function factsBehind(answer: string, file: Fact[], pointedAt: number[]): Fact[] {
@@ -196,26 +178,28 @@ export function addedTo(sentence: string, known: Fact[], title = ""): string[] {
   const on = (date: string) => facts.filter((f) => f.dates.some((d) => sameDate(d, date)));
   const about = dates.length ? facts.filter((f) => !f.date || dates.some((d) => on(d).includes(f))) : facts;
   const exhibits = new Set(about.flatMap((f) => exhibitNumbers(f.text)));
+  const theirs = [title, ...about.map((f) => f.text)].flatMap(wordsOf);
   const words = new Set([
-    // "he'd order a part" is "he would order a part"
-    ...[title, ...about.map((f) => f.text)].flatMap((t) => wordsOf(t.replace(/['’]d\b/g, " would")).map(stem)),
+    ...theirs.map(stem),
+    // "paid 1500" leaves out the dollar sign
+    ...theirs.filter((w) => /^\d{3,}(?:\.\d+)?$/.test(w)).map((w) => `$${w}`),
     // "in October 2026"
     ...about.flatMap((f) => f.dates.flatMap((d) => [d.slice(0, 4), stem(MONTHS[Number(d.split("-").at(-2)) - 1])])),
   ]);
-  const told = TOLD.exec(sentence)?.[0];
+  const told = toldAdded(sentence, about);
   return [
     ...dates.filter((d) => !on(d).length),
-    ...(told && !about.some(tellsSomeone) ? [told] : []),
+    ...(told ? [told] : []),
     ...exhibitNumbers(sentence).filter((n) => !exhibits.has(n)).map((n) => `Exhibit ${n}`),
-    ...wordsOf(rest.replace(/\bexhibits?\s+(?:\d+|\p{L}+)/giu, " ")).filter((w) => !NEUTRAL.has(stem(w)) && !words.has(stem(w))),
+    ...wordsOf(rest.replace(SAYS_NO_MORE, " ")).filter((w) => !NEUTRAL.has(stem(w)) && !words.has(stem(w))),
   ];
 }
 
 /** The day the other side was first told, and the day the problem was fixed, when an event says so. */
 export type DatesOnFile = { told?: string; fixed?: string };
 
-const FIXED = /\b(?:fixed|repaired|restored|work(?:s|ing)? again)\b/i;
-const NOT_FIXED = /\b(?:not|never|no|still|until|if|will|would|should|be|asks?|offers?|promises?)\b|n[’']t\b/i;
+const FIXED = /\b(?:fixed|repaired|restored|work(?:s|ing)? again)\b/;
+const NOT_FIXED = /\b(?:not|never|no|still|until|if|will|would|should|be|asks?|offers?|promises?)\b/;
 
 /** Whether an event is about telling, by someone other than the other side: "The landlord emails the tenant" isn't. */
 function tellsOtherSide(what: string, other: RegExp): boolean {
@@ -223,7 +207,10 @@ function tellsOtherSide(what: string, other: RegExp): boolean {
   const at = [...text.matchAll(/\p{L}+/gu)].find(([word]) => TELLS.has(stem(word.toLowerCase())))?.index;
   return at !== undefined && !other.test(text.slice(0, at));
 }
-const saysFixed = (what: string) => FIXED.test(what) && !NOT_FIXED.test(what);
+const saysFixed = (what: string): boolean => {
+  const said = wordsOf(what).join(" ");
+  return FIXED.test(said) && !NOT_FIXED.test(said);
+};
 /** Whether any event says the problem was fixed. */
 export const canSayFixed = ({ events }: CaseFacts): boolean => events.some((e) => saysFixed(e.what));
 
