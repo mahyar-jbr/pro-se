@@ -279,7 +279,11 @@ export function createMockFetch({ delayMs = 400, deleteWaitMs = 6 * 60_000 }: Mo
     found.exhibit.status = "read";
     found.exhibit.fileUrl = URL.createObjectURL(stored.blob); // the API's is a signed link that lasts five minutes
     delete found.exhibit.failReason;
-    const res: ReadRes = { exhibit: { ...found.exhibit }, summary: "A file you added.", events: [] };
+    const dates = Math.min(20, Number(/(\d+) dates/.exec(words)?.[1] ?? 0)); // the reader keeps a file's first 20
+    const events = Array.from({ length: dates }, (_, i): TimelineEvent => ({ id: `ev-${nextId++}`, source: "ai", approved: false,
+      date: `2026-11-${String(i + 1).padStart(2, "0")}`, what: `Line ${i + 1} of the file.`, exhibitNumber: found.exhibit.number }));
+    found.c.timeline.push(...events);
+    const res: ReadRes = { exhibit: { ...found.exhibit }, summary: "A file you added.", events };
     return json(200, res);
   }
 

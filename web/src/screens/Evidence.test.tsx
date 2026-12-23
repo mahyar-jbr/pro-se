@@ -116,13 +116,18 @@ const newFileFailures = [
   { name: "fail-unreadable.pdf", reason: "unreadable", message: "We couldn't read this file. Try a clearer copy, or add the events yourself." },
 ];
 
-async function saveFailedPdf(name: string) {
+/** A file that's in the case already, uploaded and read, when the person opens it. */
+async function saveFile(name: string) {
   const file = pdf(name);
   const link = await api("POST /evidence/upload-url", {
     body: { caseId, fileName: name, contentType: "application/pdf", sizeBytes: file.size, sha256: name },
   });
   await mock.upload(link.upload, file, name, () => {});
-  const { exhibit } = await api("POST /evidence/:exhibitId/read", { params: { exhibitId: link.exhibitId } });
+  return (await api("POST /evidence/:exhibitId/read", { params: { exhibitId: link.exhibitId } })).exhibit;
+}
+
+async function saveFailedPdf(name: string) {
+  const exhibit = await saveFile(name);
   expect(exhibit.status).toBe("failed");
   return exhibit;
 }
@@ -231,6 +236,60 @@ describe("A file we can't use", () => {
     expect(screen.getByRole("alert").textContent).toBe("This case already has 10 files, the most it can hold.");
     expect(evidence().getByRole("button", { name: "Choose another file for notes.docx" })).toBeTruthy();
     expect(linkCalls).toBe(10);
+  });
+});
+
+describe("A file that gives 20 dates, the most we list", () => {
+  const line = "We list up to 20 dates from each file. Add any others you need yourself.";
+  const cards = () => evidence().getAllByRole("listitem");
+  const said = () => screen.getAllByRole("status").map((s) => s.textContent);
+
+  it("says so on its card and to a screen reader, right after the read, and not for a file with 19", async () => {
+    const release = holdUploads("slow");
+    const { input } = renderEvidence();
+    await screen.findByRole("heading", { name: "No files yet" });
+    await userEvent.upload(input(), [pdf("statement-35-dates.pdf"), pdf("slow.pdf")]);
+    expect(await within(await screen.findByRole("list", { name: "Your evidence" })).findByText(line)).toBeTruthy(); // the other file is still on its way
+    expect(cards()[0]!.textContent).toBe(`Exhibit 1Statement 35 datesPDFReadView${line}`);
+    expect(said()).toContain(`statement-35-dates.pdf added as Exhibit 1. ${line}`);
+    release();
+    await screen.findByRole("link", { name: "Check your timeline" });
+
+    await userEvent.upload(input(), [pdf("letter-19-dates.pdf")]);
+    await vi.waitFor(() => expect(said()).toContain("letter-19-dates.pdf added as Exhibit 3."));
+    await screen.findByText("3 of 10 files");
+    expect(cards().map((li) => li.textContent!.includes(line))).toEqual([true, false, false, false]);
+  });
+
+  it("still says so on its card when the person comes back to the case, and isn't announced again", async () => {
+    await saveFile("statement-35-dates.pdf");
+    await saveFile("letter-19-dates.pdf");
+    renderEvidence();
+    await screen.findByRole("list", { name: "Your evidence" });
+    expect(cards().map((li) => li.textContent!.includes(line))).toEqual([true, false, false]);
+    expect(said().join("")).not.toContain(line);
+  });
+
+  it("never counts dates the person added, or changed, as the file's own", async () => {
+    await saveFile("letter-19-dates.pdf");
+    await saveFile("statement-35-dates.pdf");
+    const { timeline } = await api("GET /cases/:id", { params: { id: caseId } });
+    const events = timeline.map(({ id: _id, ...e }) => e);
+    const own = { date: "2026-12-01", what: "I called the office.", source: "user", approved: false } as const;
+    // One more for the letter by hand, and one of the statement's moved to it: an edited event is the person's
+    const moved = { ...events.at(-1)!, exhibitNumber: 1, source: "user" } as const;
+    await api("PUT /cases/:id/timeline", { params: { id: caseId }, body: { events: [...events.slice(0, -1), moved, { ...own, exhibitNumber: 1 }] } });
+    renderEvidence();
+    await screen.findByRole("list", { name: "Your evidence" });
+    expect(evidence().queryByText(line)).toBeNull();
+  });
+
+  it("says so after a saved file is read again too, with that file's result", async () => {
+    await saveFailedPdf("fail-read-35-dates.pdf");
+    renderEvidence();
+    await userEvent.click(await screen.findByRole("button", { name: "Try again for exhibit 1" }));
+    expect(await evidence().findByText(line)).toBeTruthy();
+    expect(said()).toContain(`Fail read 35 dates added as Exhibit 1. ${line}`);
   });
 });
 
