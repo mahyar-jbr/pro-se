@@ -65,7 +65,7 @@ async function record(size: Size, name: string, { play, after, report }: Plan): 
   }
 }
 
-/** Shots A and C to J: a guest plays the sample case, out loud. */
+/** Shots A and C to J: a guest plays the sample case, with spoken answers. */
 function sample(size: Size) {
   const exchanges: walk.Exchange[] = [];
   const scores: number[] = [];

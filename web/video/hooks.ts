@@ -29,7 +29,6 @@ type PageTools = {
 /** Runs in the page, so it can use nothing from outside itself. */
 function hooks(names: string) {
   const w = window as unknown as PageTools & Record<string, unknown>;
-  const now = () => performance.timeOrigin + performance.now();
   const tell = (event: PageEvent) => void w.__tell(event);
 
   // The microphone: a sound source of our own, handed to the recognizer the app starts
@@ -42,7 +41,7 @@ function hooks(names: string) {
   Recognition.prototype.start = function (this: Recognizer) {
     this.addEventListener("error", (e) => {
       const { error } = e as Event & { error: string };
-      if (error !== "no-speech" && error !== "aborted") tell({ kind: "problem", at: now(), what: `The speech recognition stopped: ${error}` });
+      if (error !== "no-speech" && error !== "aborted") tell({ kind: "problem", at: Date.now(), what: `The speech recognition stopped: ${error}` });
     });
     listen.call(this, openMic().stream.getAudioTracks()[0]);
   };
@@ -67,7 +66,7 @@ function hooks(names: string) {
     const { buffer } = this;
     if (buffer && buffer.duration > 0.05) {
       const id = ++lines;
-      const at = now();
+      const at = Date.now();
       const who = this.context === room ? "sam" : "app";
       playing.set(this, { id, until: at + buffer.duration * 1000 });
       const sound = Int16Array.from(buffer.getChannelData(0), (s) => Math.max(-1, Math.min(1, s)) * 32767);
@@ -83,7 +82,7 @@ function hooks(names: string) {
   const stop = AudioScheduledSourceNode.prototype.stop;
   AudioScheduledSourceNode.prototype.stop = function (this: AudioScheduledSourceNode, ...when) {
     const line = playing.get(this);
-    if (line && now() < line.until - 20) tell({ kind: "stopped", id: line.id, at: now() });
+    if (line && Date.now() < line.until - 20) tell({ kind: "stopped", id: line.id, at: Date.now() });
     return stop.apply(this, when);
   };
 
@@ -94,7 +93,7 @@ function hooks(names: string) {
     paused: false,
     getVoices: () => [],
     speak: (line: SpeechSynthesisUtterance) => {
-      if (line.text.trim()) tell({ kind: "problem", at: now(), what: `The device's own voice read a line: ${line.text}` });
+      if (line.text.trim()) tell({ kind: "problem", at: Date.now(), what: `The device's own voice read a line: ${line.text}` });
       setTimeout(() => line.onend?.({} as SpeechSynthesisEvent), 30);
     },
     cancel: () => {},
@@ -141,7 +140,7 @@ function hooks(names: string) {
     const seen = [...new Set(places.filter((p) => inPicture(p.range)).map((p) => p.name))];
     if (seen.join() !== shown) {
       shown = seen.join();
-      tell({ kind: "names", at: now(), names: seen });
+      tell({ kind: "names", at: Date.now(), names: seen });
     }
     requestAnimationFrame(look);
   };

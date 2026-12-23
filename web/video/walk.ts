@@ -14,6 +14,10 @@ import type { Voice } from "./voice.ts";
 /** One question and Sam's answer, as they went. */
 export type Exchange = { round: number; asked: string; said: string; file: string; recorded: boolean; heard: string; tapped: number; sent: number };
 
+/** The record's lines: Sam's, once they're sent, and everyone else's. */
+const YOURS = ".sb-turn--user:not(.sb-turn--listening)";
+const THEIRS = ".sb-turn:not(.sb-turn--user)";
+
 /** Stops the take with the app's own words when the screen shows an error. */
 async function failOnError(page: Page) {
   const error = page.locator(".sb-notice--error").first();
@@ -96,7 +100,8 @@ export async function round(take: Take, number: 1 | 2, voice: Voice, done: Excha
   const answers = ROUNDS[number - 1]!;
   const mic = page.getByRole("button", { name: "Start answering" });
   const scored = page.locator(".sb-clarity__caption");
-  const yours = page.locator(".sb-turn--user:not(.sb-turn--listening)");
+  const yours = page.locator(YOURS);
+  const theirs = page.locator(THEIRS);
   const begun = Date.now();
   await wait(PACE.still);
   await take.press(page.getByRole("button", { name: `Start round ${number}` }));
@@ -114,7 +119,7 @@ export async function round(take: Take, number: 1 | 2, voice: Voice, done: Excha
       zoomOut = undefined;
     }
     if (await scored.isVisible()) break;
-    const asked = ((await page.locator(".sb-turn:not(.sb-turn--user) .sb-turn__text").last().textContent()) ?? "").trim();
+    const asked = ((await theirs.last().locator(".sb-turn__text").textContent()) ?? "").trim();
     const answer = FOLLOW_UP.test(asked) ? under : answers.find((a) => a.to.test(asked));
     times = answer !== undefined && answer === under ? times + 1 : 0;
     under = answer;
@@ -123,7 +128,7 @@ export async function round(take: Take, number: 1 | 2, voice: Voice, done: Excha
     const file = answer ? `${number}-${answer.name}${times ? `-${Math.min(times, answer.say.length - 1) + 1}` : ""}` : "nothing-to-add";
     const line = voice(file, said);
 
-    const before = await yours.count();
+    const before = { yours: await yours.count(), theirs: await theirs.count() };
     for (let tries = 1; ; tries++) {
       await wait(PACE.thinks);
       const tapped = Date.now();
@@ -134,16 +139,12 @@ export async function round(take: Take, number: 1 | 2, voice: Voice, done: Excha
       const sent = Date.now();
       await take.press(page.getByRole("button", { name: "Stop and send your answer" }));
       if (said === WILL_I_WIN && take.size === "laptop") zoomOut = await closeIn(take);
-      // The answer is in the record once its reply is, or the app says it heard nothing
-      const heardNothing = page.getByText("We didn't catch that.");
-      await Promise.race([page.waitForFunction((n) => document.querySelectorAll(".sb-turn--user:not(.sb-turn--listening)").length > n, before, { timeout: 90_000 }), heardNothing.waitFor({ timeout: 90_000 }), scored.waitFor({ timeout: 90_000 })]);
-      if (await heardNothing.isVisible()) {
+      const heard = await replied(page, before);
+      if (heard === undefined) {
         take.notes.push(`Round ${number}: the app didn't catch "${said}"`);
         if (tries === 3) throw new Error(`The app didn't catch "${said}" three times`);
         continue;
       }
-      await failOnError(page);
-      const heard = (await scored.isVisible()) ? "" : ((await yours.last().locator(".sb-turn__text").textContent()) ?? "").trim();
       done.push({ round: number, asked, said, file, recorded: line.recorded, heard, tapped, sent });
       break;
     }
@@ -151,6 +152,29 @@ export async function round(take: Take, number: 1 | 2, voice: Voice, done: Excha
   }
   take.mark(number === 1 ? "D-round-1" : "I-round-2", begun, Date.now());
   if (number === 1) moments(take, done);
+}
+
+/**
+ * Waits for the reply to Sam's answer and gives the answer as the record has it, or nothing when the
+ * app says it didn't catch one. The last words can come in while the answer is being sent, so it's read
+ * until the reply is there. After the last answer the score takes the record's place.
+ */
+async function replied(page: Page, before: { yours: number; theirs: number }): Promise<string | undefined> {
+  let heard = "";
+  for (const until = Date.now() + 90_000; Date.now() < until; await wait(100)) {
+    const now = await page.evaluate(
+      ([yours, theirs, had]) => ({
+        text: document.querySelectorAll(yours)[had.yours]?.querySelector(".sb-turn__text")?.textContent.trim(),
+        over: document.querySelectorAll(theirs).length > had.theirs || document.querySelector(".sb-clarity__caption") !== null,
+      }),
+      [YOURS, THEIRS, before] as const,
+    );
+    heard = now.text || heard;
+    if (now.over) return heard;
+    if (await page.getByText("We didn't catch that.").isVisible()) return undefined;
+    await failOnError(page);
+  }
+  throw new Error("The app gave no reply for 90 seconds");
 }
 
 /**

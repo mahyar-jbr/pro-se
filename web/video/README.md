@@ -1,6 +1,6 @@
 # The demo video's clips
 
-One command plays the sample case out loud, at laptop and phone size, and saves the clips the demo video is cut from. Run it again whenever the app changes.
+One command plays the sample case with spoken answers, at laptop and phone size, and saves the clips the demo video is cut from. Run it again whenever the app changes.
 
 ```sh
 cd web
@@ -10,7 +10,7 @@ npm run record -- --site http://localhost:5173             # another copy of the
 npm run record -- --upload --site https://<dev address>    # six files go in and are read (shot B)
 ```
 
-It needs `ffmpeg`, `poppler` and the browser from `npx playwright install chromium`. A full take is about 15 minutes for each size. Nothing plays out loud, and it opens a browser of its own, so your own is never touched.
+It needs `ffmpeg`, `poppler` and the browser from `npx playwright install chromium`. A full take is about 11 minutes for each size. The computer stays silent, and it opens a browser of its own, so your own is never touched.
 
 ## What's real
 
