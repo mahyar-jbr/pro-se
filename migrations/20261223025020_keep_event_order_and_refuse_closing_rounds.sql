@@ -1,11 +1,30 @@
 -- SB-134: events on the same day keep the order they were added in. They were sorted by their random ID,
 -- so they changed places on every save. SB-136: a case that's waiting for its files to be deleted can't
--- start a round. Each function below is its current definition with only that changed. Signatures, grants
--- and response shapes stay the same, so the API doesn't change and either one can be deployed first.
+-- start a round or have its timeline changed. Each function below is its current definition with only that
+-- changed. Signatures, grants and response shapes stay the same, so the API can be deployed before or after.
 
--- Numbers events as they're added. Rows already here are numbered as they're stored, the closest there is to
--- the order of their last save. The table's grants let its readers see the number and let nobody set it.
-alter table public.events add column added_seq bigint generated always as identity;
+-- An event's place among those added to its own case. One counter for the whole table would let owners see how
+-- busy other cases are, from the gaps between their own numbers. Rows already here are numbered as they're
+-- stored, the closest there is to the order of their last save.
+alter table public.events add column added_seq integer;
+update public.events e set added_seq = stored.place
+  from (select id, row_number() over (partition by case_id order by ctid) as place from public.events) stored
+  where stored.id = e.id;
+alter table public.events alter column added_seq set not null,
+  add constraint events_case_added_seq_key unique (case_id, added_seq);
+
+-- Gives each new event the next number in its case. Whatever adds events to a case holds the case's lock or has
+-- only just created it, and the constraint above refuses the same number twice. The grants on inserts and updates
+-- name their columns, and this isn't one of them, so its readers can see the number and nobody can set it.
+create function private.number_event() returns trigger
+language plpgsql volatile security invoker set search_path = '' as $$
+begin
+  new.added_seq := (select coalesce(max(e.added_seq), 0) + 1 from public.events e where e.case_id = new.case_id);
+  return new;
+end
+$$;
+revoke all on function private.number_event() from public, anon, authenticated, service_role;
+create trigger number_event before insert on public.events for each row execute function private.number_event();
 
 create or replace function public.read_case_snapshot(case_id uuid, token_digest bytea default null)
 returns jsonb
@@ -67,7 +86,7 @@ begin
     perform private.authorize_write(p_proof);
     select c.delete_after into deadline from public.cases c
       where c.id = replace_case_timeline.case_id and c.user_id = (select auth.uid())
-        and c.delete_after > statement_timestamp()
+        and c.deletion_requested_at is null and c.delete_after > statement_timestamp()
       for no key update;
   elsif current_user = 'service_role' and p_proof is null then
     select c.delete_after into deadline from public.cases c

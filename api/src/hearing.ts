@@ -110,9 +110,9 @@ export async function openHearing(store: HearingStore, ai: HearingAI, body: unkn
     const snapshot = await store.readCase(request.caseId);
     if (!snapshot) return missing();
     const facts = caseFacts(snapshot);
-    if (!facts.events.length) return unapproved();
     if (guest && snapshot.rounds.length >= LIMITS.roundsPerGuestToken) return limited();
     const step = numberedStep(await ai.openRound(facts, { startPhase: request.phase }), 1);
+    // The database also says whether the timeline is checked. A case that's being deleted is gone first of all.
     const result = await store.open(request, step);
     if (!result) return missing();
     if (result.status === "guest_limit" || result.status === "daily_limit") return limited();

@@ -395,7 +395,7 @@ erDiagram
         uuid id PK
         uuid case_id FK
         date event_date
-        bigint added_seq "order added"
+        int added_seq "order added, per case"
         text what
         uuid exhibit_id FK
         text source

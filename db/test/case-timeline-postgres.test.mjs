@@ -78,14 +78,17 @@ async function guestCase() {
 
 // One day's events, in an order that neither their words nor a random ID would give.
 const sameDay = ["Plum", "Fig", "Apple", "Quince", "Cherry", "Lime", "Damson", "Olive", "Kiwi", "Mango"].map((name) => `Note ${name}.`);
-const older = { id: undefined, access: guestAccess() };
+const older = [1, 2].map(() => ({ id: undefined, access: guestAccess() }));
 
-/** A timeline saved before events had an order of their own (SB-134). */
+/** Two timelines from before events had an order of their own (SB-134), with their rows stored in turns. */
 async function savedBeforeTheOrder() {
-  ({ rows: [{ id: older.id }] } = await pool.query(`insert into public.cases (guest_token_hash, type, title)
-    values ($1, 'LTB_T6', 'Fictional older case') returning id`, [digest(older.access)]));
-  await rpc("service_role", "select public.replace_case_timeline($1, $2, token_digest => $3) as result", [older.id,
-    JSON.stringify(sameDay.map((what) => ({ date: "2026-11-16", what, source: "user", approved: true }))), digest(older.access)]);
+  for (const saved of older) {
+    ({ rows: [{ id: saved.id }] } = await pool.query(`insert into public.cases (guest_token_hash, type, title)
+      values ($1, 'LTB_T6', 'Fictional older case') returning id`, [digest(saved.access)]));
+  }
+  for (const what of sameDay) for (const { id } of older) {
+    await pool.query("insert into public.events (case_id, event_date, what, source) values ($1, '2026-11-16', $2, 'user')", [id, what]);
+  }
 }
 
 before(async () => {
@@ -506,7 +509,73 @@ test("the sample case and timelines saved before the change keep their order wit
   const sample = { ...seed, events: seed.events.map((item) => ({ ...item, date: "2026-11-16" })) };
   const { sampleCaseId } = await rpc("service_role", "select public.create_sample_guest($1, $2) as result", [digest(access), sample]);
   assert.deepEqual((await readCase(transport, access, sampleCaseId)).body.timeline.map((item) => item.what), seed.events.map((item) => item.what));
-  assert.deepEqual((await readCase(transport, older.access, older.id)).body.timeline.map((item) => item.what), sameDay);
+  for (const { id: olderId, access: olderAccess } of older) {
+    assert.deepEqual((await readCase(transport, olderAccess, olderId)).body.timeline.map((item) => item.what), sameDay);
+    const { rows } = await pool.query("select added_seq from public.events where case_id = $1 order by 1", [olderId]);
+    assert.deepEqual(rows.map((row) => row.added_seq), sameDay.map((_, i) => i + 1));
+  }
+});
+
+test("an event's number counts only its own case, whatever other owners save in between", async () => {
+  const note = (what) => ({ date: "2026-11-16", source: "user", approved: true, what });
+  const save = (subject, id, ...words) => replaceWithProof(subject, { case_id: id, events: words.map(note) }, proof);
+  // What an owner can read for themselves, with their own sign-in.
+  const numbers = async (subject) => (await as("authenticated",
+    "select added_seq, what from public.events order by added_seq", [], subject)).map((row) => `${row.added_seq} ${row.what}`);
+  /** The same steps for each owner, and after each one whatever happens elsewhere. */
+  const steps = async (subject, elsewhere) => {
+    const { id } = await createOwned(subject);
+    const { exhibitId } = await reserveEvidence(subject, id), lease = randomUUID(), seen = [];
+    await claimEvidence(subject, exhibitId, lease);
+    for (const step of [
+      () => save(subject, id, "One.", "Two.", "Three."),
+      () => finishEvidence(subject, exhibitId, lease, { title: "Fictional evidence", summary: "Fictional description",
+        maskedText: "", events: [{ date: "2026-11-16", what: "Four." }, { date: "2026-11-15", what: "Five." }] }),
+      () => assert.rejects(replaceWithProof(subject, { case_id: id, events: [note("Lost."), { ...note("Lost."), exhibitNumber: 9 }] }, proof)),
+      () => save(subject, id, "Six.", "Seven."),
+      () => save(subject, id),
+      () => save(subject, id, "Eight."),
+    ]) {
+      await step();
+      await elsewhere();
+      seen.push(await numbers(subject));
+    }
+    return { id, seen };
+  };
+
+  const alone = await steps("fictional-quiet-owner", async () => {});
+  assert.deepEqual(alone.seen, [["1 One.", "2 Two.", "3 Three."], ["1 One.", "2 Two.", "3 Three.", "4 Five.", "5 Four."],
+    ["1 One.", "2 Two.", "3 Three.", "4 Five.", "5 Four."], ["1 Six.", "2 Seven."], [], ["1 Eight."]]);
+
+  const { id: theirs } = await createOwned("fictional-busy-owner");
+  const amongOthers = await steps("fictional-watched-owner", async () => {
+    await Promise.all([save("fictional-busy-owner", theirs, ...sameDay), guestCase()]);
+  });
+  assert.deepEqual(amongOthers.seen, alone.seen);
+  assert.deepEqual(await numbers("fictional-busy-owner"), sameDay.map((what, i) => `${i + 1} ${what}`));
+
+  // Two writers that skip the case's lock can't give two events the same number.
+  const writers = await Promise.all([pool.connect(), pool.connect()]);
+  try {
+    const [first, second] = writers.map((client) => (sql, ...args) => client.query(sql, args));
+    const add = "insert into public.events (case_id, event_date, what, source) values ($1, '2026-11-16', 'Without the lock.', 'user')";
+    await first("begin");
+    await first(add, alone.id);
+    const refused = assert.rejects(second(add, alone.id), { code: "23505" });
+    await first("commit");
+    await refused;
+  } finally {
+    writers.forEach((client) => client.release());
+  }
+  assert.deepEqual(await numbers("fictional-quiet-owner"), ["1 Eight.", "2 Without the lock."]);
+
+  // Nobody can choose a number, with or without the API's proof.
+  for (const role of ["authenticated", "service_role"]) {
+    for (const sql of ["update public.events set added_seq = 99 where case_id = $1",
+      "insert into public.events (case_id, event_date, what, source, added_seq) values ($1, '2026-11-16', 'Numbered by hand.', 'user', 99)"]) {
+      await assert.rejects(as(role, `with proven as (select set_config('shadowbox.via_api', 'on', true)) ${sql}`, [alone.id], "fictional-quiet-owner"), { code: "42501" });
+    }
+  }
 });
 
 const beginDelete = (subject, caseId, writeProof = proof) => rpc("authenticated",
@@ -757,27 +826,57 @@ test("owner-authorized upload and deletion RPCs persist the intended case fields
   assert.deepEqual(await deletionState(id), deleting);
 });
 
-test("a case waiting for its files to be deleted starts no round, just like a deleted one", async () => {
+test("a case waiting for its files to be deleted starts no round and takes no timeline, just like a deleted one", async () => {
   const { signedInRoutes } = await import("../../api/test/fixtures/sb106-native-routes.mjs");
   const subject = "fictional-closing-owner";
   const { send } = await signedInRoutes({ rpc, subject, proof });
   const { exhibitNumber: _, ...approved } = event;
-  for (const type of ["LTB_T6", "SMALL_CLAIMS"]) {
+  for (const type of ["LTB_T6", "SMALL_CLAIMS"]) for (const checked of [true, false]) {
     const { id } = await send("POST", "/cases", { type, title: "Fictional closing case", consent: true, details: {} });
-    await send("PUT", `/cases/${id}/timeline`, { events: [approved] });
-    const open = (caseId, status) => send("POST", "/rounds", { caseId, mode: "typed" }, status);
-    await open(id, 200);
+    const events = [{ ...approved, approved: checked }];
+    const open = (status) => send("POST", "/rounds", { caseId: id, mode: "typed" }, status);
+    const save = (status) => send("PUT", `/cases/${id}/timeline`, { events }, status);
+    const { timeline } = await save(200);
+    const opened = await open(checked ? 200 : 400);
+    if (!checked) assert.equal(opened.error.message, "Check your timeline first.");
     assert.equal((await reserveEvidence(subject, id)).status, "reserved");
     await send("DELETE", `/cases/${id}`, undefined, 409);
-    const refused = await open(id, 404);
+    const refused = [await open(404), await save(404)];
 
-    // Once the wait is over and the case is gone, the answer is the same.
+    // The case can still be read as it was, and deleting it can be tried again.
+    assert.deepEqual((await send("GET", `/cases/${id}`)).timeline, timeline);
+    await send("DELETE", `/cases/${id}`, undefined, 409);
+
+    // Once the wait is over and the case is gone, the answers are the same.
     await pool.query("update public.cases set last_upload_reserved_at = statement_timestamp() - interval '7 minutes' where id = $1", [id]);
     assert.equal((await beginDelete(subject, id)).status, "ready");
-    assert.deepEqual(await open(id, 404), refused);
+    assert.deepEqual([await open(404), await save(404)], refused);
     assert.equal(await finishDelete(subject, id), true);
-    assert.deepEqual(await open(id, 404), refused);
+    assert.deepEqual([await open(404), await save(404)], refused);
   }
+});
+
+test("a timeline that arrives while its case's deletion is being saved changes nothing", async () => {
+  const subject = "fictional-closing-saver", { id } = await createOwned(subject);
+  const save = (what) => replaceWithProof(subject, { case_id: id, events: [{ date: event.date, source: "user", approved: true, what }] }, proof);
+  assert.equal((await save("Before.")).timeline[0].what, "Before.");
+  const deleting = await pool.connect();
+  let waiting;
+  try {
+    await deleting.query("begin");
+    await deleting.query("update public.cases set deletion_requested_at = clock_timestamp() where id = $1", [id]);
+    waiting = save("Too late.");
+    const blocked = async () => (await pool.query(`select 1 from pg_stat_activity
+      where wait_event_type = 'Lock' and query like '%replace_case_timeline%'`)).rowCount;
+    for (let i = 0; i < 300 && !(await blocked()); i++) await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.equal(await blocked(), 1);
+    await deleting.query("commit");
+  } finally {
+    deleting.release();
+  }
+  assert.equal(await waiting, null);
+  const { rows } = await pool.query("select what from public.events where case_id = $1", [id]);
+  assert.deepEqual(rows, [{ what: "Before." }]);
 });
 
 test("the D77 marker clears after commit and rollback on the same connection", async () => {

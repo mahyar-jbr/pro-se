@@ -278,6 +278,7 @@ test("proof hashes are private and the helpers have only their intended privileg
     { proname: "case_management_summary", prosecdef: false, proconfig: ['search_path=""'] },
     { proname: "case_storage_wait", prosecdef: false, proconfig: ['search_path=""'] },
     { proname: "has_case_deletion_receipt", prosecdef: true, proconfig: ['search_path=""'] },
+    { proname: "number_event", prosecdef: false, proconfig: ['search_path=""'] },
     { proname: "proof_ok", prosecdef: true, proconfig: ['search_path=""'] },
     { proname: "remember_case_deletion", prosecdef: true, proconfig: ['search_path=""'] },
   ]);
