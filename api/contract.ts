@@ -395,7 +395,7 @@ export type ReadEvidenceResult = {
   date?: string;
   /** Under 40 neutral words. */
   summary: string;
-  /** At most LIMITS.maxStoredTextChars. */
+  /** At most LIMITS.maxStoredTextChars. Empty since SB-151: the reader copies no text out of the file. */
   maskedText: string;
   events: { date: string; what: string }[];
 };

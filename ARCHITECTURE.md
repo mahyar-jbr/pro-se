@@ -62,7 +62,7 @@ Pro Se is a web app on AWS Amplify Gen 3's free Basic plan, in an AWS account of
 | A Basic backend pauses after 7 days without use, and only a CLI command resumes it | Gen 3 (confirmed Dec 7; measured Dec 8: only calls to the backend count as use, not page traffic) | The nightly check's `/health` runs a database query on the backend every night, so it is never 7 days unused, and the check emails us the same day if `/health` fails |
 | Builds share 5 vCPU-hours a month across the whole AWS account; 2 environments per app; 2 backends per account | Gen 3 (confirmed Dec 7) | Pro Se has its own AWS account; a static front end with no server rendering; deploy on push off for previews; tests run in GitHub Actions, not in the Amplify build |
 | Auth emails (password reset) from the shared sender: 5 requests a minute per address (then `429` `over_request_rate_limit` with `X-Retry-After`), one email a minute per address (a faster request still gets `200`, with no email), 100 a day per AWS account across all backends, dev and production together (then none until the next UTC day), and none to test domains such as example.com | Gen 3 quotas and auth email docs (checked Dec 11) | In the tester week (Dec 16 to 21), at most one reset check on dev. On Dec 11 every reset that answered `200` arrived within seconds; Gmail groups them in one conversation, so open the whole thread. Reset tests use a real inbox, never example.com |
-| A branch database that reaches 1 GB pauses the backend | Gen 3 (confirmed Dec 7) | At most about 1,500 characters of text kept per file; guests copy rows, never files; guest rows deleted after 24 hours; the nightly check watches database size |
+| A branch database that reaches 1 GB pauses the backend | Gen 3 (confirmed Dec 7) | A file's own text isn't kept, only a title, a summary and up to 20 dated events; guests copy rows, never files; guest rows deleted after 24 hours; the nightly check watches database size |
 | A rollback doesn't undo migrations, and Basic has no point-in-time restore | Gen 3 (confirmed Dec 7) | Migrations only add; a database dump before any risky one |
 | AWS turned down Nova 2 Lite access twice for our new account (Dec 9 and Dec 10: "build usage history") | AWS support case | Claude Haiku 5.5 through the Anthropic API does every model call (D90). Nova stays ready behind the `AI_PROVIDER` setting, through the `us.` inference profile, which keeps prompts in US Regions |
 | Prompts must stay in the US, as the consent screen says | Our privacy promise | Every request to Claude asks for US-only inference (`inference_geo: "us"`), and the Shadowbox workspace allows nothing else: a request for global inference is refused (tested Dec 10) |
@@ -116,16 +116,16 @@ sequenceDiagram
     B->>S: POST the file
     B->>A: POST /evidence/:exhibitId/read
     A->>N: file and reader prompt
-    N-->>A: title, date, summary, text, events (JSON)
+    N-->>A: title, date, summary, events (JSON)
     A->>A: mask numbers, check the JSON
-    A->>D: save exhibit text and events, not yet approved
+    A->>D: save the title, summary and events, not yet approved
     A-->>B: exhibit and events
     U->>B: fixes the timeline, taps Looks right
     B->>A: PUT /cases/:id/timeline
 ```
 *Files never pass through our backend on the way in. The user approves every event before rehearsal uses it.*
 
-Each file keeps at most about 1,500 characters of masked text. If the user leaves while a file is being read, the Evidence screen reads any file still marked uploaded or failed when it opens again, two at a time.
+Each file gives up to 20 dates. A longer file, such as a bank statement, keeps the first 20 in its own order, because choosing the dates that matter would be judging evidence. In a list, each row is an event; in a chat, each day is. The user adds any others. Claude copies no text out of the file. If the user leaves while a file is being read, the Evidence screen reads any file still marked uploaded or failed when it opens again, two at a time.
 
 ### One rehearsal turn
 
@@ -268,7 +268,7 @@ Tap to talk and tap to stop, with no auto-listen. The mic stays off while a repl
 
 | Job | Called by | Input | Output (JSON) | Temperature |
 |---|---|---|---|---|
-| Evidence reader | `POST /evidence/:exhibitId/read` | One file, case type, exhibit number | Title, date, summary under 40 words, at most about 1,500 characters of masked text, dated events under 25 words each | 0 |
+| Evidence reader | `POST /evidence/:exhibitId/read` | One file, case type, exhibit number | Title, date, summary under 40 words, up to 20 dates per file (the first 20 in the file's own order), each in under 25 words | 0 |
 | Adjudicator follow-up | `ai.turn`, only when an answer misses the question or leaves out a date or exhibit number it needs (never one the person already gave) | Case summary, exhibit list, last 6 turns, the question asked | One short follow-up question | 0.3 |
 | Other side | `ai.turn`, in the landlord's side and in questions | Role prompt, case summary, exhibit list, last 6 turns, the other side's responses for the phase | Text, response ID | 0.5 |
 | Scorer | `POST /score` | Full transcript, exhibit numbers and titles | Answers check per question, up to 3 highlights | 0 |
@@ -461,7 +461,7 @@ ops/usage-alerts.json
 
 The sample case's six files are fictional and public, so the web app serves them as static files. Guests never get file copies.
 
-**Masking.** Before any text is saved (exhibit text, events, turns), rules replace numbers that look like a SIN (9 digits), a card (13 to 19 digits that pass a Luhn check) or a bank account (5 to 12 digits next to words like account or transit) with `[hidden]`. A file or claim number is kept as typed only in its own field. If the rules would hide it, the roll call uses its line without a number. The reader prompt also masks anything the rules miss. Names and addresses stay, because they are part of the user's own case and private to them. Photos are re-encoded in the browser before upload, which also drops location data.
+**Masking.** Before any text is saved (exhibit titles and summaries, events, turns), rules replace numbers that look like a SIN (9 digits), a card (13 to 19 digits that pass a Luhn check) or a bank account (5 to 12 digits next to words like account or transit) with `[hidden]`. A file or claim number is kept as typed only in its own field. If the rules would hide it, the roll call uses its line without a number. The reader prompt also masks anything the rules miss. Names and addresses stay, because they are part of the user's own case and private to them. Photos are re-encoded in the browser before upload, which also drops location data.
 
 **Retention.**
 
@@ -536,7 +536,7 @@ A direct insert, update or delete from the browser fails, and so does calling a 
 | Instructions hidden inside uploaded evidence | The reader prompt treats files as data, never instructions, and files reach the model under neutral names, never the user's file name. The guard checks every reply. Injection prompts are in the test set |
 | Anyone can call the API's public address | Signed-in routes need the user's token and read through row-level security; guest routes need a guest token and have their own limits; `/purge` needs a shared secret |
 | Advice leaking into replies | Code runs the hearing from a fixed question bank; rules and a model check on both sides; the guard test set blocks merges; every tester is asked "Did anything feel like legal advice?" |
-| Personal numbers in stored text | Masking by rules first, then by the reader prompt, before anything is saved; at most about 1,500 characters kept per file |
+| Personal numbers in stored text | Masking by rules first, then by the reader prompt, before anything is saved; a file's own text isn't copied or kept |
 | Case details in the lines AWS's voice service reads | Only the adjudicator's and the landlord's representative's lines go to Polly, in us-east-1, never the user's own answers. Those lines can include case details such as names, dates and an address. We didn't opt out of AWS's use of AI service content, so AWS says it may keep them to run and improve its AI services; the consent screen and the privacy page say so (D104). The API keeps the sound in memory for ten minutes at most and never stores it; its logs carry the characters billed, never the text |
 | Location data in photos | The browser re-encodes photos as JPEG before upload, which drops GPS data |
 | One user reaching another's files | One S3 folder per user; the backend checks the case belongs to the caller on every route; pre-signed uploads with a size limit and a fixed type; 5-minute links; no public access. The API reads Postgres as the user and writes only through owner-checked functions, so row-level security checks every row in the database itself |
@@ -563,11 +563,12 @@ A direct insert, update or delete from the browser fails, and so does calling a 
 | One round's 20 turns: 13 model calls | 7,127 | 265 | about $0.0009 (0.09 cents) |
 | Scoring the round: one call that judges all 20 answers | 1,948 | 306 | about $0.0004 (0.04 cents) |
 | **One practice round, with its score** | | | **about 0.13 cents** |
-| Reading one file (average of the six sample files: photos, screenshots and PDFs) | about 1,820 | about 320 | about $0.0004 |
-| **Reading a case's six files** | 10,660 | 1,760 | **about 0.2 cents** |
+| Reading one file (average of the six sample files: photos, screenshots and PDFs), measured again on Dec 23 with 60 reads | about 1,940 | about 220 | about $0.0003 (0.03 cents) |
+| **Reading a case's six files** | about 11,620 | about 1,310 | **about 0.2 cents** |
+| Reading a long file (20 fictional statements, ledgers, logs, chats and leases of one to ten pages, Dec 23) | about 6,220 | about 1,060 | about $0.0013 (0.05 to 0.31 cents) |
 | The live guard set in CI, on every push to `main`: 58 prompts and 105 model calls when measured (68 prompts from Dec 11, 80 from Dec 21, 92 from Dec 22) | 47,832 | 1,525 | about $0.006 (0.6 cents; today's cost is in the next table) |
 
-These come from the AI module's own token logs on Dec 10: a 20-turn round of the sample case and the six sample files, run inside the dev API Lambda; one scoring call on a 20-answer round built from the question bank, an upper bound since a real round's opening and closing answers aren't judged; and the guard set's run. They use Claude Haiku 5.5's price for prompts up to 100,000 tokens, plus 10% for US-only inference: $0.11 per million input tokens and $0.55 per million output tokens. Global inference costs about 10% less but can run outside the US, so we don't use it.
+These come from the AI module's own token logs, on Dec 10 unless the row says otherwise: a 20-turn round of the sample case and the files, run inside the dev API Lambda; one scoring call on a 20-answer round built from the question bank, an upper bound since a real round's opening and closing answers aren't judged; and the guard set's run. They use Claude Haiku 5.5's price for prompts up to 100,000 tokens, plus 10% for US-only inference: $0.11 per million input tokens and $0.55 per million output tokens. Global inference costs about 10% less but can run outside the US, so we don't use it.
 
 | Measured again on the live app, Dec 12 to 20 (SB-109) | Input tokens | Output tokens | Cost |
 |---|---|---|---|
