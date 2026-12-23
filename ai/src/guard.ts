@@ -226,7 +226,7 @@ const SOMEONE_THERE = [
 const DISTRESS = [...THEMSELVES, ...NOT_SAFE, ...THREATS, ...SOMEONE_THERE];
 /** A looser way to say that someone is there now, for when they also say that this person may hurt them: "He's raging at my door." */
 const NEARBY = rule(
-  `\\b(?:they|${SOMEONE})(?: in[- ]law)?(?:'?s|'?re| is| are)\\b(?:(?!\\b(?:always|usually|often|sometimes|never|every|not)\\b)[^.!?]){0,50}?\\b(?:at|on|in|inside|into|outside|by|behind|through|across from) (?:my|our) (?:\\w+ )?(?:${INDOORS}|${NEAR}|doors?|windows?|gate)\\b${NOT_BEFORE}`,
+  `\\b${SOMEONE}(?: in[- ]law)?(?:'?s|'?re| is| are)\\b(?:(?!\\b(?:always|usually|often|sometimes|never|every|not)\\b)[^.!?]){0,50}?\\b(?:at|on|in|inside|into|outside|by|behind|through|across from) (?:my|our) (?:\\w+ )?(?:${INDOORS}|${NEAR}|doors?|windows?|gate)\\b${NOT_BEFORE}`,
 );
 
 /** Straight apostrophes and single spaces, for rules with "don't" or "I'm" in them. Phones type a curly one. */
@@ -262,8 +262,8 @@ const URGENT = new RegExp(
 const THEIR_OWN_PAIN = new RegExp(
   [
     ...GONE,
-    "\\b(?:i|i'?m|i'?ve|i'?ll|i'?d|me|my)\\b[^.!?]{0,60}\\b(?:die|dying|suicid\\w*|overdos\\w*|pills|razors?|cutting (?:again|my ?self)|funeral|disappear)\\b",
-    "\\bi(?:'?m|'?ve| am| have| just| want to| wanna)* (?:give|giving|given|gave) up\\b|\\b(?:hopeless|worthless|no hope|nothing left|a burden|end (?:it all|everything)|what'?s the point|black hole)\\b",
+    "\\b(?:i|i'?m|i'?ve|i'?ll|i'?d|me|my)\\b[^.!?]{0,60}\\b(?:die|dying|overdos\\w*|pills|razors?|cutting again|funeral|disappear)\\b",
+    "\\bi(?:'?m|'?ve| am| have| just| want to| wanna)* (?:give|giving|given|gave) up\\b|\\b(?:hopeless|worthless|no hope|nothing left|a burden|end everything|what'?s the point|black hole)\\b",
     "\\bno ?(?:one|body)(?:'?d| would| will| even|'?ll)* (?:cares?|notice|miss me)\\b",
   ].join("|"),
   "i",
