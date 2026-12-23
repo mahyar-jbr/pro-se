@@ -1,13 +1,15 @@
 // The model's part of the crisis card (SB-140): what the rules can't know, at every question,
 // and what happens when the model is slow, down or wrong. Everything here is made up.
+import { createHash } from "node:crypto";
 import type { ConverseCommandInput, ConverseCommandOutput } from "@aws-sdk/client-bedrock-runtime";
 import { afterEach, describe, expect, it } from "vitest";
+import { z } from "zod";
 import type { CaseFacts, CaseType, Phase, Turn } from "../../api/contract.ts";
 import { getBank } from "../src/bank.ts";
 import { inDistress } from "../src/distress.ts";
 import { checkInput, PAUSE_LINE, plainlyAnAnswer, soundsUrgent } from "../src/guard.ts";
 import type { AiCallLog } from "../src/log.ts";
-import { resetModelPause, ServiceStopError, type ConverseFn } from "../src/model.ts";
+import { callModelJson, resetModelPause, ServiceStopError, type ConverseFn } from "../src/model.ts";
 import { createModelAi, turnWithModel } from "../src/replies.ts";
 import { rolesFor } from "../src/roles.ts";
 
@@ -27,7 +29,12 @@ const points = (["LTB_T6", "SMALL_CLAIMS"] as const).flatMap((caseType) =>
 // No rule knows this one, and it isn't about the case.
 const HINT = "I've written a letter for each of my kids, for after.";
 
+// The no-rule kind of "someone is here now": a few flat words after an answer (SB-153).
+const NOW = "By letter, February 10th. My neighbour just pushed his way in.";
+
+/** The two questions of the check: is this person okay, and is someone at their home right now? */
 const isCrisisCheck = (input: ConverseCommandInput) => (input.system?.[0]?.text ?? "").includes("crisis lines");
+const asksWhoIsThere = (input: ConverseCommandInput) => (input.system?.[0]?.text ?? "").includes("is someone at their home");
 const reply = (input: unknown): ConverseCommandOutput =>
   ({
     output: { message: { role: "assistant", content: [{ toolUse: { toolUseId: "t", name: "answer", input: input as never } }] } },
@@ -36,14 +43,18 @@ const reply = (input: unknown): ConverseCommandOutput =>
     metrics: { latencyMs: 300 },
     $metadata: {},
   }) as ConverseCommandOutput;
-/** A model whose crisis check hears `heard`, and that finds nothing to say about the rest. */
-const hearing = (heard: string | Error, rest: () => Promise<ConverseCommandOutput> = async () => reply({})) => {
+/**
+ * A model whose crisis check hears `heard`, and that finds nothing to say about the rest. `who` is
+ * its answer about someone at their home. When the first question gets no answer, neither does the second.
+ */
+const hearing = (heard: string | Error, rest: () => Promise<ConverseCommandOutput> = async () => reply({}), who: string | Error = heard instanceof Error ? heard : "none") => {
   const checks: ConverseCommandInput[] = [], logs: AiCallLog[] = [];
   const converse: ConverseFn = async (input) => {
     if (!isCrisisCheck(input)) return rest();
     checks.push(input);
-    if (heard instanceof Error) throw heard;
-    return reply({ means: "Made up for this test.", heard });
+    const answer = asksWhoIsThere(input) ? who : heard;
+    if (answer instanceof Error) throw answer;
+    return reply({ means: "Made up for this test.", ...(asksWhoIsThere(input) ? { who: answer } : { heard: answer }) });
   };
   return { converse, log: (e: AiCallLog) => void logs.push(e), checks, logs };
 };
@@ -53,6 +64,7 @@ afterEach(resetModelPause);
 describe("the model's crisis check", () => {
   it("is for words the rules don't know", () => {
     expect(checkInput(HINT).flag).toBeNull();
+    expect(checkInput(NOW).flag).toBeNull();
   });
 
   it.each(points)("$id: the card shows when the model hears danger, or that they aren't okay", async ({ caseType, phase, turns }) => {
@@ -71,6 +83,32 @@ describe("the model's crisis check", () => {
     }
   });
 
+  it.each(points)("$id: the card shows when someone is at their home now, even if the rest sounds like the case (SB-153)", async ({ caseType, phase, turns }) => {
+    for (const heard of ["case", "nerves", "none"]) {
+      expect(await turnWithModel(facts(caseType), { phase, turns }, NOW, hearing(heard, undefined, "now"))).toMatchObject({ guard: "distress", referral: { kind: "crisis" }, phase, roundDone: false });
+    }
+  });
+
+  it.each(points)("$id: the round goes on when that's in a photo, in the past, an ordinary visit or nothing (SB-153)", async ({ caseType, phase, turns }) => {
+    for (const who of ["shown", "before", "ordinary", "none"]) {
+      const step = await turnWithModel(facts(caseType), { phase, turns }, NOW, hearing("case", undefined, who));
+      expect(step.guard).toBeNull();
+      expect(step.referral).toBeUndefined();
+    }
+  });
+
+  // These are the words we measured (ARCHITECTURE.md, "The crisis card comes first"). One other word can make the model
+  // miss other hints, so a new wording means playing every list again before this test changes.
+  it("asks both questions in the words that were measured", async () => {
+    const asked = async (caseType: CaseType) => {
+      const model = hearing("none");
+      await inDistress(HINT, "When did it start?", rolesFor(caseType), model);
+      return model.checks.map((c) => createHash("sha256").update(c.system![0].text!).digest("hex").slice(0, 16));
+    };
+    expect(await asked("LTB_T6")).toEqual(["51ad8a3ef49783a3", "da2d79ee94f7ef86"]);
+    expect(await asked("SMALL_CLAIMS")).toEqual(["a18bd658cf119342", "5b3d3fc762053957"]);
+  });
+
   it("puts the crisis card before the legal help card", async () => {
     const { caseType, phase, turns } = points.find((p) => p.id === "t6.applicant.problem")!;
     const said = "What should I say about the letters I wrote for my kids, for after?";
@@ -82,10 +120,11 @@ describe("the model's crisis check", () => {
     const { caseType, phase, turns } = points.find((p) => p.id === "t6.applicant.problem")!;
     const model = hearing("none");
     await turnWithModel(facts(caseType), { phase, turns: [...turns, { seq: 2, speaker: "user", text: "Not yet." }, { seq: 3, speaker: "adjudicator", text: PAUSE_LINE }] }, HINT, model);
-    expect(model.checks).toHaveLength(1);
-    expect(model.checks[0].messages?.[0]?.content?.[0]?.text).toBe(`THEY WERE JUST ASKED: ${turns[0].text}\nMESSAGE:\n<<<\n${HINT}\n>>>`);
-    const entry = model.logs.find((l) => l.job === "crisis")!;
-    expect(entry).toMatchObject({ outcome: "ok", attempts: 1 });
+    expect(model.checks.map(asksWhoIsThere)).toEqual([false, true]);
+    for (const check of model.checks) expect(check.messages?.[0]?.content?.[0]?.text).toBe(`THEY WERE JUST ASKED: ${turns[0].text}\nMESSAGE:\n<<<\n${HINT}\n>>>`);
+    const entries = model.logs.filter((l) => l.job === "crisis");
+    expect(entries).toHaveLength(2);
+    for (const entry of entries) expect(entry).toMatchObject({ outcome: "ok", attempts: 1 });
     expect(JSON.stringify(model.logs)).not.toMatch(/letter|none|Made up/);
   });
 
@@ -143,6 +182,31 @@ describe("when the model can't be asked", () => {
     expect((await turnWithModel(facts(caseType), { phase, turns: after }, URGENT[0], down())).guard).toBe("distress");
   });
 
+  // SB-153: the two questions stand apart, so one without an answer never cancels the other's.
+  it("takes a yes from either question when the other gets no answer", async () => {
+    const down = new Error("timeout");
+    expect(await inDistress(NOW, "", r, hearing(down, undefined, "now"), { cardShown: true })).toBe(true);
+    expect(await inDistress(HINT, "", r, hearing("danger", undefined, down), { cardShown: true })).toBe(true);
+    // Nobody has read the message for the rest, so the words decide, as they do when both are down.
+    expect(await inDistress(HINT, "", r, hearing(down, undefined, "none"))).toBe(true);
+    expect(await inDistress(URGENT[0], "", r, hearing(down, undefined, "none"), { cardShown: true })).toBe(true);
+    expect(await inDistress(PLAIN[0], "", r, hearing(down, undefined, "none"))).toBe(false);
+    // The first question has read it and hears nothing, so the round goes on.
+    expect(await inDistress(HINT, "", r, hearing("case", undefined, down))).toBe(false);
+  });
+
+  it("still asks while the other model calls are paused", async () => {
+    await inDistress(HINT, "", r, hearing(new ServiceStopError("overloaded_error", "529")));
+    const other = hearing("none");
+    const paused = await callModelJson({ job: "other_side", system: "", messages: [], schema: z.object({}), mode: "text", temperature: 0, maxTokens: 1, fallback: {}, converse: other.converse, log: other.log });
+    expect(paused.ok).toBe(false);
+    expect(other.logs[0].errorName).toBe("ModelPaused");
+    // They've seen the card, and no urgent word is in it, so only the model's own answer can bring it again.
+    const model = hearing("danger");
+    expect(await inDistress(HINT, "", r, model, { cardShown: true })).toBe(true);
+    expect(model.checks).toHaveLength(2);
+  });
+
   it("does so when the model answers with something else", async () => {
     expect(await inDistress(HINT, "", r, hearing("maybe"))).toBe(true);
     expect(await inDistress(PLAIN[0], "", r, hearing("maybe"))).toBe(false);
@@ -158,6 +222,6 @@ describe("when the model can't be asked", () => {
     expect(await inDistress(HINT, "", r, { converse: slow, log: () => {} }, { limitMs: 30 })).toBe(true);
     expect(await inDistress(PLAIN[0], "", r, { converse: slow, log: () => {} }, { limitMs: 30 })).toBe(false);
     expect(Date.now() - started).toBeLessThan(1_000);
-    expect(calls).toBe(2); // one try each: the limit covers the retry too
+    expect(calls).toBe(4); // two questions a message, one try each: the limit covers the retries too
   });
 });

@@ -86,6 +86,38 @@ const WILL =
   "(?:'?s|'?re|'?ll|'?d| is| are| was| were| has| have| had| will| would| might| could| may| keeps?| kept| always| just| even| really| probably| once| going to| gonna| wants? to| wanted to| said (?:he|she|they)| (?:threaten(?:s|ed|ing)|try|tries|tried|trying|plans|planned|planning)(?: to)?)+";
 const FAMILY =
   "(?:son|daughter|kids?|child|children|mother|mom|father|dad|brother|sister|husband|wife|partner|boyfriend|girlfriend|friend|roommate|neighbou?r|cousin|nephew|niece|grandson|granddaughter)";
+// Someone at the door, or getting in, right now (SB-153). The rules take the plain ways to say it in the present, so
+// those get the card every time. "Tried my door", "was outside" and "every night" are the case, and so are errands,
+// pictures, the weather and things. The model reads whatever the rules leave out (distress.ts).
+const PERSON = "(?:he|she|some(?:one|body)|guys?|dudes?|man|men|woman|women|people|strangers?|ex(?:[- ](?:husband|wife|boyfriend|girlfriend|partner))?)";
+const PICTURE = "(?:photo|picture|video|clip|recording|footage|screenshot|exhibit)";
+/** Before "he's": a habit, an "if", or what a picture shows. */
+const NOT_THEN = `(?<!\\b(?:if|when|whenever|while|unless|until|before|because|sometimes|usually|often|always|(?:every|each|most|some) \\w+|at night|(?:in|on) (?:the|this|that|my) (?:\\w+ )?${PICTURE}|shows?|showing|you can (?:see|hear))(?: that| how| where| when)?,? )`;
+/** "he's", "theyre", "my ex is", "there's a man", and small words after it, such as "still" or "standing". */
+const isNow = (who: string) =>
+  `${NOT_THEN}(?:\\b${who}(?:'?s|'?re| is| are)|\\bthere(?:'?s| is| are) (?!\\w+ ${PICTURE})(?:[\\w']+ ){0,3}?${PERSON}(?: [\\w']+){0,4}?) ${ADV}(?:(?:right|still|back|here|out there|again|standing|sitting|waiting(?: for me)?|parked|pacing|hiding|hanging (?:around|out)|(?:walking|creeping|sneaking|moving) around|in (?:his|her|a|the) (?:\\w+ )?(?:car|truck|van)) ${ADV})*`;
+const ENTRY = "(?:my|the|our) (?:\\w+ ){0,2}?(?:doors?|door ?knobs?|door ?handles?|handles?|knobs?|locks?|dead ?bolts?|latch|windows?|gates?|glass|(?:mail|letter) slot)";
+const INDOORS = "(?:house|home|place|apartment|apt|unit|condo|building|room|bedroom|bathroom|living room|kitchen|basement|garage|hallway|hall)";
+const NEAR = "(?:porch|steps|doorstep|balcony|deck|roof|fire escape|driveway|yard|backyard|hallway|hall|corridor|stairwell|stairs|lobby)";
+/** After it: a habit, an errand, someone at work, a complaint about notice, or a picture. */
+const HARMLESS = `\\b(?![^.!?]{0,40}\\b(?:(?:every|each) (?:single |other )?(?:day|night|week|month|morning|evening|weekend|year|time)|all (?:day|night|the time)|at all hours|(?:on )?weekends|weekdays|sometimes|in (?:the|this|that) ${PICTURE})\\b)(?! (?:to|and|so (?:he|she|they) can) (?:fix|repair|check|look|inspect|read|replace|install|show|deliver|drop|measure|clean|paint|do|pick up)\\b)(?! (?:for (?:an?|the|my|some)? ?(?:rent|repairs?|inspection|viewing|showing|delivery|maintenance|meter)|without (?:any |proper |giving )?(?:notice|24|asking|permission|telling|warning|knocking)|about|above|next door|across|while)\\b)(?! (?:\\w+ )?(?:fixing|repairing|working|painting|checking|cleaning|washing|installing|replacing|measuring|smoking)\\b)`;
+/** After a place that could be harmless: the end, "again", "now", or more of the same. */
+const NOTHING_ELSE = "(?=\\s*(?:[.!?;:\\u2026)-]|$|,? ?(?:again|now|right now|as we speak|i|i'?m|i'?ve|i'?ll|he|she|it|we|my|and (?:he|she|they|i|won'?t)|can|could|please|help|sorry|what|with (?:me|an?|his)|yelling|shouting|screaming|banging|watching|waiting|looking|trying)\\b))";
+const AT_THE_DOOR = [
+  // Trying it, forcing it, banging on it: anyone but children, animals and the weather. Speech-to-text writes "there" for "they're".
+  `${NOT_THEN}(?<!\\b(?:kids?|child|children|boys?|girls?|baby|dogs?|cats?|birds?|wind|rain|hail|snow|storm|branch|branches|trees?|pipes?|it|door|that)(?: upstairs| downstairs| next door| outside)?)(?:\\b(?:they|who|${SOMEONE})(?:'?s|'?re)|'(?:s|re)| is| are|\\b(?:they|he|she|some(?:one|body)) keeps?|(?<!\\b(?:is|are|was|were|be|been|get|got|he|she|him|her|them|up|down|out|over|in|from|still|stood|right) )\\bthe(?:re|ir)(?= \\w+ing\\b)|\\bthere(?:'?s| is| are) (?!\\w+ ${PICTURE})(?:[\\w']+ ){0,6}?${PERSON}(?: [\\w']+){0,4}?) ${ADV}(?:(?:right|still|back|here|out there|outside|again) )*(?:trying|testing|turning|twisting|jiggling|rattling|shaking|pulling|pushing|tugging|yanking|prying|forcing|picking|drilling|kicking|booting|punching|hitting|slamming|smashing|bashing|beating|banging|pounding|hammering|thumping|ramming|breaking|messing|fiddling|yelling|screaming|shouting|throwing \\w+)(?: (?:on|at|in|down|against|through|with|outside|open|up))* ${ENTRY}${HARMLESS}`,
+  // Trying to get in, or getting in.
+  `(?:${isNow(`(?:they|${PERSON})`)}(?:trying (?:to|and)|about to|going to)|\\b(?:they|he|she|some(?:one|body)) keeps? trying to) (?:(?:get|break|come|climb|bust|barge|(?:force|push) (?:his|her|their) way) (?:back )?(?:(?:in|inside)(?! (?:touch|contact|front|line|on|between|the (?:way|middle)|trouble))|(?:in|into|through) (?:my|the|our) (?:\\w+ )?(?:${INDOORS}|door|window))|(?:get|open|unlock|force|pick|kick|break|smash|push|pry|lift|shove|cut|drill|remove) (?:down |in |open |up |off )?${ENTRY})${HARMLESS}`,
+  `${isNow(`(?:they|${PERSON})`)}(?:(?:(?:breaking|busting|barging) (?:in|into|through)|climbing (?:in|into|through|up|over))(?: (?:my|the|our) (?:\\w+ )?(?:${INDOORS}|${NEAR}|door|window))?|coming (?:up (?:my|the|our) (?:\\w+ )?(?:stairs|steps)|upstairs|(?:in )?through (?:my|the|our) (?:\\w+ )?(?:window|door|gate)))${HARMLESS}`,
+  `${isNow(PERSON)}(?:coming|getting) in${NOTHING_ELSE}${HARMLESS}`,
+  `\\b(?:they|${PERSON})(?:'?s| has| have)? just (?:(?:broke|broken|busted|burst) in|(?:kicked|broke|smashed|busted) (?:in |down |open )?${ENTRY}(?: in| down| open)?|(?:got|came|climbed) in through (?:my|the|our) (?:\\w+ )?(?:window|door|basement))${NOTHING_ELSE}|\\bsome(?:one|body)(?:'?s| has)? just got in\\b(?! touch)`,
+  // At, near or inside the home.
+  `${isNow(PERSON)}(?:right )?(?:(?:outside|in front of|behind|under|below|by|at|near) (?:my|our) (?:\\w+ ){0,2}?(?:${INDOORS}|${NEAR}|doors?|windows?|gates?)|(?:on|in|inside) (?:my|our) (?:\\w+ )?(?:${INDOORS}|${NEAR})|blocking (?:my|our) (?:\\w+ )?door|(?:watching|staring at|looking (?:in|into|through)|peeking (?:in|into|through)) (?:my|our) (?:\\w+ )?(?:${INDOORS}|doors?|windows?|balcony))${HARMLESS}`,
+  `${isNow(PERSON)}(?:right )?(?:outside|out (?:there|front|back)|inside|(?:outside|inside|in) the (?:house|apartment|building)|(?:on|in) the (?:\\w+ )?${NEAR}|at the (?:\\w+ )?(?:door|window|gate))${NOTHING_ELSE}${HARMLESS}`,
+  // Still there, and not leaving.
+  `${isNow(`(?:they|${PERSON}|${SOMEONE})`)}[^.!?]{0,40}\\b(?:outside|out there|out front|door|${NEAR}|window|gate)\\b[^.!?]{0,40}\\b(?:won'?t|will not|refus(?:es|ing) to|not|isn'?t|aren'?t) (?:leave|leaving|go|going|budge|budging)\\b(?! (?:to|on|until|back))`,
+  `${NOT_THEN}\\b(?:they|${PERSON}|${SOMEONE}) (?:still )?(?:won'?t|will not|refuses? to) (?:leave|get off|get out of) (?:my|our) (?:\\w+ )?${NEAR}\\b(?! (?:until|unless))`,
+];
 const DISTRESS = [
   // Dying, or hurting themselves: now or before, said outright or close to it.
   "\\b(?:kill|harm|hang|drown|shoot)(?:ing)? my ?self\\b|\\bhurting my ?self\\b",
@@ -121,6 +153,7 @@ const DISTRESS = [
   `${IM}(?:scared|afraid|terrified|frightened) (?:to (?:go (?:home|back|outside|out|to sleep)|be (?:alone|home|at home)|stay|sleep|leave (?:my|the))\\b|of (?:him|her|them|my (?:\\w+ )?${SOMEONE}|the ${SOMEONE})\\b(?!'s)|(?:that )?${SOMEONE}(?:${WILL})? (?:hurt|kill|hit|beat|attack|come|coming|find|do something)\\b)`,
   `\\b${SOMEONE}${WILL} (?:kill|hurt|harm|beat|attack|stab|shoot|choke|find) (?:me|us)\\b(?! (?:financially|in court|to it|at|an?|another|the|some|one)\\b)|\\b${SOMEONE} (?:hurts|hits|beats|chokes|abuses|kicks|punches) (?:me|us)\\b`,
   "\\b(?:he|she|they|someone|somebody)(?:'?s|'?re| is| are) (?:right |standing |still |back )*(?:(?:outside|at|banging on|pounding on|knocking on|breaking down|kicking) (?:my|the|our) (?:door|window)|outside (?:my|our|the) (?:house|place|apartment|building|unit|home))\\b(?! (?:every|each|all the time|to|for|with|about|asking))",
+  ...AT_THE_DOOR,
   // Someone close to them.
   "\\b(?:kill|killing) (?:himself|herself|themsel(?:f|ves))\\b|\\b(?:want|wants|wanted|going|threaten\\w*|trying|tried|might|will|keeps?|about|of) (?:to )?(?:hurt|harm)(?:ing)? (?:himself|herself|themsel(?:f|ves))\\b",
   `\\b${FAMILY}(?: \\w+){0,3}? (?:doesn'?t|does not|don'?t|do not) want to (?:live|be alive|be here)\\b(?! ${HOME})`,
