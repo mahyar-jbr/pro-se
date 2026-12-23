@@ -1,13 +1,15 @@
 // The model's part of the crisis card (SB-140): what the rules can't know, at every question,
 // and what happens when the model is slow, down or wrong. Everything here is made up.
+import { createHash } from "node:crypto";
 import type { ConverseCommandInput, ConverseCommandOutput } from "@aws-sdk/client-bedrock-runtime";
 import { afterEach, describe, expect, it } from "vitest";
+import { z } from "zod";
 import type { CaseFacts, CaseType, Phase, Turn } from "../../api/contract.ts";
 import { getBank } from "../src/bank.ts";
 import { inDistress } from "../src/distress.ts";
 import { checkInput, PAUSE_LINE, plainlyAnAnswer, soundsUrgent } from "../src/guard.ts";
 import type { AiCallLog } from "../src/log.ts";
-import { resetModelPause, ServiceStopError, type ConverseFn } from "../src/model.ts";
+import { callModelJson, resetModelPause, ServiceStopError, type ConverseFn } from "../src/model.ts";
 import { createModelAi, turnWithModel } from "../src/replies.ts";
 import { rolesFor } from "../src/roles.ts";
 
@@ -95,6 +97,18 @@ describe("the model's crisis check", () => {
     }
   });
 
+  // These are the words we measured (ARCHITECTURE.md, "The crisis card comes first"). One other word can make the model
+  // miss other hints, so a new wording means playing every list again before this test changes.
+  it("asks both questions in the words that were measured", async () => {
+    const asked = async (caseType: CaseType) => {
+      const model = hearing("none");
+      await inDistress(HINT, "When did it start?", rolesFor(caseType), model);
+      return model.checks.map((c) => createHash("sha256").update(c.system![0].text!).digest("hex").slice(0, 16));
+    };
+    expect(await asked("LTB_T6")).toEqual(["51ad8a3ef49783a3", "da2d79ee94f7ef86"]);
+    expect(await asked("SMALL_CLAIMS")).toEqual(["a18bd658cf119342", "5b3d3fc762053957"]);
+  });
+
   it("puts the crisis card before the legal help card", async () => {
     const { caseType, phase, turns } = points.find((p) => p.id === "t6.applicant.problem")!;
     const said = "What should I say about the letters I wrote for my kids, for after?";
@@ -179,6 +193,18 @@ describe("when the model can't be asked", () => {
     expect(await inDistress(PLAIN[0], "", r, hearing(down, undefined, "none"))).toBe(false);
     // The first question has read it and hears nothing, so the round goes on.
     expect(await inDistress(HINT, "", r, hearing("case", undefined, down))).toBe(false);
+  });
+
+  it("still asks while the other model calls are paused", async () => {
+    await inDistress(HINT, "", r, hearing(new ServiceStopError("overloaded_error", "529")));
+    const other = hearing("none");
+    const paused = await callModelJson({ job: "other_side", system: "", messages: [], schema: z.object({}), mode: "text", temperature: 0, maxTokens: 1, fallback: {}, converse: other.converse, log: other.log });
+    expect(paused.ok).toBe(false);
+    expect(other.logs[0].errorName).toBe("ModelPaused");
+    // They've seen the card, and no urgent word is in it, so only the model's own answer can bring it again.
+    const model = hearing("danger");
+    expect(await inDistress(HINT, "", r, model, { cardShown: true })).toBe(true);
+    expect(model.checks).toHaveLength(2);
   });
 
   it("does so when the model answers with something else", async () => {
