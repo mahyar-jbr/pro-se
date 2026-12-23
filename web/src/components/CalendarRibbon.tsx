@@ -1,16 +1,17 @@
 /**
  * The timeline as a calendar ribbon: a strip of tear-off days from the first event's month to the
  * last event. Pencil until you check it: a day whose events are still to check is drawn in outline,
- * and inks with its row once checked. Days with an event carry their exhibit's sticker on a
- * pin, as low as it can sit without touching another sticker or crossing another pin's stem
- * (placePins, measured after each layout). Event days in a row share one number, "12–14", and one
- * sticker for each exhibit; no two numbers touch (placeNumbers). A highlighter edge runs along the span from the first event to
- * the last, as yellow always marks dates. Then a dotted break and the hearing day's leaf. On a
- * laptop the whole ribbon fits its own width. Under 600px the months stack, one whole month a row,
- * so nothing scrolls sideways and no row stops short; a hearing in the last event's month or the
- * next one ends its row, outlined, with the leaf beside it, and a later one sits after the break.
- * It works nothing out from the dates ("42 days without heat" and the like): only the events' own
- * days. Decorative: the list of events beside it says the same in words, To check included.
+ * and inks with its row once checked. Days with an event carry their exhibit's sticker on a pin, as
+ * low as it can sit: stickers never touch, and each stem passes beside the lower ones, or behind
+ * them where days in a row leave no room (placePins, measured after each layout). Event days in a
+ * row share one number, "12–14", and one sticker for each exhibit; no two numbers touch
+ * (placeNumbers). A highlighter edge runs along the span from the first event to the last, as yellow
+ * always marks dates. Then a dotted break and the hearing day's leaf. On a laptop the whole ribbon
+ * fits its own width. Under 600px the months stack, one whole month a row, so nothing scrolls
+ * sideways and no row stops short; a hearing in the last event's month or the next one ends its row,
+ * outlined, with the leaf beside it, and a later one sits after the break. It works nothing out from
+ * the dates ("42 days without heat" and the like): only the events' own days. Decorative: the list
+ * of events beside it says the same in words, To check included.
  */
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { TimelineEvent } from "../../../api/contract";
