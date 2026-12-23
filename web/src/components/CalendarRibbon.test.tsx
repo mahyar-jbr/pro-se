@@ -1,6 +1,6 @@
 import { render } from "@testing-library/react";
 import type { TimelineEvent } from "../../../api/contract";
-import { CalendarRibbon, placeNumbers, placePins, ribbonDayWidth, ribbonMonths, type PinPlace } from "./CalendarRibbon";
+import { CalendarRibbon, placeNumbers, placePins, ribbonDayWidth, ribbonMonths, sharesRow, type PinPlace } from "./CalendarRibbon";
 
 const ev = (date: string, exhibitNumber?: number, approved = true): TimelineEvent => ({ id: date, date, what: "x", exhibitNumber, source: "ai", approved });
 const sample = [ev("2026-11-03", 1), ev("2026-11-10", 2), ev("2026-11-12", 3), ev("2026-11-17", 4), ev("2026-11-24", 5), ev("2026-12-02", 6), ev("2026-12-14")];
@@ -41,6 +41,28 @@ it("fits the days to the ribbon's own width, and stacks months when narrow", () 
   expect(45 * (laptop + 1) + 38 + 2 * 8 + 38 + 66).toBeLessThanOrEqual(640);
   expect(ribbonDayWidth(358, months, true)).toBe(9); // a phone: one month a row, 31 days fit
   expect(ribbonDayWidth(4000, months, true)).toBe(24); // never wider than a day should be
+});
+
+it("shares one row only where every month fits it, and stacks a case over several months on a tablet", () => {
+  const long = [ev("2026-06-03", 1), ev("2026-12-14", 2)]; // June to December, 198 days
+  expect(sharesRow(704, ribbonMonths(sample), true)).toBe(true);
+  expect(sharesRow(599, ribbonMonths(sample), true)).toBe(false); // a phone's width never shares
+  expect(sharesRow(704, ribbonMonths(long), true)).toBe(false);
+  expect(sharesRow(1400, ribbonMonths(long), true)).toBe(true);
+
+  const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(704);
+  const { container, rerender } = render(<CalendarRibbon events={long} hearingDate="2027-01-20" />);
+  expect(container.querySelectorAll(".sb-ribbon--narrow > .sb-ribbon__track")).toHaveLength(8); // a row a month, to the hearing's
+  rerender(<CalendarRibbon events={sample} hearingDate="2027-01-20" />);
+  expect(container.querySelectorAll(".sb-ribbon:not(.sb-ribbon--narrow) > .sb-ribbon__track")).toHaveLength(1);
+  width.mockRestore();
+});
+
+it("fits a whole month on a phone zoomed in to 200%", () => {
+  const months = ribbonMonths(sample, { stacked: true });
+  const day = ribbonDayWidth(181, months, false);
+  expect(day).toBe(3);
+  for (const m of months) expect(46 + m.days.length * (day + 1)).toBeLessThanOrEqual(181);
 });
 
 it("keeps a short last month as wide as its name, so the row still fits", () => {

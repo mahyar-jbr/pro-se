@@ -7,10 +7,12 @@
   min-height: 100dvh;
 }
 
+/* Just above the page until it has focus, however tall large text makes it */
 .skip-link {
   position: absolute;
   left: var(--space-3);
-  top: -100px;
+  bottom: 100%;
+  margin-right: 12px;
   z-index: 10;
   padding: var(--space-2) var(--space-4);
   border-radius: var(--radius-control);
@@ -20,6 +22,7 @@
 
 .skip-link:focus {
   top: var(--space-3);
+  bottom: auto;
 }
 
 /* The app bar spans the page and sticks to the top; its contents line up with the column */

@@ -2,7 +2,7 @@
  * The frame pieces: the app bar, the cover (masthead) for key screens, binder tabs and
  * their panels, the action bar pinned to the bottom, and the footer with its fixed line.
  */
-import type { KeyboardEvent, ReactNode } from "react";
+import { useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { Link } from "react-router";
 import { ArrowLeft } from "lucide-react";
 import { FOOTER_NOTE } from "../copy";
@@ -83,14 +83,21 @@ export type TabItem<T extends string> = { id: T; label: string; count?: number }
 
 /**
  * Binder tabs for the sections of one case. Tab enters the chosen tab; Left and Right
- * move and choose; Home and End jump to the ends. Pair each tab with a TabPanel.
+ * move and choose; Home and End jump to the ends. Pair each tab with a TabPanel. With large text
+ * the tabs can be wider than the page: the strip scrolls, and the chosen tab is always in it.
  */
 export function Tabs<T extends string>(props: { label: string; tabs: readonly TabItem<T>[]; current: T; onChange: (id: T) => void }) {
-  const { tabs } = props;
+  const { tabs, current } = props;
+  const strip = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const view = strip.current?.getBoundingClientRect();
+    const tab = document.getElementById(`tab-${current}`)?.getBoundingClientRect();
+    if (view && tab) strip.current!.scrollLeft += Math.max(0, tab.right - view.right) - Math.max(0, view.left - tab.left);
+  }, [current]);
   function onKey(e: KeyboardEvent<HTMLDivElement>) {
     const i = Math.max(
       0,
-      tabs.findIndex((t) => t.id === props.current),
+      tabs.findIndex((t) => t.id === current),
     );
     const n = tabs.length;
     const next = { ArrowRight: (i + 1) % n, ArrowLeft: (i - 1 + n) % n, Home: 0, End: n - 1 }[e.key];
@@ -102,9 +109,9 @@ export function Tabs<T extends string>(props: { label: string; tabs: readonly Ta
     document.getElementById(`tab-${tab.id}`)?.focus();
   }
   return (
-    <div className="sb-tabs" role="tablist" aria-label={props.label} onKeyDown={onKey}>
+    <div ref={strip} className="sb-tabs" role="tablist" aria-label={props.label} onKeyDown={onKey}>
       {tabs.map((t) => {
-        const selected = t.id === props.current;
+        const selected = t.id === current;
         return (
           <button
             key={t.id}

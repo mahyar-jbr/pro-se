@@ -101,9 +101,18 @@ export function WithIcon(props: { words: string; icon: ReactNode }) {
   );
 }
 
-/** The crisis line, word for word, with each number to call (9-8-8, 9-1-1) kept whole at the end of a line. */
+/** Words with each number to call (9-8-8, 9-1-1) kept whole at the end of a line. */
+export function CrisisNumbers(props: { children: string }) {
+  return props.children.split(/(\d-\d-\d)/).map((part, i) => (i % 2 === 0 ? part : <span key={i} className="sb-keep">{part}</span>));
+}
+
+/** The crisis line, word for word. */
 export function CrisisWords(props: { text: string }) {
-  return <p>{props.text.split(/(\d-\d-\d)/).map((part, i) => (i % 2 === 0 ? part : <span key={i} className="sb-keep">{part}</span>))}</p>;
+  return (
+    <p>
+      <CrisisNumbers>{props.text}</CrisisNumbers>
+    </p>
+  );
 }
 
 /**

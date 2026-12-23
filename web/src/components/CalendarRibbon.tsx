@@ -6,12 +6,12 @@
  * them where days in a row leave no room (placePins, measured after each layout). Event days in a
  * row share one number, "12–14", and one sticker for each exhibit; no two numbers touch
  * (placeNumbers). A highlighter edge runs along the span from the first event to the last, as yellow
- * always marks dates. Then a dotted break and the hearing day's leaf. On a laptop the whole ribbon
- * fits its own width. Under 600px the months stack, one whole month a row, so nothing scrolls
- * sideways and no row stops short; a hearing in the last event's month or the next one ends its row,
- * outlined, with the leaf beside it, and a later one sits after the break. It works nothing out from
- * the dates ("42 days without heat" and the like): only the events' own days. Decorative: the list
- * of events beside it says the same in words, To check included.
+ * always marks dates. Then a dotted break and the hearing day's leaf. From 600px the months share one
+ * row, as long as they fit it. Where they don't, and under 600px, they stack, one whole month a row,
+ * so nothing scrolls sideways and no row stops short; a hearing in the last event's month or the next
+ * one ends its row, outlined, with the leaf beside it, and a later one sits after the break. It works
+ * nothing out from the dates ("42 days without heat" and the like): only the events' own days.
+ * Decorative: the list of events beside it says the same in words, To check included.
  */
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { TimelineEvent } from "../../../api/contract";
@@ -21,6 +21,10 @@ const MONTHS = ["January", "February", "March", "April", "May", "June", "July", 
 const DAY_MS = 86_400_000;
 /** Under this width the months stack instead of sharing one row. */
 const NARROW = 600;
+/** The smallest a day gets, in px. */
+const SMALLEST = 5;
+/** And in a month's own row, on a phone zoomed in to half its width. */
+const SMALLEST_STACKED = 3;
 /** A stacked row's sides: 16px before it, 12px after, and room for the last day's number. */
 const STACKED_SIDES = 46;
 /** The hearing leaf at the end of its month's row, with the space before it. */
@@ -148,24 +152,25 @@ export function ribbonMonths(events: TimelineEvent[], opts: { stacked?: boolean;
 const nameWidth = (m: RibbonMonth) => m.name.length * 8;
 
 /**
- * How wide each day is, in px, for the ribbon's own width: the widest that fits. On a laptop, up to
- * 24, one row holds every day (a short month is as wide as its name), a little space after each
- * month, the break and the leaf. Under 600px, up to 22, each month's row fits on its own, with the
- * leaf on the row that ends at the hearing.
+ * Whether the months share one row in this width, with days this wide: every day (a short month is as
+ * wide as its name), a little space after each month, the break and the leaf.
+ */
+export function sharesRow(width: number, months: RibbonMonth[], withLeaf: boolean, day = SMALLEST): boolean {
+  const row = months.reduce((n, m) => n + Math.max(m.days.length * (day + 1), nameWidth(m)) + 8, 0);
+  return width >= NARROW && 38 + row + (withLeaf ? 38 + 66 : 0) <= width;
+}
+
+/**
+ * How wide each day is, in px, for the ribbon's own width: the widest that fits. In one row, up to 24.
+ * Stacked, up to 22, each month's row fits on its own, with the leaf on the row that ends at the hearing.
  */
 export function ribbonDayWidth(width: number, months: RibbonMonth[], withLeaf: boolean): number {
-  if (width < NARROW) {
-    for (let day = 22; day > 5; day--) {
-      if (months.every((m) => STACKED_SIDES + m.days.length * (day + 1) + (m.leaf ? INLINE_LEAF : 0) <= width)) return day;
-    }
-    return 5;
+  const oneRow = sharesRow(width, months, withLeaf);
+  const smallest = oneRow ? SMALLEST : SMALLEST_STACKED;
+  for (let day = oneRow ? 24 : 22; day > smallest; day--) {
+    if (oneRow ? sharesRow(width, months, withLeaf, day) : months.every((m) => STACKED_SIDES + m.days.length * (day + 1) + (m.leaf ? INLINE_LEAF : 0) <= width)) return day;
   }
-  const fixed = 38 + months.length * 8 + (withLeaf ? 38 + 66 : 0);
-  for (let day = 24; day > 5; day--) {
-    const row = months.reduce((n, m) => n + Math.max(m.days.length * (day + 1), nameWidth(m)), 0);
-    if (fixed + row <= width) return day;
-  }
-  return 5;
+  return smallest;
 }
 
 /** Where a pin's sticker sits: its row (0 is lowest) and how far it slides from centred on its day, in px. */
@@ -387,8 +392,9 @@ export function CalendarRibbon(props: { events: TimelineEvent[]; hearingDate?: s
     };
   }, []);
 
-  const narrow = width < NARROW;
-  const months = ribbonMonths(props.events, { stacked: narrow, hearingDate: props.hearingDate });
+  const row = ribbonMonths(props.events);
+  const stacked = !sharesRow(width, row, Boolean(props.hearingDate));
+  const months = stacked ? ribbonMonths(props.events, { stacked: true, hearingDate: props.hearingDate }) : row;
   const layoutKey = [width, fontsReady, props.hearingDate, ...props.events.map((e) => `${e.date}:${e.exhibitNumber ?? ""}`)].join("|");
   const [placed, setPlaced] = useState<(Places & { key: string; rises: string[] }) | null>(null);
   // After each layout, measure each track's stickers, days and numbers, and place them before the paint.
@@ -424,9 +430,9 @@ export function CalendarRibbon(props: { events: TimelineEvent[]; hearingDate?: s
   const leaf = props.hearingDate ? <Stub date={props.hearingDate} small /> : null;
   const dayWidth = { "--sb-day": `${ribbonDayWidth(width, months, Boolean(leaf))}px` } as CSSProperties;
   return (
-    <div className={narrow ? "sb-ribbon sb-ribbon--narrow" : "sb-ribbon"} ref={ref} aria-hidden="true">
+    <div className={stacked ? "sb-ribbon sb-ribbon--narrow" : "sb-ribbon"} ref={ref} aria-hidden="true">
       {width > 0 &&
-        (narrow ? (
+        (stacked ? (
           <>
             {months.map((m, i) => (
               <div key={m.name} className="sb-ribbon__track" style={{ ...dayWidth, paddingTop: current?.rises[i] }}>

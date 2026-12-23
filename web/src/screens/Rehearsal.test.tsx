@@ -225,6 +225,8 @@ it("pauses the round on distress, with the crisis card focused", async () => {
   expect(card.textContent).toContain("The round is paused. Take the time you need.");
   // The ways to reach someone: the 9-8-8 ones first, then 9-1-1, then Keep practising
   expect(within(card).getAllByRole("link").map((l) => l.textContent)).toEqual(["Call or text 9-8-8", "Text 9-8-8", "Call 9-1-1"]);
+  // With large text a button's words take two lines, and no number is split between them
+  expect(within(card).getAllByRole("link").map((l) => l.querySelector(".sb-keep")?.textContent)).toEqual(["9-8-8", "9-8-8", "9-1-1"]);
   // The record rests under paper, out of the way, and the card stands alone outside it
   const record = document.querySelector(".round__record")!;
   expect(record.hasAttribute("inert")).toBe(true);

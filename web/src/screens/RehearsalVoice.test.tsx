@@ -175,10 +175,12 @@ it("listens on a tap, shows live captions, and sends the answer with how long th
  * jsdom has no layout, so this stands in for it. The lines sit one under another: cards 400px tall, theirs as tall as you
  * say, and yours 80px, with 28px more for every five words and 16px under the words. The answer box starts at 500px. On a
  * phone the window scrolls, the cover is above the record, and the round's bar stays over the window's top 56px; on a laptop
- * the record scrolls in its own page and fades over its top 24px.
+ * the record scrolls in its own page and fades over its top 24px. With large text on a small phone (loose) the answer box
+ * isn't pinned: it comes after the last line, 300px tall with the mic at its top, and the window ends at 500px. The care
+ * card has the record's place, taller than that window.
  */
-function layOut(wide: boolean, theirs = 400) {
-  let answerBox = 500;
+function layOut(wide: boolean, theirs = 400, loose = false) {
+  let answerBox = 500; // or, where that isn't pinned, the window's end
   let scrolled = 0; // the window's; a laptop's page keeps its own
   const resized: (() => void)[] = [];
   const lines = () => Array.from(document.querySelectorAll(".sb-transcript > *"));
@@ -187,9 +189,13 @@ function layOut(wide: boolean, theirs = 400) {
   const height = (line: Element) => (line.querySelector(".sb-turn--user") ? 80 + 28 * Math.ceil(words(line) / 5) : line.querySelector(".sb-turn") ? theirs : 400);
   const at = () => (wide ? page().scrollTop : scrolled);
   const start = wide ? 100 : 300;
+  const end = () => start - at() + lines().reduce((sum, line) => sum + height(line), 0);
 
   const style = document.head.appendChild(document.createElement("style"));
-  style.textContent = wide ? ".round__page { overflow-y: auto; padding-top: 24px }" : ".sb-appbar { position: fixed }";
+  style.textContent = wide
+    ? ".round__page { overflow-y: auto; padding-top: 24px }"
+    : `.sb-appbar { position: fixed } .round__dock { position: ${loose ? "static" : "sticky"} }`;
+  if (loose) vi.stubGlobal("innerHeight", answerBox);
   if (wide) vi.stubGlobal("matchMedia", (query: string) => ({ matches: true, media: query, addEventListener() {}, removeEventListener() {} }));
   vi.stubGlobal("scrollY", 0);
   vi.stubGlobal("scrollBy", (_x: number, y: number) => vi.stubGlobal("scrollY", (scrolled += y)));
@@ -208,6 +214,9 @@ function layOut(wide: boolean, theirs = 400) {
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
     const all = lines();
     const i = all.findIndex((line) => line.contains(this));
+    if (loose && this.matches(".round__dock")) return { top: end(), bottom: end() + 300, height: 300 } as DOMRect;
+    if (loose && this.closest(".round__dock")) return { top: end() + 8, bottom: end() + 80, height: 72 } as DOMRect;
+    if (loose && this.matches(".sb-notice--crisis") && i < 0) return { top: start - at(), bottom: start - at() + 900, height: 900 } as DOMRect;
     if (this.matches(".round__dock")) return { top: answerBox, bottom: 700, height: 700 - answerBox } as DOMRect;
     if (this.matches(".round__page")) return { top: start, bottom: answerBox, height: answerBox - start } as DOMRect;
     if (this.matches(".sb-appbar")) return { top: 0, bottom: 56, height: 56 } as DOMRect;
@@ -247,6 +256,10 @@ function layOut(wide: boolean, theirs = 400) {
     },
     /** How far your newest words are behind the answer box. */
     hidden: () => Math.max(0, document.querySelector(".sb-turn--listening")!.getBoundingClientRect().bottom - 16 - answerBox),
+    /** How far the first line with these words starts under the round's bar. */
+    below: (text: string | RegExp) => screen.getAllByText(text, { selector: ".sb-turn__text" }).at(-1)!.getBoundingClientRect().top - 56,
+    /** How much of the window is left under the mic. */
+    underMic: () => answerBox - mic().getBoundingClientRect().bottom,
     undo() {
       style.remove();
       vi.restoreAllMocks();
@@ -366,6 +379,82 @@ it("on a laptop, shows a reply from its start while it's read aloud, then follow
   } finally {
     layout.undo();
   }
+});
+
+describe("with large text on a small phone, where the answer box comes after the record", () => {
+  it("shows each question from its start, then your newest words with the mic under them", async () => {
+    const layout = layOut(false, 700, true); // a question taller than the window
+    const hear = (text: string) => {
+      act(() => FakeRecognition.latest.hear(text));
+      layout.scroll(0);
+    };
+    try {
+      const speech = await setup({ manualSpeech: true });
+      await startRound();
+      await vi.waitFor(() => expect(speech.isSpeaking()).toBe(true));
+      expect(layout.below(/Who is here for the tenant\?/)).toBe(8);
+      act(() => speech.finish());
+      await vi.waitFor(() => expect(mic().getAttribute("aria-label")).toBe("Start answering"));
+      expect(layout.below(/Who is here for the tenant\?/)).toBe(8); // the voice ends, and nothing moves
+
+      await userEvent.click(mic());
+      for (let i = 0; i < 6; i++) {
+        hear("There was no heat then."); // a new line of words each time
+        expect(layout.underMic()).toBe(12);
+      }
+      layout.scroll(-300); // up, to reread the question
+      const reading = layout.at();
+      hear("I told the property manager.");
+      expect(layout.at()).toBe(reading);
+
+      await tapStop();
+      await settle(FakeRecognition.latest);
+      await vi.waitFor(() => expect(speech.isSpeaking()).toBe(true));
+      expect(layout.below(speech.spoken.at(-1)!.text)).toBe(8); // the next question, wherever the last answer left you
+    } finally {
+      layout.undo();
+    }
+  });
+
+  it("follows the voice down to the question, as far as the whole answer box needs", async () => {
+    const layout = layOut(false, 120, true); // short lines
+    const said = "We sent someone as soon as we heard.";
+    const question = "Do you have any questions for the landlord's representative?";
+    try {
+      const speech = await setup({ manualSpeech: true });
+      await startRound();
+      for (const answer of ["I'm the tenant.", "There was no heat."]) {
+        await userEvent.click(await screen.findByRole("button", { name: "Skip" }));
+        const rec = await speakUp(answer);
+        await tapStop();
+        await settle(rec);
+      }
+      await vi.waitFor(() => expect(speech.spoken.at(-1)!.text).toBe(said));
+      expect(layout.below(said)).toBe(8);
+      act(() => speech.finish());
+      await vi.waitFor(() => expect(speech.spoken.at(-1)!.text).toBe(question));
+      expect(document.querySelector(".round__dock")!.getBoundingClientRect().bottom).toBe(500 - 12);
+      expect(layout.below(question)).toBe(12);
+    } finally {
+      layout.undo();
+    }
+  });
+
+  it("shows the care card from its start, not its end", async () => {
+    const layout = layOut(false, 400, true);
+    try {
+      await setup({ turn: () => pauseReply(3) });
+      await startRound();
+      const rec = await speakUp("I don't feel safe.");
+      await tapStop();
+      await settle(rec);
+      const card = (await screen.findByText(crisisLine)).closest(".sb-notice")!;
+      await vi.waitFor(() => expect(document.activeElement).toBe(card));
+      expect(card.getBoundingClientRect().top).toBe(56 + 12); // right under the bar
+    } finally {
+      layout.undo();
+    }
+  });
 });
 
 it("sends typed answers with no spokenMs", async () => {
