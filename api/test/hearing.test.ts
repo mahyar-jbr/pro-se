@@ -139,6 +139,51 @@ describe("Hono hearing routes", () => {
     expect(JSON.parse(String(send.mock.calls[1][1]?.body)).user_text).toBe(heard);
   });
 
+  it("saves an answer that hiding its numbers made too long, and the AI still hears all of it", async () => {
+    const send = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ status: "ready", phase: step.phase, turns: [{ ...step.replies[0], seq: 1 }], snapshot }))
+      .mockResolvedValueOnce(Response.json({ status: "saved", response: { ...step, roundId: id } }));
+    const ai = hearingAi();
+    const text = "acct 12345 ".repeat(360) + "He is outside my door.";
+    expect(text.length).toBeLessThanOrEqual(4000);
+    const response = await createApp({ ...env, fetch: send }, undefined, ai).request("/turn", post({
+      roundId: id, clientTurnId: retryId, text, spokenMs: 1200,
+    }));
+    expect(response.status).toBe(200);
+    const heard = "acct [hidden] ".repeat(360) + "He is outside my door.";
+    expect(ai.turn.mock.calls[0][2]).toBe(heard);
+    expect(JSON.parse(String(send.mock.calls[1][1]?.body))).toMatchObject({
+      round_id: id, client_turn_id: retryId, spoken_ms: 1200, user_text: heard.slice(0, 4000),
+    });
+  });
+
+  it("counts whole characters when it shortens the saved answer, as the database does", async () => {
+    const send = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ status: "ready", phase: step.phase, turns: [{ ...step.replies[0], seq: 1 }], snapshot }))
+      .mockResolvedValueOnce(Response.json({ status: "saved", response: { ...step, roundId: id } }));
+    const response = await createApp({ ...env, fetch: send }, undefined, hearingAi()).request("/turn", post({
+      roundId: id, clientTurnId: retryId, text: "acct 12345 ".repeat(200) + "\u{1F4F7}".repeat(900),
+    }));
+    expect(response.status).toBe(200);
+    const saved: string = JSON.parse(String(send.mock.calls[1][1]?.body)).user_text;
+    expect(saved).toBe("acct [hidden] ".repeat(200) + "\u{1F4F7}".repeat(900));
+    expect(Array.from(saved)).toHaveLength(3700);
+  });
+
+  it("swaps half an emoji for a stand-in, because the database refuses it", async () => {
+    const send = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ status: "ready", phase: step.phase, turns: [{ ...step.replies[0], seq: 1 }], snapshot }))
+      .mockResolvedValueOnce(Response.json({ status: "saved", response: { ...step, roundId: id } }));
+    const ai = hearingAi();
+    const response = await createApp({ ...env, fetch: send }, undefined, ai).request("/turn", post({
+      roundId: id, clientTurnId: retryId, text: "I took this photo \u{1F4F7} on October 3 \uD83D",
+    }));
+    expect(response.status).toBe(200);
+    const whole = "I took this photo \u{1F4F7} on October 3 \uFFFD";
+    expect(ai.turn.mock.calls[0][2]).toBe(whole);
+    expect(JSON.parse(String(send.mock.calls[1][1]?.body)).user_text).toBe(whole);
+  });
+
   it("takes the IP only from the Function URL event and returns the exact quota error", async () => {
     const send = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(Response.json(snapshot))
