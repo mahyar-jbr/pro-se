@@ -205,7 +205,8 @@ describe("hearing pack route and storage", () => {
   });
 });
 
-async function pdfText(fixture: CaseRes, minX = 0, maxX = Infinity) {
+/** Each page's pieces of text, with how far each sits from the page's left edge and its top. */
+async function pdfPages(fixture: CaseRes) {
   const loading = getDocument({ data: await renderHearingPack(fixture, new Date("2026-12-20T15:00:00Z")) });
   const doc = await loading.promise;
   try {
@@ -221,13 +222,16 @@ async function pdfText(fixture: CaseRes, minX = 0, maxX = Infinity) {
         expect(y).toBeGreaterThan(20);
         expect(y).toBeLessThan(771);
       }
-      pages.push(entries.filter((entry) => entry.transform[4] >= minX && entry.transform[4] <= maxX)
-        .map((entry) => entry.str).join(" "));
+      pages.push(entries.map((entry) => ({ text: entry.str, x: entry.transform[4], top: 792 - entry.transform[5] })));
     }
     return pages;
   } finally {
     await loading.destroy();
   }
+}
+async function pdfText(fixture: CaseRes, minX = 0, maxX = Infinity) {
+  return (await pdfPages(fixture)).map((page) =>
+    page.filter(({ x }) => x >= minX && x <= maxX).map(({ text }) => text).join(" "));
 }
 const flat = (text: string) => text.replace(/\s+/g, " ").trim();
 
@@ -303,6 +307,44 @@ describe("hearing pack PDF", () => {
     expect(text).not.toContain("Your rounds"); // no rounds, no section
     expect(text).not.toMatch(/No date saved|File number|Address|—/); // only saved facts, never a dash for a blank
   });
+
+  const small: CaseRes = { ...snapshot, type: "SMALL_CLAIMS", title: "Unpaid kitchen invoice", notes: "Ask for the deposit.",
+    details: { plaintiffName: "Sam Rivera Design", defendantName: "Example Renovations Inc." } };
+  const rounds = (count: number) => Array.from({ length: count }, (_, i) =>
+    ({ id: `round-${i}`, startedAt: `2026-12-${String(i + 1).padStart(2, "0")}T15:00:00Z`, clarity: 60 + i }));
+  const events = (count: number) => Array.from({ length: count }, (_, i) => ({ ...snapshot.timeline[0], id: `event-${i}`,
+    date: new Date(Date.UTC(2026, 9, 1 + i)).toISOString().slice(0, 10), exhibitNumber: (i % 6) + 1,
+    what: `Begin${i} ${"the heat is still off ".repeat(i % 4)}finish${i}.` }));
+
+  it("puts Your rounds under Free legal help when only that column has room, so the pack stays on one page", async () => {
+    const base = { ...small, timeline: events(6), exhibits: snapshot.exhibits.slice(0, 4) };
+    expect(await pdfText({ ...base, rounds: [] })).toHaveLength(1);
+    const pages = await pdfText({ ...base, rounds: rounds(3) }, 330);
+    expect(pages).toHaveLength(1);
+    expect(flat(pages[0])).toMatch(/Free legal help .* Your rounds .* Round 3: Clarity 62 out of 100/);
+  });
+
+  it.each([
+    ["T6", snapshot], ["Small Claims", small],
+    ["Small Claims with long notes", { ...small, notes: "Ask for the deposit. ".repeat(20), exhibits: snapshot.exhibits.slice(0, 4) }],
+  ])("%s: no nearly empty last page, and no event or list cut in two", async (_, base) => {
+    for (const eventCount of [2, 7, 12, 30]) for (const roundCount of [0, 1, 5, 15]) {
+      const pages = await pdfPages({ ...base, timeline: events(eventCount), rounds: rounds(roundCount) });
+      const on = (words: string) => pages.flatMap((page, i) => page.some(({ text }) => text.includes(words)) ? [i] : []);
+      const what = `${eventCount} events, ${roundCount} rounds`;
+      for (let i = 0; i < eventCount; i++) {
+        expect(on(`Begin${i} `), what).toHaveLength(1);
+        expect(on(`finish${i}.`), what).toEqual(on(`Begin${i} `));
+      }
+      for (const list of ["Your exhibits", "Your rounds", "Free legal help"]) {
+        expect(on(list), what).toHaveLength(list === "Your rounds" && !roundCount ? 0 : 1);
+      }
+      if (pages.length === 1) continue;
+      const last = pages.at(-1)!.filter(({ top }) => top > 60 && top < 740); // between the band and the footer
+      expect(Math.max(...last.map(({ top }) => top)), what).toBeGreaterThan(225);
+      expect(Math.min(...last.map(({ x }) => x)), what).toBeLessThan(50);
+    }
+  }, 20_000);
 
   it("keeps tall rows, unbroken notes and non-Latin text when they flow across pages", async () => {
     const word = "Réparation".repeat(118);
