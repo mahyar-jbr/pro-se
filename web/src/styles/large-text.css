@@ -212,6 +212,14 @@
     clip-path: none;
   }
 
+  /* An exhibit's sticker stays whole on its line, and takes two only when it's longer than one: "exhibit number three" */
+  :is(.sb-turn__text, .sb-slip) .exhibit-tab {
+    display: inline-block;
+    max-width: calc(100% - 0.5em);
+    text-indent: 0;
+    white-space: normal;
+  }
+
   /* The mic keeps its usual size, with Type instead and Your exhibits beside it, one over the other */
   .sb-dock__status {
     flex-wrap: wrap;
