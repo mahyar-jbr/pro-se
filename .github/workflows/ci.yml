@@ -82,18 +82,72 @@ jobs:
       - run: node sample/check-seed.ts
       - run: node --test db/test/guest.test.ts
 
+  # The live guard set costs about 10 cents a run, so a push that only changes docs (Markdown
+  # files and docs/) skips it (SB-142). Anything else makes it run: code, prompts, banks,
+  # copy, config, this file. It compares with the last commit that passed the guard set, not
+  # the previous push, so code from a failed or cancelled run is still played. When this job
+  # can't tell, the guard set runs.
+  guard-check:
+    name: Does the live guard set need to run?
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      deployments: read
+    outputs:
+      run: ${{ steps.check.outputs.run }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          last=""
+          runs=$(gh api "repos/$REPO/deployments?environment=guard-live&per_page=30" --jq '.[] | "\(.id):\(.sha)"') || runs=""
+          for d in $runs; do
+            state=$(gh api "repos/$REPO/deployments/${d%%:*}/statuses?per_page=1" --jq '.[0].state // ""') || state=""
+            if [ "$state" = "success" ]; then last=${d#*:}; break; fi
+          done
+          if [ "$EVENT" = "workflow_dispatch" ] || [ -z "$last" ] || ! git cat-file -e "$last^{commit}" 2>/dev/null; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            echo "Running: started by hand, or no commit that passed to compare with."
+            exit 0
+          fi
+          # --no-renames: a code file moved into docs/ counts as a code change.
+          changed=$(git diff --no-renames --name-only "$last" HEAD)
+          more=$(echo "$changed" | grep -v -E '^(.*\.md|docs/.*)?$' || true)
+          if [ -n "$more" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            echo "Running: these changed since the last commit that passed ($last):"
+            echo "$more"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "Skipping: only docs changed since $last, which passed."
+          fi
+
   guard-live:
     name: Guard set against the live model
-    needs: ai
+    needs: [ai, guard-check]
     runs-on: ubuntu-latest
     # The line's gate before every deploy (D91): once the GUARD_LIVE repo variable is "on",
-    # every push to main, and every "Run workflow" on main (so a release window can promote
-    # the API without a push), plays every guard prompt against the model the stacks use
-    # (AI_PROVIDER: anthropic or nova), and both deploy jobs wait for it. It runs in the
+    # every push to main that changes more than docs, and every "Run workflow" on main (so a
+    # release window can promote the API without a push), plays every guard prompt against the
+    # model the stacks use (AI_PROVIDER: anthropic or nova), and both deploy jobs wait for it.
+    # They also go ahead when it was skipped because the same code has passed. It runs in the
     # guard-live environment, which accepts main only; the role trusts that environment
     # alone (infra/ci-role.yaml), so pull requests and forks can't reach the key. The
     # role's ARN is an environment secret, so the account ID never shows in these logs.
-    if: vars.GUARD_LIVE == 'on' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+    if: >-
+      !cancelled() &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      github.ref == 'refs/heads/main' &&
+      vars.GUARD_LIVE == 'on' &&
+      needs.ai.result == 'success' &&
+      needs.guard-check.outputs.run != 'false'
     environment: guard-live
     permissions:
       contents: read
@@ -177,7 +231,7 @@ jobs:
 
   deploy-production:
     name: Deploy production
-    needs: [web, ai, api, sample, guard-live, deploy-check]
+    needs: [web, ai, api, sample, guard-check, guard-live, deploy-check]
     if: >-
       !cancelled() &&
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
@@ -186,7 +240,7 @@ jobs:
       needs.deploy-check.outputs.deploy == 'true' &&
       needs.web.result == 'success' && needs.ai.result == 'success' &&
       needs.api.result == 'success' && needs.sample.result == 'success' &&
-      (needs.guard-live.result == 'success' || vars.GUARD_LIVE != 'on')
+      (needs.guard-live.result == 'success' || needs.guard-check.outputs.run == 'false' || vars.GUARD_LIVE != 'on')
     runs-on: ubuntu-latest
     environment: production
     concurrency:
@@ -273,7 +327,7 @@ jobs:
   # alone.
   deploy-api:
     name: Deploy the API (dev, then production)
-    needs: [web, ai, api, sample, guard-live, deploy-api-check]
+    needs: [web, ai, api, sample, guard-check, guard-live, deploy-api-check]
     if: >-
       !cancelled() &&
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
@@ -282,7 +336,7 @@ jobs:
       needs.deploy-api-check.outputs.deploy == 'true' &&
       needs.web.result == 'success' && needs.ai.result == 'success' &&
       needs.api.result == 'success' && needs.sample.result == 'success' &&
-      (needs.guard-live.result == 'success' || vars.GUARD_LIVE != 'on')
+      (needs.guard-live.result == 'success' || needs.guard-check.outputs.run == 'false' || vars.GUARD_LIVE != 'on')
     runs-on: ubuntu-latest
     environment: api-production
     concurrency:

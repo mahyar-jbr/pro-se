@@ -18,7 +18,7 @@ import type { Logger } from "./log.ts";
 import { CANADIAN_SPELLING } from "./config.ts";
 import { callModelJson, type ConverseFn } from "./model.ts";
 import { rolesFor, type Roles } from "./roles.ts";
-import { dateCount, exhibitNumbers, IF_PART_RULE, namesAnotherExhibit, stillWants } from "./text.ts";
+import { dateCount, exhibitNumbers, IF_PART_RULE, namesAnotherExhibit, sentences, stillWants } from "./text.ts";
 
 export type ModelDeps = {
   converse: ConverseFn;
@@ -30,18 +30,21 @@ export type ModelDeps = {
 const MAX_REPLY_WORDS = 40;
 const RECENT_TURNS = 6;
 
-/** Cuts text to at most `max` words, at the end of a sentence when it can. */
+/**
+ * Cuts text to at most `max` words, at the end of a sentence when it can. Nothing is added or split
+ * inside a word, so "$2,400.00", "15.5 degrees" and "9 a.m." stay whole on screen and in the voice (SB-143).
+ */
 export function cutToWords(text: string, max = MAX_REPLY_WORDS): string {
   const clean = text.replace(/\s+/g, " ").trim();
-  const sentences = clean.match(/[^.!?]+[.!?]+["')\]]*|[^.!?]+$/g) ?? [clean];
   let out = "";
-  for (const s of sentences) {
-    const next = (out ? `${out} ${s.trim()}` : s.trim()).trim();
+  // A sentence can also end inside quotes: They wrote "No."
+  for (const s of sentences(clean).flatMap((part) => part.split(/(?<=[.!?]["”')\]]+)\s/))) {
+    const next = out ? `${out} ${s}` : s;
     if (next.split(" ").length > max) break;
     out = next;
   }
   if (out) return out;
-  return `${clean.split(" ").slice(0, max).join(" ").replace(/[,;:]$/, "")}.`;
+  return `${clean.split(" ").slice(0, max).join(" ").replace(/[.,;:]+$/, "")}.`;
 }
 
 /** The case as the model sees it: approved events and exhibit titles only, never file contents. */
