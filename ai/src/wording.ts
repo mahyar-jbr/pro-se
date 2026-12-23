@@ -12,7 +12,7 @@ const SAME =
   "hang hung|stick stuck|blow blew blown|grow grew grown|wear wore worn|shake shook shaken|bite bit bitten|light lit|wake woke woken|" +
   "rise rose risen|lead led|become became|bend bent|win won|fight fought|spill spilt|spoil spoilt|dig dug|feed fed|eat ate eaten|" +
   "agree agreed|disagree disagreed|die died dying|lie lied lying|tie tied tying|owe owed owing|sue sued suing|use used using|" +
-  "be am is are was were been|do does did done|have has had|will would|can could|not no|" +
+  "be am is are was were been|do does did done|have has had|will would|can could|not no|he him his|she her hers|" +
   "reply replies replied replying answer answers answered answering respond responds responded responding|" +
   "ad advert advertisement advertise|photo photograph photographed photographing picture pic|super superintendent|fridge refrigerator|tv television|" +
   "man guy|apartment apt unit|appointment appt|manager mgr|management mgmt|message msg|hour hr|week wk|minute min";

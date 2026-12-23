@@ -160,14 +160,13 @@ function toldAdded(sentence: string, about: Fact[]): string | undefined {
 
 // Phrases that say no more than another word of the sentence does. "The same day" is the date. "Sent us an
 // email" is "emailed us", but "sent the tickets" says something, and so does "sent a letter", which may only
-// have been written. An ad or a notice was posted, "came back on" is "back on", and "said it would take two
-// weeks" is "said two weeks".
+// have been written. "Came back on" is "back on", and "said it would take two weeks" is "said two weeks".
+// "Posted a notice" isn't here: a notice seen on a day may have been up for a while.
 const SAYS_NO_MORE = new RegExp(
   [
     /\bexhibits?\s+(?:\d+|\p{L}+)/u,
     /\b(?:the same|same|that) day\b/,
     /\bsen[dt]\b(?= (?:(?:us|me|you) )?(?:(?:an?|the|another|that|your|my|our) )?(?:e-?mail|text|message|e-?transfer|fax)\b)/,
-    /\bposted\b(?= (?:an?|the|my|our) (?:\w+ )?(?:ad|notice|sign)\b)/,
     /\bcame\b(?= back\b)/,
     /(?:\bwould|['’]d) (?:be|take)\b/,
   ]

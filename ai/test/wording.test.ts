@@ -50,7 +50,8 @@ describe("the same thing, written another way", () => {
     ["The power came back on", "Power back on"],
     ["We said it would take two weeks", "Said 2 weeks"],
     ["We said it'd be two weeks", "Said 2 weeks"],
-    ["We posted a notice on the door", "Notice on the door"],
+    ["According to your texts with him, he said use bleach", "he said use bleach, according to texts"],
+    ["You picked her up, and she was limping", "picked her up, limping"],
     ["The man on the phone said two hours", "guy on phone said 2 hrs"],
     // verbs in another form
     ["We cancelled the visit", "They cancel the visit"],
@@ -74,7 +75,8 @@ describe("the same thing, written another way", () => {
     ["You paid me $1,100", "Sent a letter asking for $1,100", ["paid"]],
     ["You came home", "Stayed home", ["came"]],
     ["We would fix it", "Asked them to fix it", ["would"]],
-    ["I posted the letter", "Wrote the letter", ["posted"]],
+    ["We posted a notice on the door", "Notice on the door", ["posted"]],
+    ["You called him", "Called the office", ["him"]],
   ])("%j adds to %j", (answer, note, more) => expect(added(answer, note)).toEqual(more));
 
   it("counts \"the same day\" as the date, and nothing else about days", () => {
