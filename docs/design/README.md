@@ -77,7 +77,7 @@ Three faces, each with one job. All are open-licensed and self-hosted from npm (
 
 | Style | Face | Size / line | Weight | Use |
 | --- | --- | --- | --- | --- |
-| `display` | Serif | 44 / 48 | 600 | The landing page's one headline, on the cover. Never inside the app. |
+| `display` | Serif | 44 / 48 | 600 | The landing page's one headline, on the cover (36 / 40 on a short phone). Never inside the app. |
 | `title-1` | Serif | 32 / 38 | 600 | The one title of a screen: the case's name, My cases, Between rounds. |
 | `title-2` | Serif | 24 / 30 | 600 | Section titles inside a page, the Clarity card's title. |
 | `title-3` | Sans | 21 / 28 | 680 | Notices and the four checks. Sans, because these name parts of the tool. |

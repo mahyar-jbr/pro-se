@@ -368,6 +368,32 @@
   line-height: 1.5rem;
 }
 
+/* A phone with little height (the smallest iPhone, or a small Android under its address bar): the
+   words come a size smaller and closer together, so the first button is still in view. The room is
+   as wide as the phone, so its least height goes by the width too: the adjudicator's face stays
+   clear of the headline. */
+@media (max-width: 599.98px) and (max-height: 40rem) {
+  .landing-hero__room {
+    max-height: max(57vw, 100vh - 21.25rem);
+    max-height: max(57vw, 100svh - 21.25rem);
+  }
+
+  .hero {
+    gap: var(--space-2);
+  }
+
+  .hero__title {
+    font-size: 2.25rem;
+    line-height: 2.5rem;
+  }
+
+  .hero__lead,
+  .hero__who {
+    font-size: var(--text-label);
+    line-height: 1.5rem;
+  }
+}
+
 .landing .page--under {
   padding-top: var(--space-6);
 }
