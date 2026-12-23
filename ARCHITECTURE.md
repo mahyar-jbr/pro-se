@@ -463,7 +463,7 @@ stateDiagram-v2
 ```
 *A file's life: it is never kept past its delete date, and the user can end it at any time.*
 
-**S3 layout.** No public access. Upload forms and download links last 5 minutes.
+**S3 layout.** No public access. Upload forms and links to files last 5 minutes. A person's own file opens in the browser, always as one of the four types we accept. The hearing pack downloads.
 
 ```
 cases/<userId>/<caseId>/exhibits/<exhibitId>.<ext>
@@ -533,7 +533,7 @@ A direct insert, update or delete from the browser fails, and so does calling a 
 - `TurnReq.clientTurnId`, so a retried turn isn't saved twice.
 - Time is decided per turn: `spokenMs` (how long the mic was open) when present, otherwise the word count.
 - The AI module exports `openRound`, `turn`, `readEvidence` and `score`. `turn` runs the guard, the hearing logic and the replies; the route masks the user's text first, then loads and saves.
-- `Exhibit.fileUrl`: a static path for the sample case, a 5-minute signed link for real cases.
+- `Exhibit.fileUrl`: a static path for the sample case, a 5-minute signed link for real cases. Ask for the case again to get a fresh link.
 - `notes` on cases; `GET /cases` to list your cases; `PATCH /cases/:id` to edit the title, hearing date and notes, and to extend the delete date once.
 - `POST /score` ends an open round first, and returns the saved score if the round was already scored.
 - `POST /rounds` with no approved events returns `invalid_input` ("Check your timeline first").

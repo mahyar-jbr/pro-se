@@ -3,11 +3,11 @@ import { readFile } from "node:fs/promises";
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
 import { PDFDocument } from "pdf-lib";
 import { describe, expect, it, vi } from "vitest";
-import { LIMITS, type Exhibit, type ReadRes } from "../contract.ts";
+import { LIMITS, UPLOAD_TYPES, type Exhibit, type ReadRes, type UploadType } from "../contract.ts";
 import { createApp } from "../src/app.ts";
 import { validateEvidenceFile } from "../src/evidence-file.ts";
-import type { EvidenceDeps } from "../src/evidence-routes.ts";
-import { createEvidenceStorage, EvidenceFileError } from "../src/evidence-storage.ts";
+import { signedEvidenceLink, type EvidenceDeps } from "../src/evidence-routes.ts";
+import { createEvidenceStorage, evidenceExtensions, EvidenceFileError } from "../src/evidence-storage.ts";
 import { S3Client } from "@aws-sdk/client-s3";
 
 const origin = "https://backend.example.test";
@@ -126,7 +126,7 @@ describe("private evidence routes", () => {
     const saved = await f.request(`/cases/${caseId}`, { method: "GET" });
     expect(saved.status).toBe(200);
     expect(await saved.text()).not.toContain(objectId);
-    expect(f.sign).toHaveBeenLastCalledWith(newKey, "exhibit-1.pdf", 300);
+    expect(f.sign).toHaveBeenLastCalledWith(newKey, "application/pdf", "exhibit-1.pdf", 300);
   });
   it("requires a valid signed-in token and D77, with no S3 access on unauthorized attempts", async () => {
     const f = await fixture();
@@ -233,7 +233,7 @@ describe("evidence file validation", () => {
     await expect(validateEvidenceFile(Buffer.from("%PDF-1.7\nFake\n%%EOF\n"), "application/pdf")).rejects.toMatchObject({ reason: "unreadable" });
   });
 
-  it("uses exact SDK policy conditions and signs GET as a non-cacheable attachment", async () => {
+  it("uses exact SDK policy conditions and signs a GET that opens as the exhibit's own type and is never cached", async () => {
     const client = new S3Client({ region: "us-east-1", credentials: { accessKeyId: "fixture", secretAccessKey: "fixture" } });
     const storage = createEvidenceStorage("fixture-bucket", client);
     const form = await storage.upload({ key, contentType: "application/pdf", sizeBytes: 500, sha256 }, 300);
@@ -243,9 +243,23 @@ describe("evidence file validation", () => {
       ["content-length-range", 500, 500],
     ]));
     expect(Date.parse(policy.expiration) - Date.now()).toBeGreaterThan(298_000);
-    const url = new URL(await storage.download(key, "exhibit-1.pdf", 300));
-    expect(url.searchParams.get("X-Amz-Expires")).toBe("300");
-    expect(url.searchParams.get("response-cache-control")).toBe("no-store");
-    expect(url.searchParams.get("response-content-disposition")).toBe('attachment; filename="exhibit-1.pdf"');
+    for (const type of UPLOAD_TYPES) {
+      const name = `exhibit-1.${evidenceExtensions[type]}`;
+      const url = new URL(await storage.download(key, type, name, 300));
+      expect(url.searchParams.get("X-Amz-Expires")).toBe("300");
+      expect(url.searchParams.get("response-cache-control")).toBe("no-store");
+      expect(url.searchParams.get("response-content-disposition")).toBe(`inline; filename="${name}"`);
+      expect(url.searchParams.get("response-content-type")).toBe(type);
+    }
+  });
+
+  it("gives no link to a file that isn't one of our four types, because it would open in the browser", async () => {
+    const storage = { upload: vi.fn(), read: vi.fn(), download: vi.fn(async () => download) };
+    const link = (contentType: string) => signedEvidenceLink(storage, owner, caseId,
+      { ...base, status: "read", contentType: contentType as UploadType }, deleteAfter);
+    for (const type of UPLOAD_TYPES) expect(await link(type)).toBe(download);
+    storage.download.mockClear();
+    for (const type of ["text/html", "image/svg+xml", "application/xhtml+xml", "toString"]) expect(await link(type)).toBeUndefined();
+    expect(storage.download).not.toHaveBeenCalled();
   });
 });
