@@ -6,6 +6,9 @@ import { api, configureApi, ensureGuest } from "../api/client";
 import { CRISIS_TEXT, REFERRAL_TEXT, createMockFetch } from "../api/mock";
 import { Rehearsal } from "./Rehearsal";
 
+/** The crisis line, word for word, in one paragraph. */
+const crisisLine = (_: string, el: Element | null) => el?.tagName === "P" && el.textContent === CRISIS_TEXT;
+
 /** End the round, from the More sheet in the round's app bar. */
 async function endRound() {
   await userEvent.click(screen.getByRole("button", { name: "More" }));
@@ -191,7 +194,7 @@ it("pauses the round on distress, with the crisis card focused", async () => {
   await approveTimeline();
   await startRound();
   await say("test distress");
-  const text = await screen.findByText(CRISIS_TEXT);
+  const text = await screen.findByText(crisisLine);
   await vi.waitFor(() => expect(document.activeElement).toBe(text.closest(".sb-notice")));
   expect(screen.getByRole("link", { name: "Call or text 9-8-8" }).getAttribute("href")).toBe("tel:988");
   expect(screen.getByRole("link", { name: "Call 9-1-1" }).getAttribute("href")).toBe("tel:911");
@@ -221,7 +224,7 @@ it("pauses the round on distress, with the crisis card focused", async () => {
   await vi.waitFor(() => expect(screen.getByRole("textbox")).toBe(document.activeElement));
   // Everything comes back as it was, the help still in the record
   expect(document.querySelector(".round__record")?.hasAttribute("inert")).toBe(false);
-  expect(within(log()).getByText(CRISIS_TEXT)).toBeTruthy();
+  expect(within(log()).getByText(crisisLine)).toBeTruthy();
   expect(screen.queryByRole("heading", { name: "Your practice is paused" })).toBeNull();
 });
 

@@ -2,13 +2,14 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { StrictMode, useEffect, useRef, useState } from "react";
 import { Link, MemoryRouter, Route, Routes, useNavigate } from "react-router";
-import { HOME_TITLE, useNewPage, usePageTitle } from "./newPage";
+import { HOME_TITLE, useNewPage, usePageTitle, useReturnPlace } from "./newPage";
 
 function Page(props: { title: string; name?: string; focusesAnswer?: boolean; late?: boolean }) {
   usePageTitle(props.name ?? null);
   const navigate = useNavigate();
   const answer = useRef<HTMLTextAreaElement>(null);
   const [ready, setReady] = useState(!props.late);
+  useReturnPlace(ready && props.late === true); // as the pages that load first do
   useEffect(() => {
     if (props.focusesAnswer) answer.current?.focus();
     if (props.late) setTimeout(() => setReady(true), 30);
@@ -21,6 +22,7 @@ function Page(props: { title: string; name?: string; focusesAnswer?: boolean; la
       <Link to="/round">Start the round</Link>
       <Link to="/case">Open the case</Link>
       <button onClick={() => navigate(-1)}>Back</button>
+      <button onClick={() => navigate(1)}>Forward</button>
     </main>
   );
 }
@@ -168,5 +170,55 @@ describe("where a page opens", () => {
     await userEvent.click(screen.getByRole("button", { name: "Back" }));
     screen.getByRole("heading", { level: 1, name: "Rehearse your hearing out loud." });
     expect(page.scrollTop).toBe(700);
+  });
+
+  /** The person scrolls, or the browser does. */
+  const scrollTo = (top: number) => {
+    page.scrollTop = top;
+    window.dispatchEvent(new Event("scroll"));
+  };
+
+  it("takes you back to your place on a page that loads first, once it has loaded", async () => {
+    const loaded = () => screen.findByRole("heading", { level: 1, name: "No heat in Unit 4 (sample case)" });
+    renderAt("/");
+    scrollTo(300);
+    await userEvent.click(screen.getByRole("link", { name: "Open the case" }));
+    await loaded();
+    expect(page.scrollTop).toBe(0); // a first visit opens at the top
+    scrollTo(620);
+    await userEvent.click(screen.getByRole("link", { name: "Get the hearing pack" }));
+    // On the way back the page is short while it loads, so the browser can only take you a little way down
+    page.scrollTop = 40;
+    await userEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(screen.getByText("Loading")).toBeTruthy();
+    expect(page.scrollTop).toBe(40);
+    await loaded();
+    expect(page.scrollTop).toBe(620);
+  });
+
+  it("takes you back to the top of such a page if you never moved down it", async () => {
+    const loaded = () => screen.findByRole("heading", { level: 1, name: "No heat in Unit 4 (sample case)" });
+    renderAt("/");
+    await userEvent.click(screen.getByRole("link", { name: "Open the case" }));
+    await loaded();
+    await userEvent.click(screen.getByRole("link", { name: "Get the hearing pack" }));
+    page.scrollTop = 40; // as the browser leaves it
+    await userEvent.click(screen.getByRole("button", { name: "Back" }));
+    await loaded();
+    expect(page.scrollTop).toBe(0);
+  });
+
+  it("doesn't take the browser's own move on the way out for your place", async () => {
+    renderAt("/pack");
+    await userEvent.click(screen.getByRole("link", { name: "Get the hearing pack" }));
+    await userEvent.click(screen.getByRole("link", { name: "Open the case" }));
+    await screen.findByRole("heading", { level: 1, name: "No heat in Unit 4 (sample case)" });
+    scrollTo(620);
+    window.dispatchEvent(new PopStateEvent("popstate")); // the browser's Back, with this page still up
+    scrollTo(15);
+    await userEvent.click(screen.getByRole("button", { name: "Back" }));
+    await userEvent.click(screen.getByRole("button", { name: "Forward" }));
+    await screen.findByRole("heading", { level: 1, name: "No heat in Unit 4 (sample case)" });
+    expect(page.scrollTop).toBe(620);
   });
 });
