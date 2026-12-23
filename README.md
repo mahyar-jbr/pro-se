@@ -93,7 +93,7 @@ The adjudicator's questions come from a fixed bank built on public LTB guides (T
 | **Clarity, not case strength** | The score checks only dates, exhibit numbers, answers and time, and every score card says *How clearly you spoke, not how strong your case is.* |
 | **Private by default** | You agree to how we handle your files before any upload, your files are private to you, account and card numbers are hidden, and everything is deleted after 30 days or as soon as you tap **Delete my case**. |
 
-A guard checks every message in both directions. A set of 129 test prompts runs on every change, and 232 more messages test the crisis card with the live model before each deploy. A failure in either stops the change from going live.
+A guard checks every message in both directions. A set of 129 test prompts runs on every change, and 316 more messages test the crisis card with the live model before each deploy. A failure in either stops the change from going live.
 
 ## How it's built
 
