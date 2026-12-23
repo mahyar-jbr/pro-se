@@ -18,6 +18,8 @@ export type Roles = {
   decider: string;
   /** A rule for positions that put blame on the user, when the bank has such positions. */
   positionRule?: string;
+  /** How the evidence reader names people, when a file can leave out who is who (SB-139). */
+  namesRule?: string;
 };
 
 export const ROLES: Record<CaseType, Roles> = {
@@ -37,6 +39,7 @@ export const ROLES: Record<CaseType, Roles> = {
     event: "trial",
     setting: "a practice trial at Ontario's Small Claims Court",
     decider: "the judge",
+    namesRule: "Name people the way the file does. Never say who the plaintiff or the defendant is unless the file does.",
   },
 };
 
