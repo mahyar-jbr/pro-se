@@ -22,7 +22,7 @@ With no API address set, `npm run dev` uses a mock backend that runs in the brow
 | (your 5th answer) | The end of the round, then Between rounds with its Clarity score |
 | "test 429", "test error", "test offline" | A rate limit, a server error, a dropped connection |
 
-On the upload screen, a file name with "fail-read" fails its first read, and one with "fail-upload" fails to upload.
+On the upload screen, a file name with "fail-read" fails its first read, one with "fail-upload" fails to upload, and one with "35-dates" gives that many dates, up to the 20 we list.
 
 **Against the local API.** The API's scripted routes serve all 16 routes over HTTP, with the same scripts as the mock ([api/stubs/README.md](../api/stubs/README.md)). In one terminal:
 
