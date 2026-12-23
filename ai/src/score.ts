@@ -18,7 +18,7 @@ import {
 } from "../../api/contract.ts";
 import { getBank, type BankItem } from "./bank.ts";
 import { rolesFor, type Roles } from "./roles.ts";
-import { checkReply, GUARD_LINES } from "./guard.ts";
+import { checkReply, isPause } from "./guard.ts";
 import { callModelJson, type ConverseFn } from "./model.ts";
 import type { Logger } from "./log.ts";
 import { dateCount, exhibitNumbers, IF_PART_RULE, questionPart, sentences, stillWants } from "./text.ts";
@@ -62,10 +62,6 @@ const isQuestionItem = (item?: BankItem) => item?.kind === "question" || item?.k
 /** An adjudicator followup that asks nothing itself repeats the question before it. */
 const repeatsQuestion = (line: Turn, item?: BankItem) =>
   line.speaker === "adjudicator" && item?.kind === "followup" && !sentences(line.text).some((s) => s.endsWith("?"));
-
-/** The line that pauses the round for the crisis card. */
-const PAUSES = new Set(Object.values(GUARD_LINES).map((lines) => lines.pause));
-const isPause = (t?: Turn) => t !== undefined && t.speaker !== "user" && PAUSES.has(t.text);
 
 /**
  * What someone said just before the crisis card isn't an answer, so it's never scored or quoted.

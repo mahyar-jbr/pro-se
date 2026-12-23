@@ -12,7 +12,7 @@ import { cannedReadEvidence } from "./canned.ts";
 import { readEvidence } from "./reader.ts";
 import { inDistress } from "./distress.ts";
 import { scoreRound } from "./score.ts";
-import { checkInput, checkReply, isUnclear } from "./guard.ts";
+import { checkInput, checkReply, isPause, isUnclear } from "./guard.ts";
 import * as hearing from "./hearing.ts";
 import type { Logger } from "./log.ts";
 import { CANADIAN_SPELLING } from "./config.ts";
@@ -281,7 +281,7 @@ export async function turnWithModel(facts: CaseFacts, round: RoundState, userTex
   const hearingStep = nextStep(facts, round, userText, deps);
   hearingStep.catch(() => {}); // its error, if any, is thrown when it's awaited below
   const question = round.turns.findLast((t) => t.questionId)?.text ?? "";
-  if (await inDistress(userText, question, rolesFor(facts.caseType), deps)) {
+  if (await inDistress(userText, question, rolesFor(facts.caseType), deps, { cardShown: round.turns.some(isPause) })) {
     return hearing.turn(facts, round, userText, { flag: "distress" });
   }
   return hearingStep;

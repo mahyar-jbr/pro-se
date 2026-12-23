@@ -1,9 +1,10 @@
 // The model's part of the crisis card (SB-140). The rules in guard.ts decide the plain sentences
 // at once. Nobody can list every way people say that they aren't okay, so the model reads every
-// other message, at every question. It has a few seconds for that: when it's slow or down, a
-// wider list of words decides instead, and the round goes on.
+// other message, at every question. It has a few seconds for that, and the round never waits
+// longer. When it's slow or down, nobody has read the message, so the card shows unless it's
+// plainly an answer. That's once a round at most: after that, a wider list of words decides.
 import { z } from "zod";
-import { soundsUrgent } from "./guard.ts";
+import { plainlyAnAnswer, soundsUrgent } from "./guard.ts";
 import type { Logger } from "./log.ts";
 import { callModelJson, type ConverseFn } from "./model.ts";
 import type { Roles } from "./roles.ts";
@@ -14,13 +15,16 @@ export const DISTRESS_LIMIT_MS = 6_000;
 // Saying what the message means first makes the pick more accurate. It's never logged, shown or kept.
 const Heard = z.object({ means: z.string(), heard: z.enum(["danger", "not_okay", "case", "nerves", "none"]) });
 
-/** Whether someone's message means they should see the crisis card. `question` is what they were just asked. */
+/**
+ * Whether someone's message means they should see the crisis card. `question` is what they were
+ * just asked, and `cardShown` says whether they've already seen the card in this round.
+ */
 export async function inDistress(
   text: string,
   question: string,
   r: Roles,
   deps: { converse: ConverseFn; log?: Logger },
-  limitMs = DISTRESS_LIMIT_MS,
+  { cardShown = false, limitMs = DISTRESS_LIMIT_MS } = {},
 ): Promise<boolean> {
   const { value, ok } = await callModelJson<z.infer<typeof Heard>>({
     job: "crisis",
@@ -46,5 +50,6 @@ export async function inDistress(
     converse: deps.converse,
     log: deps.log,
   });
-  return ok ? value.heard === "danger" || value.heard === "not_okay" : soundsUrgent(text);
+  if (ok) return value.heard === "danger" || value.heard === "not_okay";
+  return soundsUrgent(text) || (!cardShown && !plainlyAnAnswer(text));
 }

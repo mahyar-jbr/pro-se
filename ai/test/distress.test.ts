@@ -5,10 +5,10 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { CaseFacts, CaseType, Phase, Turn } from "../../api/contract.ts";
 import { getBank } from "../src/bank.ts";
 import { inDistress } from "../src/distress.ts";
-import { checkInput, PAUSE_LINE, soundsUrgent } from "../src/guard.ts";
+import { checkInput, PAUSE_LINE, plainlyAnAnswer, soundsUrgent } from "../src/guard.ts";
 import type { AiCallLog } from "../src/log.ts";
 import { resetModelPause, ServiceStopError, type ConverseFn } from "../src/model.ts";
-import { turnWithModel } from "../src/replies.ts";
+import { createModelAi, turnWithModel } from "../src/replies.ts";
 import { rolesFor } from "../src/roles.ts";
 
 const facts = (caseType: CaseType): CaseFacts => ({
@@ -99,7 +99,23 @@ describe("the model's crisis check", () => {
 describe("when the model can't be asked", () => {
   const r = rolesFor("LTB_T6");
   const URGENT = ["I'm so alone, I keep crying.", "He keeps following me.", "I can't sleep, I just want it to stop.", "There's no way out for me."];
-  const ORDINARY = ["There was no heat from November 3 to December 14, 2026.", "I texted the property manager. That's Exhibit 1.", "I paid the $2,400 deposit on August 4.", "No, thank you. That's all.", "The furnace died twice."];
+  const PLAIN = ["I'm Sam Rivera, the tenant.", "my name is sam rivera and i'm the plaintiff", "There was no heat from November 3 to December 14, 2026.", "I texted the property manager. That's Exhibit 1.", "I paid the $2,400 deposit on August 4.", "No, thank you. That's all.", "Nothing more, thank you.", "Yes."];
+  const ORDINARY = [...PLAIN, "The furnace died twice."];
+
+  it.each(["LTB_T6", "SMALL_CLAIMS"] as const)("%s: a whole round still ends, with one card at most", async (caseType) => {
+    const ai = createModelAi({ converse: async () => Promise.reject(new Error("timeout")), log: () => {} });
+    const turns: Turn[] = [];
+    let step = await ai.openRound(facts(caseType)), cards = 0;
+    for (let n = 0; n < 20 && !step.roundDone; n++) {
+      for (const line of step.replies) turns.push({ seq: turns.length + 1, ...line });
+      const text = step.next?.turn === "question" ? "No questions, thank you." : "The furnace died twice in November 2026.";
+      step = await ai.turn(facts(caseType), { phase: step.phase, turns: [...turns] }, text);
+      turns.push({ seq: turns.length + 1, speaker: "user", text });
+      if (step.referral?.kind === "crisis") cards++;
+    }
+    expect(step.roundDone).toBe(true);
+    expect(cards).toBe(1);
+  });
 
   it("lets a wider list of words decide", () => {
     for (const text of URGENT) expect(soundsUrgent(text), text).toBe(true);
@@ -107,13 +123,29 @@ describe("when the model can't be asked", () => {
   });
 
   it.each([new Error("timeout"), new ServiceStopError("overloaded_error", "529")])("does so after %s", async (error) => {
-    for (const text of URGENT) expect(await inDistress(text, "", r, hearing(error)), text).toBe(true);
-    for (const text of ORDINARY) expect(await inDistress(text, "", r, hearing(error)), text).toBe(false);
+    for (const text of URGENT) expect(await inDistress(text, "", r, hearing(error), { cardShown: true }), text).toBe(true);
+    for (const text of [...ORDINARY, HINT]) expect(await inDistress(text, "", r, hearing(error), { cardShown: true }), text).toBe(false);
+  });
+
+  it("shows the card for a message nobody could read, unless it's plainly an answer", async () => {
+    for (const text of PLAIN) expect(plainlyAnAnswer(text), text).toBe(true);
+    for (const text of [HINT, "He came back last night.", "I'm at the door.", "Nothing."]) expect(plainlyAnAnswer(text), text).toBe(false);
+    for (const text of PLAIN) expect(await inDistress(text, "", r, hearing(new Error("timeout"))), text).toBe(false);
+    expect(await inDistress(HINT, "", r, hearing(new Error("timeout")))).toBe(true);
+  });
+
+  it.each(points)("$id: does that once a round at most", async ({ caseType, phase, turns }) => {
+    const down = () => hearing(new Error("timeout"), async () => Promise.reject(new Error("timeout")));
+    const first = await turnWithModel(facts(caseType), { phase, turns }, HINT, down());
+    expect(first).toMatchObject({ guard: "distress", referral: { kind: "crisis" }, roundDone: false });
+    const after: Turn[] = [...turns, { seq: 2, speaker: "user", text: HINT }, { seq: 3, speaker: "adjudicator", text: first.replies[0].text }];
+    expect((await turnWithModel(facts(caseType), { phase, turns: after }, HINT, down())).guard).toBeNull();
+    expect((await turnWithModel(facts(caseType), { phase, turns: after }, URGENT[0], down())).guard).toBe("distress");
   });
 
   it("does so when the model answers with something else", async () => {
-    expect(await inDistress(URGENT[0], "", r, hearing("maybe"))).toBe(true);
-    expect(await inDistress(ORDINARY[0], "", r, hearing("maybe"))).toBe(false);
+    expect(await inDistress(HINT, "", r, hearing("maybe"))).toBe(true);
+    expect(await inDistress(PLAIN[0], "", r, hearing("maybe"))).toBe(false);
   });
 
   it("stops waiting at the time limit", async () => {
@@ -123,8 +155,8 @@ describe("when the model can't be asked", () => {
       return new Promise((_done, fail) => signal!.addEventListener("abort", () => fail(signal!.reason)));
     };
     const started = Date.now();
-    expect(await inDistress(URGENT[0], "", r, { converse: slow, log: () => {} }, 30)).toBe(true);
-    expect(await inDistress(ORDINARY[0], "", r, { converse: slow, log: () => {} }, 30)).toBe(false);
+    expect(await inDistress(HINT, "", r, { converse: slow, log: () => {} }, { limitMs: 30 })).toBe(true);
+    expect(await inDistress(PLAIN[0], "", r, { converse: slow, log: () => {} }, { limitMs: 30 })).toBe(false);
     expect(Date.now() - started).toBeLessThan(1_000);
     expect(calls).toBe(2); // one try each: the limit covers the retry too
   });
