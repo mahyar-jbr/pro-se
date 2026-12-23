@@ -91,6 +91,7 @@ SB-134 and SB-136 (one pull request, with a migration) wait for Kasra's review. 
 | ✅ | SB-149 | 🎨 The main button in view on small phones | Mahyar | S | SB-146 | Dec 28 | On the landing page and Sign in, the main button shows without scrolling on a 390x664 and a 375x553 screen; no new words |
 | ✅ | SB-151 | 🤖 Long files get read | Mahyar | S | SB-147 | Dec 30 | A bank statement of 30 lines and a four-page lease are read 10 times out of 10, in under 10 seconds each; a file with more than 20 dates keeps its first 20, and the screen says so; no sentence on the timeline stops in the middle, and people are "they" when a file gives only a name (2 of 60 test reads still slipped) |
 | 👀 | SB-152 | 🎨 View opens an exhibit | Mahyar | S | SB-149 | Dec 30 | The View link shows on the Evidence tab, the Timeline and a round's Your exhibits, for the sample case and for a person's own files; the file opens in a new tab instead of downloading, an old link never opens an error page, and the round and the mic are safe; no new words |
+| 👀 | SB-153 | 🤖 Someone at the door gets the crisis card | Mahyar | S | SB-140 | Dec 24 | Someone who says, typed or out loud and in just a few words, that a person is at their door, breaking in or inside right now gets the crisis card; the same thing told about the past and ordinary door stories don't; on new messages from outside the code, hints aren't missed more often on any list, and cards nobody needed stay under 5% |
 
 ## Next: freeze and submission (Jan 4 to 14)
 
