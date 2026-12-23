@@ -39,9 +39,8 @@ const inDigits = (_match: string, ten?: string, one?: string, small?: string): s
 // The many ways to write one thing, and the one way it's compared in.
 const ONE_WAY: [RegExp, string][] = [
   [/[’‘]/g, "'"],
-  // "didnt", "cant", "theres", "theyd", then "did not", "can not", "I will"
+  // "didnt", "cant", "theyd", then "did not", "can not", "I will"
   [/\b((?:did|does|do|is|are|was|were|has|have|had|could|would|should|ca|wo)n)t\b/g, "$1't"],
-  [/\b(there|that|what)s\b/g, "$1's"],
   [/\b(they|you|it)(d|ll)\b/g, "$1'$2"],
   [/\bwon't\b/g, "will not"],
   [/\bcan(?:'t|not)\b/g, "can not"],

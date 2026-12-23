@@ -89,12 +89,20 @@ describe("what's on file", () => {
       ["Chen wrote back", "Chen wrote back"],
       ["Leo Chen wrote to May Chen", "the defendant wrote to the plaintiff"],
     ]],
+    ["LTB_T6", { tenantName: "Sam Rivera", landlordName: "April Stone" }, [["Sam paid the April rent to April Stone", "the tenant paid the April rent to the landlord"]]],
     ["SMALL_CLAIMS", { plaintiffName: "Ann Bell", defendantName: "Bell & Sons Inc." }, [["Ann Bell paid Bell & Sons", "the plaintiff paid the defendant"]]],
     ["LTB_T6", {}, [["Sam texted me", "Sam texted the tenant"]]],
   ] as const)("knows the two sides by their names in the case's details: %s %j", (caseType, details, rows) => {
     for (const [what, text] of rows) {
       expect(factsOnFile({ ...facts(caseType, [["2026-11-03", what, 1]], [`Email: ${what}`]), details })[0].text).toBe(`${text} (Exhibit 1: Email: ${text})`);
     }
+  });
+
+  it("ends a sentence at a closing quotation mark, so each one is checked on its own", () => {
+    expect(answerSentences("On September 3, 2026, you said, \u201cThe mice are back.\u201d Two traps went down on September 10, 2026.")).toEqual([
+      "On September 3, 2026, you said, \u201cThe mice are back.\u201d",
+      "Two traps went down on September 10, 2026.",
+    ]);
   });
 
   it("rests an answer on the facts it points at and on the dates it names", () => {
