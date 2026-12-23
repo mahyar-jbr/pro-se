@@ -39,7 +39,8 @@ it("finds each number of a long answer where it was said, and leaves the other w
 });
 
 it("goes only by guesses that heard as many exhibits, so no number lands on the wrong one", () => {
-  expect(withExhibitNumbers(["exhibit 1 is a text and exhibit for is a bill", "exhibit 6"])).toBe("Exhibit 1 is a text and exhibit for is a bill");
+  expect(withExhibitNumbers(["the exhibit for my rent is exhibit 1", "exhibit 6"])).toBe("the exhibit for my rent is Exhibit 1");
+  expect(withExhibitNumbers(["exhibit too", "the exhibit for my rent is exhibit 4"])).toBe("the exhibit for my rent is Exhibit 4");
 });
 
 it.each([

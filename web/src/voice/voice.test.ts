@@ -127,9 +127,9 @@ describe("Listener", () => {
     expect(rec.maxAlternatives).toBe(10);
     rec.hear(null, "that's exhibit one");
     expect(heard.at(-1)).toBe("|that's Exhibit 1");
-    rec.hear("I texted them that's exhibit too", "", ["I texted them that's Exhibit 2"]);
-    expect(heard.at(-1)).toBe("I texted them that's Exhibit 2|");
-    expect((await listener.stop())?.text).toBe("I texted them that's Exhibit 2");
+    rec.hear("I emailed them that's exhibit for", "", ["I emailed them that's Exhibit 4"]);
+    expect(heard.at(-1)).toBe("I emailed them that's Exhibit 4|");
+    expect((await listener.stop())?.text).toBe("I emailed them that's Exhibit 4");
   });
 
   it("gives back nothing when it heard nothing new", async () => {

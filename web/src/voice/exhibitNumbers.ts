@@ -8,8 +8,8 @@ const NUMBERS = new Map(Object.entries({ one: 1, two: 2, three: 3, four: 4, five
 /** These only sound like one, but are hardly ever anything else after "exhibit". They count in the likeliest guess alone. */
 const SOUNDS = new Map(Object.entries({ too: 2, free: 3, tree: 3, ate: 8 }));
 
-/** Each place where "exhibit" was heard, or "exit", with the word after it. */
-const PLACES = /\bex(?:hib)?it\w*(?:\s+number)?(?:\s+[\w']+)?/gi;
+/** Each place where "exhibit" was heard, with the word after it. */
+const PLACES = /\bexhibit\w*(?:\s+number)?(?:\s+[\w']+)?/gi;
 const placesIn = (guess = ""): string[] => guess.match(PLACES) ?? [];
 
 /** The number that a place gives: "exhibit 2", "exhibit number two". */
