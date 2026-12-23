@@ -251,6 +251,21 @@ it("pauses the round on distress, with the crisis card focused", async () => {
   expect(screen.queryByRole("heading", { name: "Your practice is paused" })).toBeNull();
 });
 
+it("puts Call 9-1-1 first when the danger is right now, and keeps the two 9-8-8 buttons together", async () => {
+  await approveTimeline();
+  await startRound();
+  await say("test danger");
+  const card = (await screen.findByText(crisisLine)).closest(".sb-notice") as HTMLElement;
+  expect(within(card).getAllByRole("link").map((l) => [l.textContent, l.getAttribute("href")])).toEqual([
+    ["Call 9-1-1", "tel:911"],
+    ["Call or text 9-8-8", "tel:988"],
+    ["Text 9-8-8", "sms:988"],
+  ]);
+  // Once you go on, the card in the record has the same order
+  await userEvent.click(within(card).getByRole("button", { name: "Keep practising" }));
+  expect(within(log()).getAllByRole("link").map((l) => l.textContent)).toEqual(["Call 9-1-1", "Call or text 9-8-8", "Text 9-8-8"]);
+});
+
 /** What the API sends on the last turn a round allows, when it brings the crisis card: no question after it. */
 function cardOnLastTurn() {
   configureApi({
