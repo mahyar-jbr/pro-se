@@ -20,7 +20,7 @@ import type { MouthSource } from "../components/cast";
 import { castFaces, castLines, type CastLine } from "../lib/cast";
 import { useOneTap } from "../components/useOneTap";
 import { useWide } from "../components/useWide";
-import { CrisisWords, Loading, Notice } from "../components/notices";
+import { CrisisNumbers, CrisisWords, Loading, Notice } from "../components/notices";
 import { ActionList, Dialog, Sheet } from "../components/overlays";
 import { formatDay, todayInToronto } from "../lib/dates";
 import { answerLabel, budgetLine, deciderRole, partsFor, wordBudget, wordCount } from "../lib/hearing";
@@ -76,10 +76,23 @@ function underBar(log: HTMLElement | null) {
   return bar && getComputedStyle(bar).position === "fixed" ? bar.getBoundingClientRect().bottom : 0;
 }
 
-/** How far to scroll so a line of the record ends clear of the answer box, in pixels: 0 or less when it already does. */
+/**
+ * What you answer with, the mic or the box you type in, where the answer box isn't pinned: with large
+ * text on a small phone it goes on after the record. Null where it's pinned, or a row of its own on a laptop.
+ */
+function looseAnswer(log: HTMLElement | null, dock: HTMLElement | null) {
+  return dock && !recordPage(log) && getComputedStyle(dock).position === "static" ? dock.querySelector("textarea, .sb-mic") : null;
+}
+
+/**
+ * How far to scroll so a line of the record ends clear of the answer box, in pixels: 0 or less when it
+ * already does. An answer box that isn't pinned can be below the window, so the window's end counts too,
+ * and for the box itself, or something in it, nothing else does.
+ */
 function behindDock(line: Element | null | undefined, dock: HTMLElement | null) {
   const box = dock?.getBoundingClientRect();
-  return line && box && box.height > 0 ? line.getBoundingClientRect().bottom + 12 - box.top : 0;
+  if (!line || !dock || !box?.height) return 0;
+  return line.getBoundingClientRect().bottom + 12 - Math.min(dock.contains(line) ? Infinity : box.top, window.innerHeight);
 }
 
 /** Your newest words still show above the answer box while your line ends less than this past its place. A line of words is 28px. */
@@ -99,6 +112,12 @@ function questionIn(items: Item[]) {
     else if (item.referral.kind === "crisis") question = before;
   }
   return question;
+}
+
+/** Whether there's an answer to score. Words that brought the crisis card aren't one, and each card follows one of your turns. */
+function hasAnswer(items: Item[]) {
+  const yours = items.filter((it) => "turn" in it && it.turn.speaker === "user").length;
+  return yours > items.filter((it) => "referral" in it && it.referral.kind === "crisis").length;
 }
 
 type Status = "failed" | "starting" | "active" | "sending" | "paused" | "conflict" | "ended" | "done";
@@ -499,7 +518,8 @@ export function Rehearsal() {
    * before it as fit. A help or care card comes after the question: it shows as far as it goes
    * without pushing out the question's words or, on a phone, the reply it came with. On a laptop, a
    * reply read aloud to someone answering by voice shows from its start, and the record follows the
-   * voice down to the question.
+   * voice down to the question. So it does where the answer box isn't pinned: there the line to read,
+   * or a help card that comes without one, starts at the top, and as much of the box as fits follows.
    */
   const showQuestion = useCallback(() => {
     const log = logRef.current;
@@ -508,13 +528,19 @@ export function Rehearsal() {
     const last = lines.at(-1);
     if (!log || !question || !last || rereading.current) return;
     const page = recordPage(log);
+    const loose = looseAnswer(log, dockRef.current);
     const card = last.matches(".sb-notice--help, .sb-notice--crisis");
     // Only the voice dock has the mic: someone typing can answer while the reply is still being read
-    const read = page && micRef.current ? log.querySelector(".sb-turn--speaking") : null;
-    const first = card && page ? question.querySelector(".sb-turn__text")! : lines.includes(question) ? lines[0]! : question;
+    const read = (page || loose) && micRef.current ? log.querySelector(".sb-turn--speaking") : null;
+    const words = (line: Element) => line.querySelector(".sb-turn__text") ?? line;
+    const first = card && page ? words(question) : lines.includes(question) ? lines[0]! : question;
     const top = page ? page.getBoundingClientRect().top + parseFloat(getComputedStyle(page).paddingTop) : underBar(log); // a laptop's record fades over its padding
     const behind = (line: Element) => behindDock(line, dockRef.current);
-    goDown(Math.max(Math.min(behind(last), first.getBoundingClientRect().top - top), behind(read ?? (card ? question : last))));
+    const from = (line: Element) => line.getBoundingClientRect().top - top;
+    if (loose) {
+      const line = read ?? (lines.includes(question) || last.matches(".sb-notice--crisis") ? question : last);
+      goDown(Math.min(behind(dockRef.current!), from(words(line)) - 8)); // a name ends 8px over its words, so none of it shows
+    } else goDown(Math.max(Math.min(behind(last), from(first)), behind(read ?? (card ? question : last))));
   }, [goDown]);
   useLayoutEffect(() => {
     rereading.current = false;
@@ -530,9 +556,9 @@ export function Rehearsal() {
   const lineShown = yourLine !== null;
 
   // Your own line goes in at the end of the record as the mic opens, and grows as your words are
-  // heard: its newest words stay in view above the answer box
+  // heard: its newest words stay in view above the answer box, or with the mic where the box isn't pinned
   const followWords = useCallback(() => {
-    const behind = behindDock(logRef.current?.lastElementChild, dockRef.current);
+    const behind = behindDock(looseAnswer(logRef.current, dockRef.current) ?? logRef.current?.lastElementChild, dockRef.current);
     if (!rereading.current && behind >= WORDS_SHOW) goDown(behind);
   }, [goDown]);
   useLayoutEffect(() => {
@@ -594,6 +620,11 @@ export function Rehearsal() {
       end: endRef.current,
     }[focusTarget];
     el?.focus({ preventScroll: focusTarget === "answer" });
+    // Taller than the window (large text), the care card would come up by its end: it's read from its start
+    if (el && el === crisisRef.current && !recordPage(logRef.current)) {
+      const start = el.getBoundingClientRect().top - underBar(logRef.current);
+      if (start < 0) window.scrollBy(0, start - 12);
+    }
     if (box && el === box) {
       // A box that opens with words in it has its cursor in front of them: put it after, where typing goes on
       box.setSelectionRange(box.value.length, box.value.length);
@@ -628,7 +659,6 @@ export function Rehearsal() {
       setFocusTarget("crisis");
     } else if (step.roundDone || !step.next) {
       setProgress("done");
-      setFocusTarget("end");
       finish(step.roundId, true);
     } else {
       setProgress("active");
@@ -790,8 +820,7 @@ export function Rehearsal() {
     setProgress("ended");
     setProblem(null);
     setFocusTarget("end");
-    const answered = items.some((it) => "turn" in it && it.turn.speaker === "user");
-    finish(roundId, answered, phase);
+    finish(roundId, hasAnswer(items), phase);
   }
 
   /** Pauses the round, or lets it go on. */
@@ -810,6 +839,13 @@ export function Rehearsal() {
   function resume() {
     setCrisisOpen(false);
     holdRound(false);
+    // The crisis card can come on the round's last turn: no question is left, so the round is over
+    if (!next) {
+      setProgress("done");
+      setFocusTarget("end");
+      finish(roundId, hasAnswer(items));
+      return;
+    }
     setFocusTarget("answer");
     const read = unread.current;
     unread.current = null;
@@ -1040,7 +1076,8 @@ export function Rehearsal() {
               </div>
             )}
 
-            {(status === "done" || status === "ended") && (
+            {/* Only a round with nothing to score stays here. Any other is on its way to its score */}
+            {(status === "done" || status === "ended") && !hasAnswer(items) && (
               <div className="rehearsal__end" ref={endRef} tabIndex={-1}>
                 <h2>{status === "done" ? "The round is over" : "You ended the round"}</h2>
                 <p>You ended the round before answering, so there's nothing to score yet.</p>
@@ -1249,7 +1286,7 @@ function ReferralCard({ referral, ref, onResume }: { referral: Referral; ref?: R
   }
   const call = (link: Referral["links"][number]) => (
     <ButtonAnchor key={link.url} variant="secondary" full href={link.url} icon={<Phone className="sb-icon" />}>
-      {link.label}
+      <CrisisNumbers>{link.label}</CrisisNumbers>
     </ButtonAnchor>
   );
   return (
@@ -1265,7 +1302,7 @@ function ReferralCard({ referral, ref, onResume }: { referral: Referral; ref?: R
         <>
           {referral.links.filter((link) => link.url === "tel:988").map(call)}
           <ButtonAnchor variant="secondary" full href="sms:988" icon={<MessageSquare className="sb-icon" />}>
-            Text 9-8-8
+            <CrisisNumbers>Text 9-8-8</CrisisNumbers>
           </ButtonAnchor>
           {referral.links.filter((link) => link.url !== "tel:988").map(call)}
           {onResume && (

@@ -3,7 +3,8 @@ import { handle, type LambdaEvent } from "hono/aws-lambda";
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/app.ts";
-import type { AiStep, CaseRes, RoundStepRes, Turn } from "../contract.ts";
+import { LIMITS, type AiStep, type CaseRes, type RoundStepRes, type Turn } from "../contract.ts";
+import { createModelAi, type ConverseFn } from "../../ai/src/index.ts";
 import type { HearingAI } from "../src/hearing.ts";
 import { guestRoundIpKey } from "../src/rate-limits.ts";
 
@@ -240,6 +241,53 @@ describe("Hono hearing routes", () => {
     expect(JSON.parse(String(write[1]?.body))).toEqual({
       case_id: id, mode: "typed", p_proof: env.writeProof, step: { ...step, replies: [{ ...step.replies[0], seq: 1 }] },
     });
+  });
+
+  // SB-140: the last answer a round allows can be the one that brings the crisis card. The card still
+  // shows, the round is over, and those words are never scored, quoted or sent to the scorer.
+  it.each([
+    { label: "with 19 answers before it", answers: LIMITS.userTurnsPerRound - 1 },
+    { label: "when every message was one", answers: 0 },
+  ])("shows the crisis card on a round's 20th answer, $label", async ({ answers }) => {
+    const hint = "I've written a letter for each of my kids, for after.", answer = "It stopped on November 3, 2026. That's Exhibit 1.";
+    const scored: string[] = [];
+    const converse = vi.fn<ConverseFn>().mockImplementation(async (input) => {
+      const system = input.system?.[0]?.text ?? "", said = input.messages?.[0]?.content?.[0]?.text ?? "";
+      const crisis = system.includes("crisis lines");
+      if (!crisis && said.includes("#")) scored.push(said);
+      const value = crisis ? { means: "", heard: said.includes(hint) ? "danger" : "none" }
+        : { answered: "yes", missing: "none", flag: "none", ids: ["t6.other.first_told"], text: "I'd have to check our records.", allow: true,
+          verdicts: [...said.matchAll(/#(\d+) QUESTION/g)].map((m) => ({ i: Number(m[1]), answered: "yes" })) };
+      return { output: { message: { role: "assistant", content: [{ toolUse: { toolUseId: "t", name: "answer", input: value as never } }] } },
+        usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 }, stopReason: "tool_use", metrics: { latencyMs: 1 }, $metadata: {} };
+    });
+    const ai = createModelAi({ converse, log: () => {} });
+    // The adjudicator asks the same question again and again, so that the round is long enough.
+    const line = { speaker: "adjudicator" as const, text: "When did the problem start?", questionId: "t6.applicant.started" };
+    const turns: Turn[] = [{ ...line, seq: 1 }];
+    for (let n = 1; n < LIMITS.userTurnsPerRound; n++) {
+      const pause = { speaker: "adjudicator" as const, text: "Let's pause here. Take all the time you need." };
+      turns.push({ seq: 2 * n, speaker: "user", text: answers ? answer : hint }, { ...(answers ? line : pause), seq: 2 * n + 1 });
+    }
+    const send = vi.fn<typeof fetch>().mockImplementation(async (url, req) => {
+      if (String(url).endsWith("/hearing_turn_context")) return Response.json({ status: "ready", phase: "applicant_case", turns, snapshot });
+      const args = JSON.parse(String(req?.body));
+      return Response.json({ status: "saved", response: { ...args.step, roundId: id } });
+    });
+    const app = createApp({ ...env, fetch: send }, undefined, { ...ai, score: vi.fn() });
+    const response = await app.request("/turn", post({ roundId: id, clientTurnId: retryId, text: hint }));
+    expect(response.status).toBe(200);
+    const last: RoundStepRes = await response.json();
+    expect(last).toMatchObject({ guard: "distress", referral: { kind: "crisis" }, roundDone: true, next: null });
+
+    const transcript = [...turns, { seq: turns.length + 1, speaker: "user" as const, text: hint }, ...last.replies];
+    const score = await ai.score({ caseType: "LTB_T6", transcript, exhibits: [{ number: 1, title: "Photo" }] });
+    expect(JSON.stringify([score, scored])).not.toContain("letter for each");
+    if (answers) expect(score.checks).toMatchObject({ dates: 25, exhibits: 25, answers: 25 });
+    else {
+      expect(score).toEqual({ checks: { dates: 0, exhibits: 0, answers: 0, time: 0 }, highlights: [] });
+      expect(scored).toEqual([]);
+    }
   });
 
   it.each([

@@ -56,6 +56,27 @@ function renderRehearsal(arrived?: Record<string, unknown>) {
   );
 }
 
+/** The app's real setup: a data router, so the round can catch a back move through history, and a move takes a moment. */
+function renderWithDataRouter() {
+  const router = createMemoryRouter(
+    [
+      {
+        path: "*",
+        element: (
+          <Routes>
+            <Route path="cases/:id/practice" element={<p>Rehearse tab</p>} />
+            <Route path="cases/:id/rehearse" element={<Rehearsal />} />
+            <Route path="cases/:id/rounds/:roundId" element={<p>Between rounds</p>} />
+          </Routes>
+        ),
+      },
+    ],
+    { initialEntries: [`/cases/${caseId}/practice`, `/cases/${caseId}/rehearse`], initialIndex: 1 },
+  );
+  render(<RouterProvider router={router} />);
+  return router;
+}
+
 const log = () => screen.getByRole("log", { name: "Hearing transcript" });
 const cards = () => Array.from(log().querySelectorAll("article")).map((a) => a.getAttribute("aria-label"));
 
@@ -204,6 +225,8 @@ it("pauses the round on distress, with the crisis card focused", async () => {
   expect(card.textContent).toContain("The round is paused. Take the time you need.");
   // The ways to reach someone: the 9-8-8 ones first, then 9-1-1, then Keep practising
   expect(within(card).getAllByRole("link").map((l) => l.textContent)).toEqual(["Call or text 9-8-8", "Text 9-8-8", "Call 9-1-1"]);
+  // With large text a button's words take two lines, and no number is split between them
+  expect(within(card).getAllByRole("link").map((l) => l.querySelector(".sb-keep")?.textContent)).toEqual(["9-8-8", "9-8-8", "9-1-1"]);
   // The record rests under paper, out of the way, and the card stands alone outside it
   const record = document.querySelector(".round__record")!;
   expect(record.hasAttribute("inert")).toBe(true);
@@ -226,6 +249,65 @@ it("pauses the round on distress, with the crisis card focused", async () => {
   expect(document.querySelector(".round__record")?.hasAttribute("inert")).toBe(false);
   expect(within(log()).getByText(crisisLine)).toBeTruthy();
   expect(screen.queryByRole("heading", { name: "Your practice is paused" })).toBeNull();
+});
+
+/** What the API sends on the last turn a round allows, when it brings the crisis card: no question after it. */
+function cardOnLastTurn() {
+  configureApi({
+    baseUrl: "/api",
+    getAuthToken: async () => null,
+    fetch: async (input, init) => {
+      const res = await mock(input, init);
+      const step = await res.json();
+      return Response.json(step.referral?.kind === "crisis" ? { ...step, roundDone: true, next: null } : step, { status: res.status });
+    },
+  });
+}
+
+it("goes on to the score when the crisis card comes on the round's last turn", async () => {
+  await approveTimeline();
+  cardOnLastTurn();
+  renderWithDataRouter();
+  await screen.findByRole("log");
+  await say("I'm the tenant.");
+  await say("test distress");
+  const card = (await screen.findByText(crisisLine)).closest(".sb-notice") as HTMLElement;
+  await act(() => new Promise((done) => setTimeout(done, 50)));
+  expect(card.isConnected).toBe(true); // it stays up until they choose
+  expect(within(card).getByRole("link", { name: "Call or text 9-8-8" })).toBeTruthy();
+  await userEvent.click(within(card).getByRole("button", { name: "Keep practising" }));
+  expect(await screen.findByText("Between rounds")).toBeTruthy();
+});
+
+it.each<[how: string, lastTurn: boolean, heading: string]>([
+  ["and you end the round after it", false, "You ended the round"],
+  ["on the round's last turn", true, "The round is over"],
+])("has nothing to score when your only words brought the crisis card, %s", async (_, lastTurn, heading) => {
+  await approveTimeline();
+  if (lastTurn) cardOnLastTurn();
+  await startRound();
+  await say("test distress");
+  await userEvent.click(await screen.findByRole("button", { name: "Keep practising" }));
+  if (!lastTurn) await endRound();
+  const end = (await screen.findByRole("heading", { name: heading })).parentElement!;
+  expect(within(end).getByText("You ended the round before answering, so there's nothing to score yet.")).toBeTruthy();
+  await vi.waitFor(() => expect(document.activeElement).toBe(end));
+  expect(within(log()).getByText(crisisLine)).toBeTruthy(); // the ways to get help stay in the record
+  expect(screen.queryByText("Between rounds")).toBeNull();
+});
+
+it.each<[what: string, said: string[]]>([
+  ["an answer besides the words that brought the crisis card", ["test distress", "I'm the tenant."]],
+  ["only a question that brought the free legal help card", ["Should I bring my lease?"]],
+])("scores a round with %s", async (_, said) => {
+  await approveTimeline();
+  await startRound();
+  for (const text of said) {
+    await say(text);
+    if (text === "test distress") await userEvent.click(await screen.findByRole("button", { name: "Keep practising" }));
+  }
+  await endRound();
+  expect(await screen.findByText("Between rounds")).toBeTruthy();
 });
 
 it("marks the person's own dates and exhibits, never the other side's", async () => {
@@ -364,12 +446,23 @@ it("labels an answer for the landlord's representative when they asked", async (
   expect(screen.getByLabelText("Your answer to the landlord's representative")).toBeTruthy();
 });
 
-it("ends when the round is done", async () => {
+it.each<[how: string, end: () => Promise<unknown>]>([
+  ["when the round is done", () => say("That's all.")],
+  ["when you end it early", endRound],
+])("goes straight to the score %s, and never says there's nothing to score", async (_, end) => {
   await approveTimeline();
-  await startRound();
-  for (const answer of ["I'm the tenant.", "No heat.", "When did you send someone?", "On November 10.", "That's all."]) await say(answer);
-  expect(await screen.findByRole("heading", { name: "The round is over" })).toBeTruthy();
-  expect(screen.queryByLabelText(/^Your (answer|opening|question)/)).toBeNull();
+  renderWithDataRouter();
+  await screen.findByRole("log");
+  for (const answer of ["I'm the tenant.", "No heat.", "When did you send someone?", "On November 10."]) await say(answer);
+  // Everything added to the page on the way, even for one frame
+  const added: string[] = [];
+  const watch = new MutationObserver((changes) => changes.forEach((c) => c.addedNodes.forEach((node) => added.push(node.textContent ?? ""))));
+  watch.observe(document.body, { childList: true, subtree: true });
+  await end();
+  await screen.findByText("Between rounds");
+  watch.disconnect();
+  expect(added).toContain("Between rounds");
+  expect(added.filter((text) => /nothing to score|round is over|You ended the round/.test(text))).toEqual([]);
 });
 
 it("End round stops on screen only", async () => {
@@ -560,27 +653,6 @@ describe("extras", () => {
 });
 
 describe("the browser's back during a round", () => {
-  /** The app's real setup: a data router, so the round can catch a back move through history. */
-  function renderWithDataRouter() {
-    const router = createMemoryRouter(
-      [
-        {
-          path: "*",
-          element: (
-            <Routes>
-              <Route path="cases/:id/practice" element={<p>Rehearse tab</p>} />
-              <Route path="cases/:id/rehearse" element={<Rehearsal />} />
-              <Route path="cases/:id/rounds/:roundId" element={<p>Between rounds</p>} />
-            </Routes>
-          ),
-        },
-      ],
-      { initialEntries: [`/cases/${caseId}/practice`, `/cases/${caseId}/rehearse`], initialIndex: 1 },
-    );
-    render(<RouterProvider router={router} />);
-    return router;
-  }
-
   it("asks first, and stays in the round until the person chooses", async () => {
     await approveTimeline();
     const router = renderWithDataRouter();

@@ -2,7 +2,7 @@
 
 What happens when, who owns it, and whether we're on track. For what Pro Se is, see [README.md](README.md). For how it's built, see [ARCHITECTURE.md](ARCHITECTURE.md).
 
-> **Status (Dec 22, 2026):** Phase 3, Small Claims and polish, started five days early. **Gate 1 passed on Dec 9**, five days early: a typed practice round of the sample case runs on the live URL from the timeline to the replies. Since Dec 10 the AI runs on Claude Haiku 5.5 through the Anthropic API, after AWS turned down our Nova requests twice. **The before-testers check passed on Dec 11**, four days early, on production with the natural voices on: the live guard set 58 of 58; a sample round ends with a Clarity card and the survey saves; rate limits answer with the plain message; the nightly check is on. **Phase 2 is built and live:** the voices, the Clarity score, uploads, replacing a failed file in place, the hearing pack PDF, Delete my case and the nightly purge, at the new address, pro-se.amplify.app. **Gate 2** moved from Dec 21 to Dec 23 for the PDF, which went live on Dec 22; what's left is one signed-in check on production. **Testers are optional now:** two people offered to try Pro Se this week, so no gate depends on tester numbers. The night theme and the nightly live check are live. **Small Claims is live since Dec 22**, a week early: practise a trial as the person who sued. What's left is one signed-in round on production. Next: the fixes from a judge's walk of the live app, so a practice round is shorter, listens better and scores more fairly. **On track.**
+> **Status (Dec 23, 2026): on track.** Phases 1 and 2 are live at pro-se.amplify.app: the sample case, sign-in and uploads, a hearing with two voices, the Clarity score, the hearing pack PDF, Delete my case and a nightly purge. So are the night theme and Small Claims, a week early. **Gate 1 passed on Dec 9,** five days early. **Gate 2 has one check left:** a signed-in round on production, due Jan 5. Every night, a check plays the whole sample case on the live app. Since Dec 10 the AI runs on Claude Haiku 5.5 through the Anthropic API, after AWS turned down our Nova requests twice. **New on Dec 23:** the AI reads every message for signs of distress, so the crisis card shows when it should. **Next:** what we found when we walked through the live app as a first-time visitor would, so a practice round is shorter, listens better and scores more fairly, and long files are read. Testers are optional: two people offered to try Pro Se, and no gate depends on tester numbers.
 
 Everything we build holds to three rules: practice, never advice; clarity, not case strength; private by default. A milestone that breaks one of them isn't done.
 
@@ -14,12 +14,12 @@ Everything we build holds to three rules: practice, never advice; clarity, not c
 | **Dec 14** | Gate 1: a typed round works end to end on the live URL |
 | Dec 16 | Uploads, Delete my case and the Pro Se name go live; our call for testers goes out |
 | Dec 17 | Testers become optional: two people offered for next week, so no gate depends on tester numbers |
-| **Dec 21** | Gate 2: Phase 2 closes, with replace in place and the hearing pack PDF live |
+| **Dec 21** | Gate 2: Phase 2 closes, with replace in place and the hearing pack PDF live (both live by Dec 22, one check left) |
 | Dec 24 to Jan 1 | Holidays: a slower week |
-| **Dec 30** | Small Claims check: a round runs on production, or Small Claims is cut |
+| **Jan 5** | The last check for Gate 2 and Small Claims: a signed-in round on production |
 | **Jan 10** | Gate 3: feature freeze |
 | **Jan 14** | We submit |
-| Jan 15, 11:59 PM PST (2:59 AM Jan 16, Toronto) | Official deadline, as the hackathon page gives it. The Terms say Jan 30, but judging starts Jan 16, so we keep Jan 15 |
+| Jan 15, 11:59 PM PST (2:59 AM Jan 16, Toronto) | Official deadline |
 | Week of Jan 18 | Judging gate 1: AI scoring and human review pick the top 100 |
 | Week of Jan 25 | Judging gate 2: AWS experts pick 50 finalists |
 | Week of Feb 1 | Finalists get judge feedback and one week to revise |
@@ -39,7 +39,7 @@ gantt
     Gate 1 typed round live        :milestone, m1, 2026-12-14, 0d
     Gate 2 Phase 2 closed          :milestone, m2, 2026-12-21, 0d
     Holidays                       :crit, hol, 2026-12-24, 2027-01-02
-    Small Claims check             :milestone, m5, 2026-12-30, 0d
+    Last signed-in check           :milestone, m5, 2027-01-05, 0d
     Gate 3 feature freeze          :milestone, m3, 2027-01-10, 0d
     We submit                      :milestone, m4, 2027-01-14, 0d
     section Front end
@@ -78,7 +78,7 @@ gantt
 | 0. Understand and plan | Dec 6 to 7 | README, ARCHITECTURE and ROADMAP agreed | These three documents | Approved by Mahyar |
 | 1. Setup and skeleton | Dec 7 to 13 | Repo, our own AWS account, Amplify app live, the sample case, typed rehearsal; sign-in, upload and the evidence reader if time allows | A typed round of the sample case on the live URL, from timeline to reply | Gate 1 on Dec 14 |
 | 2. Score, guard, voice, pack | Dec 14 to 20 | By Dec 15, before testers: Clarity score, the model guard check, the full guard test set and CI. Then the voice loop, hearing pack, privacy features and nightly purge | Every Phase 2 feature live on production, the pack PDF and replace in place last | Gate 2 on Dec 21 |
-| 3. Small Claims and polish | Dec 17 to Jan 3 | Small Claims practice as the person who sued; the night theme, the Pro Se web address, a nightly live check, real numbers, the article's first draft | A Small Claims round on production, or a decision to cut it | Small Claims works by Dec 30, or is cut |
+| 3. Small Claims and polish | Dec 17 to Jan 3 | Small Claims practice as the person who sued; the night theme, the Pro Se web address, a nightly live check, real numbers, the article's first draft | A Small Claims round on production, or a decision to cut it | Small Claims works by Jan 5, or is fixed or cut by Jan 10 |
 | 4. Freeze and final assets | Jan 4 to 10 | Final visuals, screenshots on the live app, a screen reader pass, the video recorded; tester rounds only if volunteers take part | The frozen app and its final screenshots | Gate 3 on Jan 10 (freeze) |
 | 5. Submission | Jan 8 to 14 | Video, article, final README, Agent Toolkit proof, category tag | The submitted project | Submitted Jan 14 |
 | 6. Judging | Jan 15 to Feb 28 | Stay live; revise if we're finalists | A working app at the public URL | Live the whole time |
@@ -124,7 +124,7 @@ These are the big deliverables. Day-to-day tickets are in [BACKLOG.md](BACKLOG.m
 - [x] The hearing pack PDF (Dec 22)
 - [x] Consent screen, masking, Delete my case with the one-time extension, nightly purge
 - [x] Replace a failed file in place (Dec 21)
-- [ ] **Gate 2:** every Phase 2 feature live on production (due Dec 21, now Dec 23)
+- [ ] **Gate 2:** every Phase 2 feature live on production (live since Dec 22; one signed-in check left, due Jan 5)
 
 **Phase 3: Small Claims and polish (Dec 17 to Jan 3)**
 - [x] Small Claims practice as the person who sued (live Dec 22; one signed-in check left)
@@ -139,7 +139,7 @@ These are the big deliverables. Day-to-day tickets are in [BACKLOG.md](BACKLOG.m
 - [ ] Final submission visuals
 - [ ] Screenshots retaken on the live app
 - [ ] A person's screen reader pass on an iPhone
-- [ ] Results in the README: cost per round, reply time and the guard set, plus tester rounds only if volunteers took part
+- [x] Results in the README (Dec 21): cost per round, reply time and the guard set, plus tester rounds only if volunteers took part
 - [ ] **Gate 3:** feature freeze on Jan 10
 
 **Phase 5: submission (Jan 8 to 14)**
@@ -178,7 +178,7 @@ These are the big deliverables. Day-to-day tickets are in [BACKLOG.md](BACKLOG.m
 | Small Claims isn't ready in time | Closed | Medium | Live on Dec 22, a week early | Mahyar |
 | The AI key or a credential breaks during judging | Low | High | A nightly live run of the sample case emails us within a day of any failure, until Feb 28 | Mahyar |
 | The move to the Pro Se address breaks something | Low | Medium | Done before the freeze, while nobody relies on the app; the old address stays up as the fallback | Mahyar |
-| The guard lets advice through | Medium | High | Rules on both sides from the first build; the model check and the 58-prompt test set in CI before any tester; a new test for every failure; we ask every tester | Mahyar |
+| The guard lets advice through | Medium | High | Rules on both sides from the first build; the model check and the test set (129 prompts now) in CI before any tester; a new test for every failure; we ask every tester | Mahyar |
 | Mahyar carries front end, AI, hosting and every review | High | High | Code runs the hearing and a hand-checked seed shortens the gate path. If behind, cut in this order: two voices to one, the pack's preview to download only, round history to round 1 vs latest | Mahyar |
 | A judge meets a sleeping backend | High | Low | The landing page wakes it as it loads; the first reply may take a few seconds | Mahyar |
 | Costs spike | Low | Medium | Budget alerts at $25, $50 and $100, plus an anomaly alert; limits per user, per guest and in total; token logs | Mahyar |
@@ -193,7 +193,7 @@ These are the big deliverables. Day-to-day tickets are in [BACKLOG.md](BACKLOG.m
 |---|---|
 | Dec 14: typed round not live | Drop Small Claims; ship LTB T6 only |
 | Dec 21: the pack PDF or replace in place isn't live | Download PDF stays hidden (Print works); a failed file is deleted and added again |
-| Dec 30: Small Claims doesn't run on production | Cut it: take "coming later" off the screens and the README |
+| Jan 5: Small Claims doesn't work on production | Fix it by Jan 10, or cut it: take it off the screens and the README |
 | Jan 10: features not done | Freeze anyway. Polish beats features |
 
 We flag a slip the day it happens, with the cut that goes with it.

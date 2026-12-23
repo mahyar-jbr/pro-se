@@ -5,7 +5,7 @@
  * reads the new page's name, and Tab carries on from the top of it. The first page you open leaves
  * focus to the browser. Back and forward return to the place you left.
  */
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useNavigationType } from "react-router";
 
 /** The landing's title, as in index.html, and the title of any page that doesn't name itself. */
@@ -37,7 +37,7 @@ export function useNewPage() {
   const last = useRef<string | null>(null);
 
   // The window keeps its scroll from page to page, so a button at the foot of one would open the next
-  // part-way down. This runs before the new page is drawn, so the slide between the two shows its top.
+  // part-way down. This runs before the new page is drawn.
   useLayoutEffect(() => {
     if (byHistory) return;
     const page = document.documentElement;
@@ -59,10 +59,11 @@ export function useNewPage() {
       const main = document.getElementById("main");
       const heading = main?.querySelector<HTMLElement>("h1");
       if (!main || !heading) return false;
-      // Focus is free when it's nowhere, or still on the frame around the page (a footer link,
-      // the app bar); a place the page chose, or an open dialog, keeps it
+      // Focus is free when it's nowhere, on the page as a whole (where Safari puts it when you press a
+      // link or a button, and main stays from page to page), or still on the frame around the page (a
+      // footer link, the app bar); a place the page chose, or an open dialog, keeps it
       const at = document.activeElement;
-      const free = at === null || at === document.body || (!main.contains(at) && at.closest('[aria-modal="true"]') === null);
+      const free = at === null || at === document.body || at === main || (!main.contains(at) && at.closest('[aria-modal="true"]') === null);
       if (free) {
         heading.tabIndex = -1;
         heading.focus({ preventScroll: true });
@@ -106,4 +107,22 @@ export function useReturnPlace(ready: boolean) {
       window.removeEventListener("popstate", stop);
     };
   }, [ready, key]);
+}
+
+/** What each page had open, by the page's place in the browser's history. */
+const opened = new Map<string, string>();
+
+/**
+ * What a page has open, such as the pack's section, and how to open another. It starts with `first`,
+ * and on the way back to the page it's the one you left open.
+ */
+export function useReturnOpen<T extends string>(first: T): [T, (id: T) => void] {
+  const { key } = useLocation();
+  const [now, setNow] = useState<{ key: string; id: T } | null>(null);
+  const id = now?.key === key ? now.id : ((opened.get(key) as T | undefined) ?? first);
+  const open = (next: T) => {
+    opened.set(key, next);
+    setNow({ key, id: next });
+  };
+  return [id, open];
 }

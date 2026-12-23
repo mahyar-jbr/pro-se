@@ -21,12 +21,12 @@ Landing
                          └──── Start round N+1 ──────── BetweenRounds ─► HearingPack
 ```
 
-Forward moves slide in from the right and back moves from the left. Tabs change in place, sheets rise over the screen they belong to, and nothing opens in a new window except links that leave Pro Se.
+A new screen opens at once, with no slide. Tabs change in place, sheets rise over the screen they belong to, and nothing opens in a new window except links that leave Pro Se.
 
 ## 1. First visit, with the sample case
 
-1. **Landing.** The backend is woken as the page loads. The last line above its two buttons says who Pro Se is for. **Try the sample case** reads "Getting the sample case ready…" while a guest token is made, then opens the made-up case of Sam Rivera on its Timeline tab.
-2. **TimelineCheck.** Six events, already read from sample files. The person reads them and taps **Looks right**. On a phone it's in the action bar from the first moment, and what was saved last, or didn't save, shows over it.
+1. **Landing.** The backend is woken as the page loads. The last line above its two buttons says who Pro Se is for. **Try the sample case** reads "Getting the sample case ready…" while a guest token is made, then opens the made-up case of Sam Rivera on its Timeline tab. On a short phone the words are a size smaller and the room gives up some of its height, so **Try the sample case** is in view as the page opens.
+2. **TimelineCheck.** Six events, already read from sample files. The person reads them and taps **Looks right**. On a phone it's in the action bar from the first moment, and what was saved last, or didn't save, shows over it. On a laptop it's above the calendar strip, so a short window shows it beside the events. Then the case opens Rehearse, with **Start a new round**: in the action bar on a phone or a tablet, and under the picture of the hearing room on a laptop or a phone on its side.
 3. **BeforeRound.** Who the person is playing (on the sample case only), about how long a round takes and that it can end early, how it runs, then what the score listens for. **Start round 1**. On a phone the buttons are in the action bar, and a shorter window shows less of the room, so the first two lines stay in view over them. On a laptop the buttons come right after those lines, above the room's picture, so a short window shows them too.
 4. **MicSetup**, the first time on this device. Then the round.
 5. **BetweenRounds.** The score, notes for next time, and the guest note: "Your practice answers are saved for 24 hours, then deleted."
@@ -44,6 +44,8 @@ A guest can practise up to 5 rounds. Nothing about the guest is kept after 24 ho
 A case row on MyCases opens the tab that needs attention: Evidence with no files, Timeline when it hasn't been checked, Rehearse otherwise.
 
 **A forgotten password.** **Forgot your password?** on Sign in opens **ResetPassword**: the email, then **Send the link**. The answer is the same whether or not there's an account for that email, so the page never says who has one. The email's link opens **ChooseNewPassword**, which takes the one-time token out of the address bar at once. Saving the new password ends every session, and Sign in opens with "Your password has been changed. Sign in with your new password." A link that has expired or was used already offers **Get a new link**.
+
+On a phone, the picture above these forms and Sign in shrinks with the window and goes on the shortest ones, so the button is in view as the page opens.
 
 ## 3. A round, turn by turn
 
@@ -70,14 +72,14 @@ ready ──tap mic──► listening ──tap stop──► waiting ──►
 
 ## 5. The microphone
 
-- **First time:** MicSetup explains, then the browser asks, then the person hears their own words come through. **Sounds good** starts the round.
+- **First time:** MicSetup explains, then the browser asks, then the person sees their own words come through. **Sounds good** starts the round. Some browsers settle the words late, or never, so words that show and then stop count as heard. A sound with no words doesn't. A phone shows less of the picture in a shorter window, and a laptop puts it on the page beside the words, so the button that leads on stays in view.
 - **Not allowed, or no speech in this browser:** the round starts in typing mode. The case remembers, so later rounds open the same way, with **Use the mic** still there to try again.
 - **Lost in the middle of an answer** (a call, the mic taken by another app): listening stops and a line in the dock says what happened. The words so far stay in the record to go on from. If the mic can't be used any more, they're in the composer instead.
 
 ## 6. When the hearing steps aside
 
 - **Advice or a prediction** ("Will I win?"): the adjudicator says, in role, that they can't advise, and the free legal help card settles into the transcript (AdviceLine). The next question follows. Nothing is scored.
-- **Distress:** the round pauses and the crisis card replaces the dock (Paused). The clock stops. **Keep practising** returns to the same question.
+- **Distress:** the round pauses and the crisis card replaces the dock (Paused). The clock stops. **Keep practising** returns to the same question. On the round's last turn there's none to return to, so it goes on to the score. If the words that brought the card are all the person said, the round has nothing to score and says so.
 - Both use the guard's fixed copy, word for word.
 
 ## 7. Leaving and ending a round

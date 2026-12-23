@@ -3,7 +3,7 @@
  * and Edit. Events still to check are marked with the highlighter. Each can be edited or deleted
  * in a sheet, new ones added, and Looks right checks them all. Pencil until you check it: a row
  * still to check is in pencil, its day on the ribbon in outline, and Looks right inks them in one
- * after another. On a laptop the binder lies open: the calendar ribbon and Looks right on the left
+ * after another. On a laptop the binder lies open: Looks right and the calendar ribbon on the left
  * page, the events on the right. A phone puts the work first: while anything is to check, the list,
  * then the sketched ribbon, with Looks right in the bar pinned under them; once all is checked, the
  * inked ribbon on top.
@@ -272,7 +272,8 @@ export function Timeline(props: {
     </Sheet>
   );
 
-  // A laptop opens the binder: the ribbon and Looks right on the left page, the events on the right.
+  // A laptop opens the binder: Looks right and the ribbon on the left page, the events on the right.
+  // Looks right comes first, so it's in view on a short window, beside the events it's about.
   // The ribbon shows from the first event, sketched in pencil, so nothing pops in as events are checked.
   // On a phone it waits under the list while there's checking to do, then sits on top: the first
   // screen shows the first event to check.
@@ -282,8 +283,8 @@ export function Timeline(props: {
       <div className="case-spread timeline-spread">
         <section className="case-spread__page timeline__page" aria-labelledby={titleId}>
           {intro}
-          <CalendarRibbon events={events} hearingDate={props.hearingDate} />
           {check}
+          <CalendarRibbon events={events} hearingDate={props.hearingDate} />
         </section>
         <div className="case-spread__page timeline__page">
           {list}

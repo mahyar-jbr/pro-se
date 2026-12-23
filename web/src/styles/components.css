@@ -105,7 +105,8 @@
 
 /* ---------- Text field ---------- */
 
-.sb-field { display: grid; gap: var(--space-2); max-width: var(--page-max); }
+/* Its column never grows with a long date or address: what's inside gives way, not the page */
+.sb-field { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); max-width: var(--page-max); }
 .sb-field__label { font-size: 1rem; line-height: 1.375rem; font-weight: 640; color: var(--ink); }
 .sb-field__hint { margin: -4px 0 0; font-size: 1rem; line-height: 1.5rem; color: var(--ink-soft); }
 .sb-field__input {
@@ -362,7 +363,7 @@ textarea.sb-field__input { min-height: 132px; resize: vertical; }
 
 .sb-notice {
   display: grid;
-  grid-template-columns: var(--icon-md) 1fr;
+  grid-template-columns: var(--icon-md) minmax(0, 1fr);
   gap: var(--space-3);
   max-width: var(--page-max);
   margin: 0 0 var(--space-3);
@@ -373,7 +374,8 @@ textarea.sb-field__input { min-height: 132px; resize: vertical; }
 }
 .sb-notice > .sb-icon { width: var(--icon-md); height: var(--icon-md); margin-top: 2px; }
 .sb-notice--fresh { animation: sb-arrive var(--duration-mid) var(--ease-move) both; }
-.sb-notice__body { min-width: 0; display: grid; gap: var(--space-2); }
+/* A long address breaks rather than run out of its card */
+.sb-notice__body { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); overflow-wrap: break-word; }
 .sb-notice__title { margin: 0; font-size: 1.3125rem; line-height: 1.75rem; font-weight: 680; }
 .sb-notice__text { margin: 0; font-size: 1.125rem; line-height: 1.75rem; }
 .sb-notice__text p { margin: 0 0 var(--space-2); }
@@ -490,6 +492,7 @@ textarea.sb-field__input { min-height: 132px; resize: vertical; }
 .sb-sheet {
   position: relative;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2);
   width: 100%;
   max-width: var(--page-max);
@@ -507,7 +510,7 @@ textarea.sb-field__input { min-height: 132px; resize: vertical; }
 }
 @keyframes sb-sheet-in { from { transform: translateY(100%); } }
 /* The top of the sheet is its handle: drag it down to dismiss */
-.sb-sheet__drag { display: grid; gap: var(--space-2); touch-action: none; }
+.sb-sheet__drag { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); touch-action: none; }
 .sb-sheet__grabber { justify-self: center; width: 36px; height: 5px; border-radius: 3px; background: var(--rule); }
 .sb-sheet__head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
 /* Close: a round shaded button, so it reads as a control on the white sheet */
@@ -517,6 +520,7 @@ textarea.sb-field__input { min-height: 132px; resize: vertical; }
 .sb-sheet__title { margin: 0; font-family: var(--font-serif); font-size: 1.5rem; line-height: 1.875rem; font-weight: 600; letter-spacing: -0.01em; }
 .sb-sheet__body {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
   align-content: start;
   overflow-y: auto;
@@ -532,6 +536,7 @@ textarea.sb-field__input { min-height: 132px; resize: vertical; }
 .sb-dialog {
   position: relative;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
   width: 100%;
   max-width: 24rem;
@@ -589,7 +594,7 @@ textarea.sb-field__input { min-height: 132px; resize: vertical; }
 
 .sb-choice { margin: 0; padding: 0; border: 0; min-width: 0; max-width: var(--page-max); }
 .sb-choice__legend { padding: 0; margin: 0 0 var(--space-3); font-size: 1.125rem; line-height: 1.625rem; font-weight: 680; }
-.sb-choice__options { display: grid; gap: var(--space-2); }
+.sb-choice__options { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
 .sb-choice--scale .sb-choice__options { grid-template-columns: repeat(auto-fit, minmax(48px, 1fr)); }
 .sb-choice__option { position: relative; }
 .sb-choice__input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
@@ -953,7 +958,7 @@ textarea.sb-field__input { min-height: 132px; resize: vertical; }
   background: linear-gradient(90deg, rgb(255 226 74 / var(--tocheck-a)), rgb(255 226 74 / 0) 70%);
 }
 .sb-event__date { grid-column: 1; font-weight: 680; font-variant-numeric: tabular-nums; line-height: 1.5rem; }
-.sb-event__what { grid-column: 1; margin: 0; text-wrap: pretty; }
+.sb-event__what { grid-column: 1; margin: 0; overflow-wrap: anywhere; text-wrap: pretty; }
 .sb-event__tags { grid-column: 1; display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 0; }
 .sb-event__side { grid-column: 2; grid-row: 1 / span 3; display: grid; justify-items: end; align-content: start; gap: var(--space-2); }
 .sb-event__side .exhibit-tab { margin-top: 1px; }
@@ -1448,8 +1453,9 @@ textarea.sb-field__input { min-height: 132px; resize: vertical; }
 
 /* ---------- The calendar ribbon: tear-off days with the exhibits pinned to theirs ---------- */
 
-/* It sizes itself from its column's width, so it always takes all of it */
-.sb-ribbon { position: relative; width: 100%; overflow-x: auto; padding: 0 0 6px; }
+/* It sizes itself from its column's width, so it always takes all of it. Its rows of stickers sit a
+   sticker and 5px apart (--sb-rise): 26px, and more with larger text */
+.sb-ribbon { --sb-rise: calc(0.75rem + 14px); position: relative; isolation: isolate; width: 100%; overflow-x: auto; padding: 0 0 6px; }
 .sb-ribbon__track { display: flex; align-items: flex-start; min-width: max-content; padding: 80px 4px 0 34px; }
 /* Stacked rows start 16px in: room for a sticker on a month's first days beside its neighbour */
 .sb-ribbon--narrow .sb-ribbon__track { padding-left: 16px; }
@@ -1475,10 +1481,28 @@ textarea.sb-field__input { min-height: 132px; resize: vertical; }
 .sb-ribbon__day--event.sb-ribbon__day--span { box-shadow: inset 0 -4px 0 var(--highlight); }
 /* The hearing day, when its month's row ends with it */
 .sb-ribbon__day--hearing { background: var(--paper); box-shadow: inset 0 0 0 2.5px var(--ink); }
+/* An exhibit's sticker on a pin whose stem drops straight to the middle of its own day, while the
+   sticker slides (--sb-dx). Each row (--sb-row) lies behind the ones below it, so a stem that has to
+   pass a lower sticker passes behind it. */
 .sb-ribbon__pin {
   position: absolute;
+  z-index: calc(-1 * var(--sb-row, 0));
   left: 50%;
-  bottom: calc(100% + 6px);
+  bottom: calc(100% + 6px + var(--sb-row, 0) * var(--sb-rise));
+  transform: translateX(calc(-50% + var(--sb-dx, 0px)));
+}
+.sb-ribbon__pin::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  top: 50%;
+  bottom: calc(-6px - var(--sb-row, 0) * var(--sb-rise));
+  left: calc(50% - var(--sb-dx, 0px) - 0.75px);
+  width: 1.5px;
+  background: var(--ink);
+}
+.sb-ribbon__sticker {
+  display: block;
   padding: 3px 5px;
   border: 1.5px solid var(--sticker-edge);
   border-radius: 2px;
@@ -1489,23 +1513,17 @@ textarea.sb-field__input { min-height: 132px; resize: vertical; }
   line-height: 1;
   font-weight: 700;
   white-space: nowrap;
-  transform: translateX(calc(-50% + var(--sb-dx, 0px))) rotate(-4deg);
+  transform: rotate(-4deg);
 }
-/* The stem stays on its day while the sticker slides (--sb-dx); rows sit 26px apart */
-.sb-ribbon__pin::after { content: ""; position: absolute; left: calc(50% - var(--sb-dx, 0px)); top: 100%; width: 1.5px; height: 6px; background: var(--ink); }
 /* A day still to check is sketched in pencil: an outline, and its pin outlined too, 1.5px ink-soft
    on paper (7.9:1). It inks with its row and never moves as it does. */
 .sb-ribbon__day { transition: background-color var(--duration-mark) var(--ease-move), box-shadow var(--duration-mark) var(--ease-move); }
 .sb-ribbon__day--event.sb-ribbon__day--check { background: var(--paper); box-shadow: inset 0 0 0 1.5px var(--ink-soft); }
 .sb-ribbon__day--event.sb-ribbon__day--check.sb-ribbon__day--span { box-shadow: inset 0 0 0 1.5px var(--ink-soft), inset 0 -4px 0 var(--highlight); }
-.sb-ribbon__pin { transition: color var(--duration-mark) var(--ease-move), border-color var(--duration-mark) var(--ease-move), box-shadow var(--duration-mark) var(--ease-move); }
+.sb-ribbon__sticker { transition: color var(--duration-mark) var(--ease-move), border-color var(--duration-mark) var(--ease-move), box-shadow var(--duration-mark) var(--ease-move); }
 .sb-ribbon__pin::after { transition: background-color var(--duration-mark) var(--ease-move); }
-.sb-ribbon__pin--check { border-style: dashed; border-color: var(--ink-soft); box-shadow: none; color: var(--ink-soft); }
+.sb-ribbon__pin--check .sb-ribbon__sticker { border-style: dashed; border-color: var(--ink-soft); box-shadow: none; color: var(--ink-soft); }
 .sb-ribbon__pin--check::after { background: var(--ink-soft); }
-.sb-ribbon__pin--1 { bottom: calc(100% + 32px); }
-.sb-ribbon__pin--1::after { height: 32px; }
-.sb-ribbon__pin--2 { bottom: calc(100% + 58px); }
-.sb-ribbon__pin--2::after { height: 58px; }
 /* Under its day, or under the middle of a run's days, slid (--sb-dx) only to stay clear of the next number */
 .sb-ribbon__num {
   position: absolute;
@@ -1657,13 +1675,13 @@ textarea.sb-field__input { min-height: 132px; resize: vertical; }
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
+  max-width: 100%;
   min-height: 1.625rem;
-  padding: 0 var(--space-2);
+  padding: 0.1875rem var(--space-2);
   border-radius: var(--radius-chip);
   font-size: 0.9375rem;
   line-height: 1.25rem;
   font-weight: 680;
-  white-space: nowrap;
 }
 .sb-plate--adjudicator { background: var(--speaker-adjudicator); color: var(--on-speaker-adjudicator); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12); }
 .sb-plate--other_side { box-shadow: inset 0 0 0 1.5px var(--speaker-other); color: var(--speaker-other); }
@@ -1811,10 +1829,10 @@ textarea.sb-field__input { min-height: 132px; resize: vertical; }
    thirteen ink bars beside it in your blue. Flat until the mic opens; a slow breathe while it
    listens; up when the recognizer hears sound or speech, a pulse for each piece of words; grey and
    dimmed when nothing came or the mic can't be used. Never a loudness meter, never red. */
-.sb-micscene { position: relative; overflow: hidden; aspect-ratio: 3 / 2; border-radius: 8px; background: var(--scene); container-type: inline-size; }
+.sb-micscene { position: relative; overflow: hidden; width: 100%; aspect-ratio: 3 / 2; border-radius: 8px; background: var(--scene); container-type: inline-size; }
 .sb-micscene__art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: filter var(--duration-slow) var(--ease-move); }
-.sb-micscene__ring { position: absolute; left: 42.5%; top: 47.5%; width: 12cqw; height: 12cqw; margin: -6cqw 0 0 -6cqw; border: 0.6cqw solid var(--you); border-radius: 50%; opacity: 0; }
-.sb-micscene__bars { position: absolute; left: 49%; top: 36%; display: flex; align-items: center; gap: 1.1cqw; height: 20%; }
+.sb-micscene__ring { position: absolute; left: 42.5%; top: calc(50% - 1.7cqw); width: 12cqw; height: 12cqw; margin: -6cqw 0 0 -6cqw; border: 0.6cqw solid var(--you); border-radius: 50%; opacity: 0; }
+.sb-micscene__bars { position: absolute; left: 49%; top: calc(50% - 9.3cqw); display: flex; align-items: center; gap: 1.1cqw; height: 13.3cqw; }
 .sb-micscene__bars i { display: block; width: 1.1cqw; height: calc(var(--h) * 2%); min-height: 4%; border-radius: 99px; background: var(--you); opacity: 0.9; transform: scaleY(0.12); transform-origin: 50% 50%; transition: transform 80ms linear, background-color 300ms var(--ease-out); }
 .sb-micscene--listen .sb-micscene__ring { animation: sb-ping 1.6s var(--ease-out) infinite; }
 .sb-micscene--listen .sb-micscene__bars i,
@@ -1881,12 +1899,21 @@ textarea.sb-field__input { min-height: 132px; resize: vertical; }
 .sb-slip__words--empty { color: var(--slip-hint); }
 .sb-slip__guess { color: var(--ink-soft); }
 
+/* On a phone a shorter window keeps less of the scene, cut evenly from its top and foot, so the button
+   under the words stays in view. The mic and its bars are placed from the middle, so they stay on the
+   picture. The shortest windows, and large text, have no room for it. */
+@media (max-width: 959.98px) { .sb-masthead .sb-micscene { max-height: calc(100svh - 25.5rem); } }
+@media (max-width: 23.4rem) { .sb-masthead .sb-micscene { max-height: calc(100svh - 31rem); } }
+@media (max-width: 959.98px) and (max-height: 30.48rem), (max-width: 23.4rem) and (max-height: 35.48rem) {
+  .sb-masthead__body:has(> .sb-micscene) { display: none; }
+}
+
+/* On a laptop the binder lies open, as on Before you start: the words and the buttons on the left
+   page, the scene on the right, so there's always a button in view on a short window */
 @media (min-width: 960px) {
-  .sb-micscene { max-width: 960px; margin-inline: auto; aspect-ratio: 1.93 / 1; }
-  .sb-micscene__ring { left: 31.3%; top: 48%; width: 7cqw; height: 7cqw; margin: -3.5cqw 0 0 -3.5cqw; border-width: 0.35cqw; }
-  .sb-micscene__bars { left: 36.5%; top: 39%; height: 18%; gap: 0.7cqw; }
-  .sb-micscene__bars i { width: 0.7cqw; }
-  .sb-miccheck__actions { justify-items: stretch; }
+  .sb-micscene { box-shadow: var(--shadow-paper); }
+  .binder-spread__page.sb-miccheck { justify-items: stretch; padding-block: 36px 40px; text-align: start; }
+  .sb-miccheck__actions { justify-items: stretch; text-align: center; }
 }
 
 /* ---------- Clarity card and its ruler ---------- */
