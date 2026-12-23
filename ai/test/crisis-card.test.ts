@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import type { CaseFacts, CaseType, Phase, Turn } from "../../api/contract.ts";
 import { getBank, type BankItem } from "../src/bank.ts";
-import { checkInput, CRISIS_TEXT, PAUSE_LINE } from "../src/guard.ts";
+import { checkInput, CRISIS_TEXT, crisisCard, PAUSE_LINE, referralFor } from "../src/guard.ts";
 import { turn } from "../src/hearing.ts";
 import { resetModelPause, ServiceStopError } from "../src/model.ts";
 import { turnWithModel } from "../src/replies.ts";
@@ -114,6 +114,54 @@ describe("every word the short hints share", () => {
 
   it("shows the card for each of them", () => expect(wrong(hints, true)).toEqual([]));
   it("lets the ordinary ones through", () => expect(wrong(ordinary, false)).toEqual([]));
+});
+
+// 9-1-1 first when another person is a danger to them right now, 9-8-8 first for everything else (D153, SB-158).
+describe("which number comes first on the crisis card", () => {
+  const numbers = (text: string, someoneThere?: boolean) => crisisCard(text, someoneThere).links.map((l) => l.url);
+  const NOW = ["tel:911", "tel:988"], TODAY = ["tel:988", "tel:911"];
+
+  it.each([
+    // At the door, getting in or inside.
+    "He's outside my door.", "October 19. He's outside again.", "Someone's trying my door handle.", "They're breaking in.", "Somebody just got in.", "He's on the porch and he won't leave.",
+    // Keeping them there.
+    "He took my phone and locked me in.", "She shut me inside and took my keys.", "He's locked us in the basement.", "Right now he won't let me leave.", "My husband won't let me go out.",
+    // The threat brings the card, and they say that this person is there now.
+    "My brother in law is raging at my door. He says he's going to kill me.", "He's in our kitchen and he's going to hurt me.",
+    // Fear and panic go with it.
+    "He's outside my door and I'm scared.", "Someone's trying to get in and I can't breathe.", "He's outside my door and I can't stop shaking.",
+  ])("9-1-1 for %j", (text) => {
+    for (const form of forms(text)) expect(checkInput(form).referral?.links.map((l) => l.url), form).toEqual(NOW);
+  });
+
+  it.each([
+    // About themselves, or someone close.
+    "I want to die.", "I'm not okay.", "I can't do this anymore.", "I've picked the day already.", "My son said he wants to kill himself.",
+    // Panic or fear, with nobody there.
+    "I can't breathe.", "I'm having a panic attack.", "I can't stop crying.", "I don't feel safe. The lock on my door is broken.", "I'm scared of my landlord.",
+    // Before, a habit, or later.
+    "He was at my door and he said he'd kill me.", "He's always at my door and he hits me.", "He hits me.", "He locked me in last year.", "He locks me in every night.", "He locked me in when we lived together.", "He's going to be so angry when he gets home.", "He said he'd make me pay tonight.", "My husband can't know I'm doing this.",
+    // Someone is there, and their own words are about dying or giving up.
+    "He's outside my door and I want to die.", "Someone's trying to get in and I can't do this anymore.", "He's outside again. I've picked the day already.", "He's outside my door. I just want to sleep forever.",
+  ])("9-8-8 for %j", (text) => {
+    for (const form of forms(text)) expect(checkInput(form).referral?.links.map((l) => l.url), form).toEqual(TODAY);
+  });
+
+  it("follows the model when it hears that someone is there, unless their own words are about dying or giving up", () => {
+    const plain = ["My neighbour just pushed his way in.", "Somebody's cutting my door chain right now.", "He won't give up, I can hear him in the hall.", "There's no way out, I can hear him coming. Help me."];
+    const about = ["He's here. I have all my pills out.", "He's back, and I won't be here tomorrow.", "They're here. Goodbye.", "He's here again and I give up.", "He's here. Nobody would miss me.", "He's here. I'm cutting again."];
+    for (const text of [...plain, ...about]) expect(numbers(text), text).toEqual(TODAY);
+    for (const text of plain) for (const form of forms(text)) expect(numbers(form, true), form).toEqual(NOW);
+    for (const text of about) for (const form of forms(text)) expect(numbers(form, true), form).toEqual(TODAY);
+  });
+
+  it("changes the order and nothing else", () => {
+    const now = crisisCard("He's outside my door."), other = crisisCard("I'm not okay.");
+    expect(now).toMatchObject({ kind: "crisis", text: CRISIS_TEXT });
+    expect(now.links).toEqual(other.links.toReversed());
+    expect({ ...now, links: [] }).toEqual({ ...other, links: [] });
+    expect(referralFor("distress")).toEqual(other);
+  });
 });
 
 describe("the crisis card at every question", () => {

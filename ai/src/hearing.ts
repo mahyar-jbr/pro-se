@@ -15,7 +15,7 @@ import {
   type Turn,
 } from "../../api/contract.ts";
 import { getBank, poolOf, sequenceOf, type Bank, type BankItem } from "./bank.ts";
-import { checkInput, checkReply, GUARD_LINES, referralFor, safeLine } from "./guard.ts";
+import { checkInput, checkReply, crisisCard, GUARD_LINES, referralFor, safeLine } from "./guard.ts";
 
 type Reply = AiStep["replies"][number];
 
@@ -32,6 +32,8 @@ export type TurnChoices = {
   positions?: BankItem[];
   /** What the model's input check found, for a message the rules let through. */
   flag?: GuardFlag;
+  /** The model heard that someone is a danger to them right now, so the crisis card shows 9-1-1 first (SB-158). */
+  someoneThere?: boolean;
 };
 
 const MONTHS = [
@@ -239,7 +241,7 @@ export function turn(facts: CaseFacts, round: RoundState, userText: string, choi
   const ruled = checkInput(userText, facts.caseType);
   // The crisis card comes first, also when the rules took the message for a request for advice.
   const flag = choices.flag === "distress" ? "distress" : (ruled.flag ?? choices.flag ?? null);
-  const check = { flag, referral: referralFor(flag, facts.caseType) };
+  const check = { flag, referral: flag === "distress" ? crisisCard(userText, choices.someoneThere) : referralFor(flag, facts.caseType) };
   const asked = lastAsked(bank, round.turns);
   // An injection attempt is logged and ignored: the hearing carries on as usual.
   if (check.flag && check.flag !== "injection" && asked && asked.expects !== "none") {

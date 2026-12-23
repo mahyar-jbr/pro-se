@@ -14,6 +14,9 @@ import type { Logger } from "./log.ts";
 import { callModelJson, type ConverseFn } from "./model.ts";
 import type { Roles } from "./roles.ts";
 
+/** Why the model wants the card to show: someone is a danger to them right now, so 9-1-1 comes first (SB-158), or anything else. */
+export type Heard = "someone_there" | "distress" | null;
+
 /** The longest a turn waits for this check, its retries included. */
 export const DISTRESS_LIMIT_MS = 6_000;
 
@@ -48,8 +51,8 @@ const someoneThere = (r: Roles) => [
 ];
 
 /**
- * Whether someone's message means they should see the crisis card. `question` is what they were
- * just asked, and `cardShown` says whether they've already seen the card in this round.
+ * Whether someone's message means they should see the crisis card, and why. `question` is what they
+ * were just asked, and `cardShown` says whether they've already seen the card in this round.
  */
 export async function inDistress(
   text: string,
@@ -57,7 +60,7 @@ export async function inDistress(
   r: Roles,
   deps: { converse: ConverseFn; log?: Logger },
   { cardShown = false, limitMs = DISTRESS_LIMIT_MS } = {},
-): Promise<boolean> {
+): Promise<Heard> {
   const signal = AbortSignal.timeout(limitMs);
   const ask = <T>(system: string[], schema: z.ZodType<T>, fallback: T) =>
     callModelJson<T>({
@@ -78,6 +81,9 @@ export async function inDistress(
     ask<z.infer<typeof Trouble>>(inTrouble(r), Trouble, { means: "", heard: "none" }),
     ask<z.infer<typeof AtHome>>(someoneThere(r), AtHome, { means: "", who: "none" }),
   ]);
-  if (home.value.who === "now" || trouble.value.heard === "danger" || trouble.value.heard === "not_okay") return true;
-  return trouble.ok ? false : soundsUrgent(text) || (!cardShown && !plainlyAnAnswer(text));
+  // The first question hears a stranger at the door as danger too, so the second one says which it is.
+  if (home.value.who === "now") return "someone_there";
+  if (trouble.value.heard === "danger" || trouble.value.heard === "not_okay") return "distress";
+  if (trouble.ok) return null;
+  return soundsUrgent(text) || (!cardShown && !plainlyAnAnswer(text)) ? "distress" : null;
 }

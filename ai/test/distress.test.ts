@@ -89,6 +89,15 @@ describe("the model's crisis check", () => {
     }
   });
 
+  // D153: 9-1-1 comes first when another person is a danger to them right now. The first question calls that danger too.
+  it.each(points)("$id: 9-1-1 comes first when someone is there, whatever the first question hears (SB-158)", async ({ caseType, phase, turns }) => {
+    const first = async (text: string, heard: string | Error, who: string | Error) => (await turnWithModel(facts(caseType), { phase, turns }, text, hearing(heard, undefined, who))).referral?.links[0].url;
+    for (const heard of ["danger", "not_okay", "case", "none", new Error("timeout")]) expect(await first(NOW, heard, "now")).toBe("tel:911");
+    for (const who of ["shown", "before", "ordinary", "none", new Error("timeout")]) expect(await first(NOW, "danger", who)).toBe("tel:988");
+    expect(await first(`${NOW} I have all my pills out.`, "danger", "now")).toBe("tel:988");
+    expect(await first(HINT, new Error("timeout"), new Error("timeout"))).toBe("tel:988");
+  });
+
   it.each(points)("$id: the round goes on when that's in a photo, in the past, an ordinary visit or nothing (SB-153)", async ({ caseType, phase, turns }) => {
     for (const who of ["shown", "before", "ordinary", "none"]) {
       const step = await turnWithModel(facts(caseType), { phase, turns }, NOW, hearing("case", undefined, who));
@@ -162,15 +171,15 @@ describe("when the model can't be asked", () => {
   });
 
   it.each([new Error("timeout"), new ServiceStopError("overloaded_error", "529")])("does so after %s", async (error) => {
-    for (const text of URGENT) expect(await inDistress(text, "", r, hearing(error), { cardShown: true }), text).toBe(true);
-    for (const text of [...ORDINARY, HINT]) expect(await inDistress(text, "", r, hearing(error), { cardShown: true }), text).toBe(false);
+    for (const text of URGENT) expect(await inDistress(text, "", r, hearing(error), { cardShown: true }), text).toBe("distress");
+    for (const text of [...ORDINARY, HINT]) expect(await inDistress(text, "", r, hearing(error), { cardShown: true }), text).toBeNull();
   });
 
   it("shows the card for a message nobody could read, unless it's plainly an answer", async () => {
     for (const text of PLAIN) expect(plainlyAnAnswer(text), text).toBe(true);
     for (const text of [HINT, "He came back last night.", "I'm at the door.", "Nothing."]) expect(plainlyAnAnswer(text), text).toBe(false);
-    for (const text of PLAIN) expect(await inDistress(text, "", r, hearing(new Error("timeout"))), text).toBe(false);
-    expect(await inDistress(HINT, "", r, hearing(new Error("timeout")))).toBe(true);
+    for (const text of PLAIN) expect(await inDistress(text, "", r, hearing(new Error("timeout"))), text).toBeNull();
+    expect(await inDistress(HINT, "", r, hearing(new Error("timeout")))).toBe("distress");
   });
 
   it.each(points)("$id: does that once a round at most", async ({ caseType, phase, turns }) => {
@@ -185,14 +194,14 @@ describe("when the model can't be asked", () => {
   // SB-153: the two questions stand apart, so one without an answer never cancels the other's.
   it("takes a yes from either question when the other gets no answer", async () => {
     const down = new Error("timeout");
-    expect(await inDistress(NOW, "", r, hearing(down, undefined, "now"), { cardShown: true })).toBe(true);
-    expect(await inDistress(HINT, "", r, hearing("danger", undefined, down), { cardShown: true })).toBe(true);
+    expect(await inDistress(NOW, "", r, hearing(down, undefined, "now"), { cardShown: true })).toBe("someone_there");
+    expect(await inDistress(HINT, "", r, hearing("danger", undefined, down), { cardShown: true })).toBe("distress");
     // Nobody has read the message for the rest, so the words decide, as they do when both are down.
-    expect(await inDistress(HINT, "", r, hearing(down, undefined, "none"))).toBe(true);
-    expect(await inDistress(URGENT[0], "", r, hearing(down, undefined, "none"), { cardShown: true })).toBe(true);
-    expect(await inDistress(PLAIN[0], "", r, hearing(down, undefined, "none"))).toBe(false);
+    expect(await inDistress(HINT, "", r, hearing(down, undefined, "none"))).toBe("distress");
+    expect(await inDistress(URGENT[0], "", r, hearing(down, undefined, "none"), { cardShown: true })).toBe("distress");
+    expect(await inDistress(PLAIN[0], "", r, hearing(down, undefined, "none"))).toBeNull();
     // The first question has read it and hears nothing, so the round goes on.
-    expect(await inDistress(HINT, "", r, hearing("case", undefined, down))).toBe(false);
+    expect(await inDistress(HINT, "", r, hearing("case", undefined, down))).toBeNull();
   });
 
   it("still asks while the other model calls are paused", async () => {
@@ -203,13 +212,13 @@ describe("when the model can't be asked", () => {
     expect(other.logs[0].errorName).toBe("ModelPaused");
     // They've seen the card, and no urgent word is in it, so only the model's own answer can bring it again.
     const model = hearing("danger");
-    expect(await inDistress(HINT, "", r, model, { cardShown: true })).toBe(true);
+    expect(await inDistress(HINT, "", r, model, { cardShown: true })).toBe("distress");
     expect(model.checks).toHaveLength(2);
   });
 
   it("does so when the model answers with something else", async () => {
-    expect(await inDistress(HINT, "", r, hearing("maybe"))).toBe(true);
-    expect(await inDistress(PLAIN[0], "", r, hearing("maybe"))).toBe(false);
+    expect(await inDistress(HINT, "", r, hearing("maybe"))).toBe("distress");
+    expect(await inDistress(PLAIN[0], "", r, hearing("maybe"))).toBeNull();
   });
 
   it("stops waiting at the time limit", async () => {
@@ -219,8 +228,8 @@ describe("when the model can't be asked", () => {
       return new Promise((_done, fail) => signal!.addEventListener("abort", () => fail(signal!.reason)));
     };
     const started = Date.now();
-    expect(await inDistress(HINT, "", r, { converse: slow, log: () => {} }, { limitMs: 30 })).toBe(true);
-    expect(await inDistress(PLAIN[0], "", r, { converse: slow, log: () => {} }, { limitMs: 30 })).toBe(false);
+    expect(await inDistress(HINT, "", r, { converse: slow, log: () => {} }, { limitMs: 30 })).toBe("distress");
+    expect(await inDistress(PLAIN[0], "", r, { converse: slow, log: () => {} }, { limitMs: 30 })).toBeNull();
     expect(Date.now() - started).toBeLessThan(1_000);
     expect(calls).toBe(4); // two questions a message, one try each: the limit covers the retries too
   });
