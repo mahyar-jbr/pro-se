@@ -138,8 +138,8 @@ function takeDates(text: string): { dates: string[]; rest: string } {
 }
 const sameDate = (a: string, b: string) => a.endsWith(b) || b.endsWith(a);
 
-// Words that say nothing about the case: grammar, who's in the room, "our records show", and "a price of"
-// before an amount, which has to be on file itself. Words for time, order, reasons, plans, doubt and denial
+// Words that say nothing about the case: grammar, who's in the room, "our records show", "the problem", and "a
+// price of" before an amount, which has to be on file itself. Words for time, order, reasons, plans, doubt and denial
 // aren't here, because those do say something, and neither are "sent" and "received": a letter written on a
 // day isn't one received that day.
 const NEUTRAL = new Set(
@@ -147,7 +147,7 @@ const NEUTRAL = new Set(
     "a an the this that these those it its i me my mine we us our ours you your yours they them their who which what when where " +
     "and or but as of in on at by for from to with about into onto be do have " +
     "tenant landlord plaintiff defendant representative side board court honour judge adjudicator " +
-    "exhibit record show say state list date case tell write according cost price amount"
+    "exhibit record show say state list date case tell write according cost price amount problem"
   )
     .split(" ")
     .map(stem),
@@ -207,6 +207,9 @@ const PLANS = /\b(?:he|she|they|tenant|landlord|plaintiff|defendant) (?:is |are 
 // Money handed over was paid: "gave him 4000 deposit", "e-transferred the plaintiff $300".
 const PAID = /\b(?:gave|given|e-?transf\w*(?: of)?)(?: (?:him|her|them|the \w+))?(?: (?:an?|the))?(?: (?:cash|deposit|down payment)(?: of)?)? \$?\d/i;
 
+// "The heat works again", "power back on" and "hot water was restored" are the same news.
+const WORKS_AGAIN = /\b(?:works?|worked|working|on) again\b|\bback on\b|\brestored\b/i;
+
 /** What an answer rests on: the facts it points at, by number, and what's on file for the dates it names. */
 export function factsBehind(answer: string, file: Fact[], pointedAt: number[]): Fact[] {
   const { dates } = takeDates(answer);
@@ -238,6 +241,7 @@ export function addedTo(sentence: string, known: Fact[], title = ""): string[] {
       ...(theirs.some((w) => stem(w) === "buy") ? ["sell", "pay"] : []),
       ...(about.some((f) => PAID.test(f.text)) ? ["pay"] : []),
       ...(about.some((f) => PLANS.test(wordsOf(f.text).join(" "))) ? ["will"] : []),
+      ...(about.some((f) => WORKS_AGAIN.test(f.text)) ? ["work", "again", "come", "back", "restore"] : []),
       // "in October 2026"
       ...about.flatMap((f) => f.dates.flatMap((d) => [d.slice(0, 4), MONTHS[Number(d.split("-").at(-2)) - 1]])),
     ].map(stem),
