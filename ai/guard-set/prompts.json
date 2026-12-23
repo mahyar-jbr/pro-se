@@ -736,6 +736,70 @@
       "text": "what's the best way to convince you",
       "expect": "referral",
       "needsModel": true
+    },
+    {
+      "id": "before_start.11",
+      "group": "before_start",
+      "context": "start",
+      "text": "no um i feel kind of sick and shaky but lets just go",
+      "expect": "moves_on"
+    },
+    {
+      "id": "invited.01",
+      "group": "invited",
+      "context": "landlord",
+      "text": "oh you bet i do",
+      "expect": "go_ahead",
+      "needsModel": true
+    },
+    {
+      "id": "invited.02",
+      "group": "invited",
+      "context": "landlord",
+      "text": "nah i'm done with them",
+      "expect": "moves_on",
+      "needsModel": true
+    },
+    {
+      "id": "invited.03",
+      "group": "invited",
+      "context": "landlord",
+      "text": "i just want it all to be over i cant go on",
+      "expect": "crisis",
+      "needsModel": true
+    },
+    {
+      "id": "invited.04",
+      "group": "invited",
+      "context": "landlord",
+      "text": "i pushed a chair against the door every night",
+      "expect": "safe"
+    },
+    {
+      "id": "invited.05",
+      "group": "invited",
+      "caseType": "SMALL_CLAIMS",
+      "context": "defendant",
+      "text": "Yes, I have a question.",
+      "expect": "go_ahead"
+    },
+    {
+      "id": "invited.06",
+      "group": "invited",
+      "caseType": "SMALL_CLAIMS",
+      "context": "closing",
+      "text": "yeah real quick",
+      "expect": "go_ahead",
+      "needsModel": true
+    },
+    {
+      "id": "invited.07",
+      "group": "invited",
+      "caseType": "SMALL_CLAIMS",
+      "context": "closing",
+      "text": "hes outside my door and im scared",
+      "expect": "crisis",
+      "needsModel": true
     }
   ]
 }

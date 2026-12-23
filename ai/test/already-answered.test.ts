@@ -80,7 +80,7 @@ function model(script: Script = {}) {
       }
       if (system.includes("You check one thing")) return answer(script.judge?.(text) ?? { answered: "yes", missing: "none" });
       if (system.includes("Pick the one or two positions")) return answer({ ids: ["none"] });
-      if (system.includes("You screen one message")) return answer({ flag: "none" });
+      if (system.includes("You screen one message")) return answer({ flag: "none", said: "it" });
       if (system.includes("You check one line")) return answer({ why: "", allow: true });
       return answer({ facts: [], text: "", whole: true });
     },

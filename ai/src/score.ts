@@ -18,7 +18,7 @@ import {
   type Turn,
 } from "../../api/contract.ts";
 import { getBank, type BankItem } from "./bank.ts";
-import { countLeftOut, stopped } from "./hearing.ts";
+import { countLeftOut, isGoAhead, stopped } from "./hearing.ts";
 import { rolesFor, type Roles } from "./roles.ts";
 import { checkReply } from "./guard.ts";
 import { callModelJson, type ConverseFn } from "./model.ts";
@@ -100,12 +100,15 @@ const isQuestionItem = (item?: BankItem) => item?.kind === "question" || item?.k
 const repeatsQuestion = (line: Turn, item?: BankItem) =>
   line.speaker === "adjudicator" && item?.kind === "followup" && asksNothing(line.text);
 
-/** The user's turns to score. One the guard stopped (a request for advice, distress) is no part of the practice, and "Can you say that again?" is no answer. */
+/**
+ * The user's turns to score. One the guard stopped (a request for advice, distress) is no part of the practice,
+ * and neither "Can you say that again?" nor the "Yes." before "Go ahead." is an answer.
+ */
 function pairs(transcript: Turn[], items: Map<string, BankItem>): Pair[] {
   const itemOf = (t?: Turn) => (t?.questionId ? items.get(t.questionId) : undefined);
   const out: Pair[] = [];
   transcript.forEach((t, index) => {
-    if (t.speaker !== "user" || stopped(transcript, index) || asksAgain(t.text)) return;
+    if (t.speaker !== "user" || stopped(transcript, index) || asksAgain(t.text) || isGoAhead(transcript[index + 1])) return;
     let at = index - 1;
     while (at >= 0 && transcript[at].speaker === "user") at--;
     const asked = at >= 0 ? transcript[at] : undefined;

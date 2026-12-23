@@ -16,6 +16,7 @@ type Item = {
   answeredBy?: string;
   insteadOf?: string;
   repliesTo?: string;
+  invites?: boolean;
   text: string;
   slots: Record<string, string>;
   fallback?: string;
@@ -143,9 +144,20 @@ for (const item of bank.items) {
   if (item.kind !== "aside" || item.speaker !== "adjudicator" || to?.kind !== "question" || to.speaker !== "adjudicator" || to.phase !== item.phase)
     fail(`${item.id}: repliesTo must name the adjudicator's question it follows, in the same part`);
 }
+const asksIfTheyHaveOne = (i: Item) => i.expects === "question" || (i.phase === "procedure" && i.expects === "answer");
 for (const item of sequence)
   if (item.phase === "procedure" && item.expects === "answer" && bank.items.filter((i) => i.repliesTo === item.id).length !== 1)
     fail(`${item.id}: needs exactly one line for when they do have a question (repliesTo)`);
+
+// Someone invited to speak may just say "Yes.", and there's one line for that: "Go ahead."
+for (const item of bank.items) {
+  if (item.invites !== undefined && !(item.invites === true && item.kind === "question" && item.speaker === "adjudicator"))
+    fail(`${item.id}: only the adjudicator's questions can invite the person to speak (invites)`);
+  if (item.kind === "question" && asksIfTheyHaveOne(item) && !item.invites) fail(`${item.id}: asks if they have a question, so it needs invites`);
+}
+const goAhead = bank.items.filter((i) => i.id.endsWith(".followup.go_ahead"));
+if (goAhead.length !== 1 || goAhead[0].speaker !== "adjudicator" || goAhead[0].text.includes("?"))
+  fail("the bank needs exactly one go_ahead followup, the adjudicator's, that asks nothing itself");
 
 if (problems.length) {
   console.error(`${file}: ${problems.length} problem(s)\n- ${problems.join("\n- ")}`);
