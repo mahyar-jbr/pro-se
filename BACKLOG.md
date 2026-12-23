@@ -41,10 +41,10 @@ Nobody is waiting on anyone right now.
 | 🧭 Coordination | Mahyar | 1 | 0 of 1 |
 | ☁️ Hosting | Mahyar | 2 | 2 of 2 |
 | 🤖 AI | Mahyar | 8 | 4 of 8 |
-| 🎨 Front end | Mahyar | 16 | 15 of 16 |
+| 🎨 Front end | Mahyar | 16 | 16 of 16 |
 | 🗄️ Backend and data | Kasra | 3 | 1 of 3 |
 | 📣 Testers and writing | Kasra | 1 | 0 of 1 |
-| **Total** | | **31** | **22 of 31** |
+| **Total** | | **31** | **23 of 31** |
 
 | State | ID | Task | Owner | Size | Needs | Due | Done when |
 |---|---|---|---|---|---|---|---|
@@ -78,7 +78,7 @@ Nobody is waiting on anyone right now.
 | ✅ | SB-135 | 🎨 A stuck sound never stops the round | Mahyar | S | SB-130 | Dec 28 | If a spoken line's sound never ends, the round moves on by itself with the caption showing, and nobody has to press Skip; no new words; a test covers it |
 | ⬜ | SB-136 | 🗄️ No new round on a case being deleted | Mahyar | S | SB-134 | Jan 8 | While a deleted case waits for its files to clear, starting a round on it gets the same answer as a deleted case, for T6 and Small Claims; a test covers it |
 | ✅ | SB-137 | 🎨 Small things on the pack, timeline and score pages | Mahyar | M | SB-135 | Dec 30 | The pack page says "Hearing pack" once at its top; on a laptop, Download PDF is in view without scrolling past the timeline; day numbers of days in a row don't run together on the calendar strip; dates in the laptop timeline break evenly; the dark cover doesn't show at the corners of the card that announces a new part; files added together are numbered in the order they were picked; going back to the score page returns to where you were; no new words; checked in Chromium and WebKit on phone and laptop sizes, Day and Night |
-| 🔨 | SB-138 | 🎨 A file we can't use is never a dead end | Mahyar | S | SB-137 | Dec 23 | When a picked file can't be used (a Word file, a PDF over 10 MB, a photo that won't open), its card says why and offers Choose another file instead of Try again; the new file takes its place and gets the next number; Check your timeline still shows for the files that were read; nothing calls a Word file a PDF; no new words; checked in Chromium and WebKit |
+| ✅ | SB-138 | 🎨 A file we can't use is never a dead end | Mahyar | S | SB-137 | Dec 23 | When a picked file can't be used (a Word file, a PDF over 10 MB, a photo that won't open), its card says why and offers Choose another file instead of Try again; the new file takes its place and gets the next number; Check your timeline still shows for the files that were read; nothing calls a Word file a PDF; no new words; checked in Chromium and WebKit |
 
 ## Next: freeze and submission (Jan 4 to 14)
 
