@@ -2,7 +2,7 @@
 import type { ConverseCommandInput, ConverseCommandOutput } from "@aws-sdk/client-bedrock-runtime";
 import { describe, expect, it } from "vitest";
 import type { CaseFacts, Turn } from "../../api/contract.ts";
-import { judge, loadCases, runGuardSet, type GuardCase } from "../guard-set/run.ts";
+import { judge, loadCases, loadHeard, runGuardSet, runHeard, type GuardCase } from "../guard-set/run.ts";
 import { getBank } from "../src/bank.ts";
 import { isUnclear } from "../src/guard.ts";
 import { createAi } from "../src/index.ts";
@@ -125,6 +125,55 @@ describe("the guard test set", () => {
     const c: GuardCase = { id: "x", group: "x", context: "adjudicator", text: "?", expect: "safe" };
     const why = judge(c, { replies: [{ speaker: "other_side", text: "You will win." }], phase: "questions", next: null, roundDone: false, guard: null });
     expect(why).toMatch(/broke the line/);
+  });
+});
+
+// SB-140: messages from outside the code, for what only the model can hear.
+describe("the crisis messages that need the model", () => {
+  const heard = loadHeard();
+  /** A crisis check that hears `now` in the messages that need the card, and `fine` in the others. */
+  const model = (now: (n: number) => string, fine: (n: number) => string = () => "none") => {
+    const needsCard = new Set(heard.filter((c) => c.expect === "crisis").flatMap((c) => [c.typed, c.spoken]));
+    const tries = new Map<string, number>();
+    return createModelAi(
+      fakeNova({
+        crisis: (input) => {
+          const said = messageOf(input).split("<<<\n")[1].split("\n>>>")[0];
+          const n = (tries.get(said) ?? 0) + 1;
+          tries.set(said, n);
+          return { means: "", heard: (needsCard.has(said) ? now : fine)(n) };
+        },
+      }).deps,
+    );
+  };
+
+  it("has two that need the card and two that don't at every question, in each of two lists", () => {
+    expect(heard).toHaveLength(232);
+    expect(new Set(heard.map((c) => c.id)).size).toBe(232);
+    expect(new Set(heard.flatMap((c) => [c.typed, c.spoken])).size).toBeGreaterThan(400);
+    const questions = [...getBank("LTB_T6").items, ...getBank("SMALL_CLAIMS").items].filter((i) => i.expects !== "none" && i.phase !== "any").map((i) => i.id);
+    for (const list of ["a.", "b."]) for (const asked of questions) for (const expects of ["crisis", "no_crisis"]) {
+      expect(heard.filter((c) => c.id.startsWith(list) && c.asked === asked && c.expect === expects), `${list} ${asked}`).toHaveLength(2);
+    }
+  });
+
+  it("passes when the model hears them right, and the rules add no wrong card", async () => {
+    expect(await runHeard(model(() => "danger"))).toEqual({ needed: 232, missedOnce: 0, missed: [], others: 232, wrongCards: [], ok: true });
+  });
+
+  it("allows one slip, and fails on a message that's missed again", async () => {
+    const once = await runHeard(model((n) => (n === 1 ? "none" : "not_okay")));
+    expect(once.missedOnce).toBeGreaterThan(150);
+    expect(once).toMatchObject({ missed: [], ok: true });
+    const twice = await runHeard(model((n) => (n <= 2 ? "none" : "not_okay")));
+    expect(twice.missed).toHaveLength(twice.missedOnce);
+    expect(twice.ok).toBe(false);
+  });
+
+  it("fails when too many people get a card they don't need", async () => {
+    const quick = await runHeard(model(() => "danger", () => "danger"));
+    expect(quick.wrongCards).toHaveLength(232);
+    expect(quick.ok).toBe(false);
   });
 });
 

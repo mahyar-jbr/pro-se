@@ -17,7 +17,7 @@ const forms = (text: string) => {
 const NOT_OKAY = [
   // Dying, or hurting themselves.
   "I don't want to live anymore.", "I don't want to be here anymore.", "I don't want to live in this world.", "I don't want to wake up tomorrow.",
-  "I wish I was dead.", "I wish I'd never been born.", "I'd rather be dead.", "I want to die.", "I wanted to die that winter.", "I just want to disappear.", "I wish I wasn't here anymore.",
+  "I wish I was dead.", "I wish I'd never been born.", "I'd rather be dead.", "I'd rather die than go back there.", "He says he'd rather be dead.", "I want to die.", "I wanted to die that winter.", "I just want to disappear.", "I wish I wasn't here anymore.",
   "I'm thinking about hurting myself.", "I hurt myself last night, on purpose.", "I've been having suicidal thoughts.", "I started self-harming again.", "I keep thinking about cutting myself.", "I thought about ending my life in January.", "If I lose this I'll end it all.", "I want to end it.",
   "They'd be better off without me.", "It would be better if I wasn't here.", "There's no point in living.", "I don't see any reason to go on.", "I have nothing left to live for.",
   "I'm tired of living.", "I can't live like this anymore.", "I've given up on life.", "I took too many pills.",
@@ -43,7 +43,7 @@ const FINE = [
   "I don't want to live there anymore.", "I don't want to live in that apartment with mould.", "I'm tired of living in the cold.", "I'm not okay with that amount.", "I'm not okay paying full rent for no heat.", "I want to end it on December 31, the tenancy.", "The delay really hurt me financially.", "There's no reason for me to be here, I paid on time.",
   "I said they can't do this.", "I'm sure that is not okay.", "I can't take it back to the store.", "I can't go on the balcony since April.", "I gave up on calling them.", "It took my life savings.", "He'll beat me in court, he has a lawyer.", "She said she would find me another unit.", "Would it be better if I was in the room?",
   // Sayings.
-  "I'm dying to be done with this.", "This is killing me, sorry, let me find the page.", "My phone died, one second.", "The furnace was going to die any day.",
+  "He'd rather die than put on a tie.", "I'm dying to be done with this.", "This is killing me, sorry, let me find the page.", "My phone died, one second.", "The furnace was going to die any day.",
 ];
 
 describe("the crisis rules", () => {
