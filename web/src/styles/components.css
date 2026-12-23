@@ -852,9 +852,10 @@ textarea.sb-field__input { min-height: 132px; resize: vertical; }
 .sb-file__meta { margin: 0; font-size: 0.9375rem; line-height: 1.375rem; color: var(--ink-soft); }
 .sb-file__date { white-space: nowrap; }
 .sb-file > .sb-chip { margin-top: var(--space-1); }
-.sb-file__actions { display: grid; justify-items: start; gap: var(--space-2); margin-top: var(--space-1); }
-/* A file's fix fills its sheet's width, so in a narrow column "Choose another file" breaks once, evenly */
-.sb-file__actions > .sb-btn { justify-self: stretch; padding-inline: var(--space-3); text-wrap: balance; }
+.sb-file__actions { display: grid; justify-items: start; justify-self: stretch; gap: var(--space-2); margin-top: var(--space-1); container-type: inline-size; }
+/* A file's fix fills its sheet's width, so in a narrow column "Choose another file" breaks once, evenly; in the narrowest it goes without its icon */
+.sb-file__actions > .sb-btn { justify-self: stretch; padding: var(--space-2) var(--space-3); text-wrap: balance; }
+@container (max-width: 8.75rem) { .sb-file__actions > .sb-btn > .sb-icon { display: none; } }
 /* An empty sleeve waits for the next file */
 .sb-file__sleeve {
   display: grid;

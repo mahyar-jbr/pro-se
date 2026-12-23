@@ -10,9 +10,9 @@ import type { CaseRes, Exhibit, ExhibitFailReason, UploadUrlReq } from "../../..
 import { LIMITS, UPLOAD_TYPES } from "../../../api/contract";
 import { ApiRequestError, MESSAGES, api, uploadFile } from "../api/client";
 import { mediumDay } from "../lib/dates";
-import { FileProblem, fileSha256, prepareFile } from "../lib/photos";
+import { FileProblem, fileKind, fileSha256, prepareFile } from "../lib/photos";
 import { Button, ButtonLink } from "./Button";
-import { ExhibitItem, ExhibitList, docKind, exhibitLook } from "./casebits";
+import { ExhibitItem, ExhibitList, exhibitLook } from "./casebits";
 import { EmptyState, Notice } from "./notices";
 import { ActionList, Sheet } from "./overlays";
 
@@ -38,10 +38,12 @@ type Item = {
   replace?: UploadUrlReq["replace"];
   /** Why the exhibit this file replaces failed, shown again if the server refuses the replacement. */
   replacing?: ExhibitFailReason;
+  /** The file itself is the problem, so trying it again can't help. */
   chooseAnotherFile?: boolean;
 };
 
-type ReplacementTarget = { id: string; number: number; reason?: ExhibitFailReason; row: string };
+/** The row another file takes over, and its exhibit, if the file that failed there got as far as a number. */
+type ReplacementTarget = { row: string; exhibit?: { id: string; number: number; reason?: ExhibitFailReason } };
 
 const messageOf = (e: unknown) => (e instanceof FileProblem || e instanceof ApiRequestError ? e.message : MESSAGES.server);
 
@@ -58,6 +60,10 @@ function readFailure(reason?: ExhibitFailReason): string {
 function needsAnotherFile(reason?: ExhibitFailReason): boolean {
   return reason === "too_many_pages" || reason === "unreadable";
 }
+
+const wantsAnotherFile = (it: Item) => Boolean(it.chooseAnotherFile) || needsAnotherFile(it.failReason);
+
+const FULL = "This case already has 10 files, the most it can hold.";
 
 const ITEM_STATUS: Record<Item["step"], { tone: "neutral" | "working" | "done" | "alert"; text: string }> = {
   waiting: { tone: "neutral", text: "Waiting" },
@@ -86,7 +92,7 @@ export function EvidencePanel(props: {
   const photoRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const replacementRef = useRef<HTMLInputElement>(null);
-  const replacementTarget = useRef<{ exhibit: ReplacementTarget; row: HTMLElement | null } | null>(null);
+  const replacementTarget = useRef<{ target: ReplacementTarget; row: HTMLElement | null } | null>(null);
   const running = useRef(0);
   const queue = useRef<string[]>([]);
   /** Settles once every file started so far has its exhibit number, or has failed to get one. */
@@ -146,8 +152,8 @@ export function EvidencePanel(props: {
       patch(key, { step: "done", prepared: undefined, exhibitNumber: read.exhibit.number, title: read.exhibit.title });
       setAnnouncement(`${item.name} added as Exhibit ${read.exhibit.number}.`);
     } catch (e) {
-      const chooseAnotherFile = Boolean(item.replace && !uploaded && (e instanceof FileProblem ||
-        (e instanceof ApiRequestError && (e.status === 400 || e.status === 409 || e.status === 413))));
+      const chooseAnotherFile = e instanceof FileProblem || Boolean(item.replace && !uploaded &&
+        e instanceof ApiRequestError && (e.status === 400 || e.status === 409 || e.status === 413));
       // A refused replacement, most often the same file picked again, shows the exhibit's own reason again.
       const refused = chooseAnotherFile && e instanceof ApiRequestError && e.status === 409;
       patch(key, refused
@@ -193,7 +199,7 @@ export function EvidencePanel(props: {
     const files = Array.from(list);
     if (files.length === 0) return;
     if (files.length > room) {
-      setLimitError(room <= 0 ? "This case already has 10 files, the most it can hold." : `A case holds up to 10 files. You can add ${room} more.`);
+      setLimitError(room <= 0 ? FULL : `A case holds up to 10 files. You can add ${room} more.`);
       return;
     }
     setLimitError(null);
@@ -222,13 +228,15 @@ export function EvidencePanel(props: {
     replacementTarget.current = null;
     e.target.value = "";
     if (!picked || !file) return;
-    const { exhibit: target, row } = picked;
-    const item: Item = { key: crypto.randomUUID(), row: target.row, file, name: file.name, step: "waiting", progress: 0,
-      exhibitId: target.id, exhibitNumber: target.number, replacing: target.reason,
-      replace: { exhibitId: target.id, requestId: crypto.randomUUID() } };
+    const { target: { row: rowKey, exhibit }, row } = picked;
+    if (!exhibit && room <= 0) return setLimitError(FULL); // a file that never got a number holds no slot
+    const item: Item = { key: crypto.randomUUID(), row: rowKey, file, name: file.name, step: "waiting", progress: 0,
+      ...(exhibit ? { exhibitId: exhibit.id, exhibitNumber: exhibit.number, replacing: exhibit.reason,
+        replace: { exhibitId: exhibit.id, requestId: crypto.randomUUID() } } : {}) };
     // The new file takes the old one's place in the list, even while other files are still on their way
-    const at = itemsRef.current.findIndex((it) => it.exhibitId === target.id);
-    const others = itemsRef.current.filter((it) => it.exhibitId !== target.id);
+    const old = (it: Item) => (exhibit ? it.exhibitId === exhibit.id : it.row === rowKey);
+    const at = itemsRef.current.findIndex(old);
+    const others = itemsRef.current.filter((it) => !old(it));
     itemsRef.current = at < 0 ? [...others, item] : [...others.slice(0, at), item, ...others.slice(at)];
     setItems(itemsRef.current);
     setLimitError(null);
@@ -253,9 +261,9 @@ export function EvidencePanel(props: {
   const live = new Map(items.filter((it) => it.exhibitId).map((it) => [it.exhibitId!, it]));
   const unlisted = items.filter((it) => !it.exhibitId || !existingIds.has(it.exhibitId));
   const readyForTimeline = items.some((it) => it.step === "done") &&
-    items.every((it) => it.step === "done" || (it.step === "failed" && needsAnotherFile(it.failReason)));
+    items.every((it) => it.step === "done" || (it.step === "failed" && wantsAnotherFile(it)));
 
-  function failureAction(file: string, retry: () => void, choose: boolean, target?: ReplacementTarget, reading = false) {
+  function failureAction(file: string, retry: () => void, choose: boolean, target: ReplacementTarget, reading = false) {
     const label = choose ? "Choose another file" : "Try again";
     const Icon = choose ? FileText : RotateCcw;
     return (
@@ -268,13 +276,13 @@ export function EvidencePanel(props: {
           if (!choose) {
             row?.focus();
             retry();
-          } else if (target) {
-            replacementTarget.current = { exhibit: target, row };
+          } else {
+            replacementTarget.current = { target, row };
             replacementRef.current?.click();
           }
         }}
         aria-label={`${label} for ${file}`}
-        disabled={reading || (choose && !target)}
+        disabled={reading}
       >
         {label}
       </Button>
@@ -310,7 +318,7 @@ export function EvidencePanel(props: {
             : {
                 text: reading ? undefined : attempt?.message ?? (reason ? readFailure(reason) : failed ? undefined : "Not read yet"),
                 action: failureAction(`exhibit ${x.number}`, () => void retryStuck(x), needsAnotherFile(reason),
-                  { id: x.id, number: x.number, reason, row }, reading),
+                  { row, exhibit: { id: x.id, number: x.number, reason } }, reading),
               }
         }
       />
@@ -323,15 +331,15 @@ export function EvidencePanel(props: {
         key={it.row}
         focusable
         number={number}
-        kind={docKind(it.name)}
+        kind={fileKind(it.file)}
         title={it.title ?? it.name}
         status={it.step === "failed" && it.uploaded ? { tone: "alert", text: "Couldn't read" } : ITEM_STATUS[it.step]}
         state={it.step === "failed" ? "failed" : it.step === "reading" ? "reading" : it.step === "done" ? undefined : "uploading"}
         fresh
         failed={it.step === "failed" ? {
           text: it.message ?? MESSAGES.server,
-          action: failureAction(it.name, () => enqueue([it.key]), needsAnotherFile(it.failReason) || Boolean(it.chooseAnotherFile),
-            it.exhibitId && number ? { id: it.exhibitId, number, reason: it.failReason ?? it.replacing, row: it.row } : undefined),
+          action: failureAction(it.name, () => enqueue([it.key]), wantsAnotherFile(it),
+            { row: it.row, exhibit: it.exhibitId && number ? { id: it.exhibitId, number, reason: it.failReason ?? it.replacing } : undefined }),
         } : undefined}
       >
         {it.step === "uploading" && <progress className="sb-file__bar" max={1} value={it.progress} aria-label={`Uploading ${it.name}`} />}

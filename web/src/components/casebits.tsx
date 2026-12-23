@@ -228,7 +228,7 @@ function DocSheet(props: { kind: DocKind; src?: string }) {
 }
 
 /** What a file looks like from its name or link: a PDF, a screenshot (PNG), or a photo. */
-export function docKind(nameOrUrl: string | undefined): DocKind {
+function docKind(nameOrUrl: string | undefined): DocKind {
   const name = nameOrUrl ?? "";
   if (/\.png(\?|$)/i.test(name)) return "screenshot";
   return /\.(jpe?g|webp|heic|gif)(\?|$)/i.test(name) ? "photo" : "pdf";
@@ -263,7 +263,8 @@ export function exhibitLook(x: Pick<Exhibit, "fileUrl" | "title" | "contentType"
  */
 export function ExhibitItem(props: {
   number?: number;
-  kind: DocKind;
+  /** Left out for a file of a kind we don't take: it's drawn as a page, and nothing calls it a PDF. */
+  kind?: DocKind;
   /** The file's own picture, if it has one. */
   thumb?: string;
   title: string;
@@ -284,18 +285,20 @@ export function ExhibitItem(props: {
       className={["sb-file", props.state && `sb-file--${props.state}`, props.fresh && "sb-file--fresh"].filter(Boolean).join(" ")}
       tabIndex={props.focusable ? -1 : undefined}
     >
-      <DocSheet kind={props.kind} src={props.thumb} />
+      <DocSheet kind={props.kind ?? "pdf"} src={props.thumb} />
       {props.number !== undefined && <span className="exhibit-tab sb-file__sticker">Exhibit {props.number}</span>}
       <p className="sb-file__title">{props.title}</p>
-      <p className="sb-file__meta">
-        {KIND_WORDS[props.kind]}
-        {/* The date stays in one piece: "Nov 10, 2026" never breaks after "Nov" */}
-        {props.meta && (
-          <>
-            , <span className="sb-file__date">{props.meta}</span>
-          </>
-        )}
-      </p>
+      {props.kind && (
+        <p className="sb-file__meta">
+          {KIND_WORDS[props.kind]}
+          {/* The date stays in one piece: "Nov 10, 2026" never breaks after "Nov" */}
+          {props.meta && (
+            <>
+              , <span className="sb-file__date">{props.meta}</span>
+            </>
+          )}
+        </p>
+      )}
       <StatusChip tone={props.status.tone}>{props.status.text}</StatusChip>
       {props.children}
       {props.failed && (
