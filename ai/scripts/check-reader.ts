@@ -1,6 +1,6 @@
 // Reads the six sample files with the live model and checks them against the hand-checked
 // seed: the document dates match, every event date the seed has is found, the hydro
-// bill's account number comes out [hidden], and each read takes under 10 s.
+// bill's account number doesn't come out, and each read takes under 10 s.
 // The reader's output is only compared with the seed, never written into it.
 // Needs AWS credentials and the files in web/public/sample/. From the ai/ folder:
 //   node scripts/check-reader.ts
@@ -28,7 +28,9 @@ for (const ex of seed.exhibits) {
   if (ex.date && out.date !== ex.date) problems.push(`date ${out.date} instead of ${ex.date}`);
   const seedDates = seed.events.filter((e) => e.exhibitNumber === ex.number).map((e) => e.date);
   for (const d of seedDates) if (!out.events.some((e) => e.date === d)) problems.push(`missed the event on ${d}`);
-  if (ex.maskedText.includes("[hidden]") && !out.maskedText.includes("[hidden]")) problems.push("didn't hide the account number");
+  // The hydro bill shows an account number. Nothing we keep may hold it.
+  const kept = [out.title, out.summary, ...out.events.map((e) => e.what)].join("\n").replace(/\d{4}-\d{2}-\d{2}/g, "");
+  if (/\d(?:[ -]?\d){7}/.test(kept)) problems.push("showed a long number");
   if (problems.length) failed++;
   console.log(`Exhibit ${ex.number} (${seconds.toFixed(1)} s): ${problems.length ? problems.join("; ") : "OK"}`);
 }
