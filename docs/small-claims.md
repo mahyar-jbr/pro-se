@@ -39,7 +39,7 @@ The contract already has the case type `SMALL_CLAIMS`. Every field below is opti
 | `details.plaintiffName` | The user's name, or their company's, as on the claim | Roll call |
 | `details.defendantName` | The person or company sued, as on the claim | Roll call and the defendant's lines |
 | `hearingDate` | The trial date | The countdown and the pack, as in T6 |
-| `timeline.first.date`, `timeline.last.date` | The earliest and latest approved events | The defendant's positions, as in T6 |
+| `timeline.told.date` | The day an approved event says the defendant was first told about the problem. When none does, the line names no date | The defendant's positions, as in T6 |
 | `exhibit.withoutDate`, `exhibit.withoutMaker` | An exhibit whose date, or whose maker, the user hasn't given yet | The deputy judge's exhibit questions, as in T6 |
 
 There is no amount field. The user says the amount, or the goods they want back, in their own words when the deputy judge asks. Pro Se never suggests, checks or works out an amount.
