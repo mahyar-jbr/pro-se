@@ -93,7 +93,7 @@ The adjudicator's questions come from a fixed bank built on public LTB guides (T
 | **Clarity, not case strength** | The score checks only dates, exhibit numbers, answers and time, and every score card says *How clearly you spoke, not how strong your case is.* |
 | **Private by default** | You agree to how we handle your files before any upload, your files are private to you, account and card numbers are hidden, and everything is deleted after 30 days or as soon as you tap **Delete my case**. |
 
-A guard checks every message in both directions. A set of 129 test prompts runs on every change, and 232 more messages test the crisis card with the live model before each deploy. A failure in either stops the change from going live.
+A guard checks every message in both directions. A set of 129 test prompts runs on every change, and 316 more messages test the crisis card with the live model before each deploy. A failure in either stops the change from going live.
 
 ## How it's built
 
@@ -154,14 +154,14 @@ Gen 3 is new, so we checked every detail we rely on against the official docs on
 | Item | Monthly (estimate) |
 |---|---|
 | Claude Haiku 5.5, 240 to 900 practice rounds and their files | $0.60 to $3.90 |
-| Claude Haiku 5.5, the live guard set on every push to `main`, while we build (to Jan 14) | $11 to $20 |
+| Claude Haiku 5.5, the live guard set on every push to `main` that changes more than docs, while we build (to Jan 14) | $13 to $23 |
 | Amazon Polly, the two voices for those rounds and our testing (daily caps keep it under $15) | $1 to $15 |
 | S3 storage and uploads | $0 to $1 |
 | Lambda and EventBridge (the API and one nightly call fit the free tier) | $0 |
 | Amplify Gen 3, Basic plan | $0 |
-| **Total** | **$12.60 to $39.90 while we build, $1.60 to $19.90 after** |
+| **Total** | **$14.60 to $42.90 while we build, $1.60 to $19.90 after** |
 
-We measured the costs below from our own logs, which hold token counts, timings and characters, never what anyone says. From Dec 12 to Dec 20, before any outside tester practised, the live app scored 22 practice rounds. At Claude Haiku 5.5's price with US-only inference ($0.11 per million input tokens and $0.55 per million output tokens), their AI cost 0.11 cents a round on average, score included. A turn that asks Claude costs about 0.008 cents and a score about 0.03 cents, so even a full round of 20 answers that all ask Claude cost at most about 0.19 cents. Since Dec 22, Claude also reads every answer for signs that someone isn't okay or isn't safe. That adds about 0.01 cents an answer and brings a round to about 0.23 cents on average and 0.42 cents at most. Reading one file into events costs about 0.035 cents (20 fictional files on dev), so a full case of 10 files costs about 0.35 cents. At 240 to 900 rounds a month, that's about $0.55 to $3.78, plus a few cents for reading files. Every push to `main` first plays the 129 guard prompts, 3 times each, and the 232 crisis messages against the live model, for about 9.5 cents, and only then can CI deploy; at our 4 to 7 pushes a day, that's about $11 to $20 a month. If guests hit our daily cap of 200 rounds every day, guest rounds would cost at most about 84 cents a day, and our Anthropic workspace has a $50 monthly spend limit.
+We measured the costs below from our own logs, which hold token counts, timings and characters, never what anyone says. From Dec 12 to Dec 20, before any outside tester practised, the live app scored 22 practice rounds. At Claude Haiku 5.5's price with US-only inference ($0.11 per million input tokens and $0.55 per million output tokens), their AI cost 0.11 cents a round on average, score included. A turn that asks Claude costs about 0.008 cents and a score about 0.03 cents, so even a full round of 20 answers that all ask Claude cost at most about 0.19 cents. Since Dec 23, Claude also reads every answer for signs that someone isn't okay or isn't safe. That adds about 0.01 cents an answer and brings a round to about 0.23 cents on average and 0.42 cents at most. Reading one file into events costs about 0.035 cents (20 fictional files on dev), so a full case of 10 files costs about 0.35 cents. At 240 to 900 rounds a month, that's about $0.55 to $3.78, plus a few cents for reading files. Every push to `main` that changes more than docs first plays the 129 guard prompts, 3 times each, and the 316 crisis messages against the live model, for about 10.9 cents, and only then can CI deploy; at 4 to 7 of those a day, that's about $13 to $23 a month. If guests hit our daily cap of 200 rounds every day, guest rounds would cost at most about 84 cents a day, and our Anthropic workspace has a $50 monthly spend limit.
 
 The voices cost $30 per million characters. The 96 shared lines (57 for the LTB, 39 for Small Claims) were made once, for about 19 cents. In a sample round, almost every line is one of those sound files on the site. Polly reads only the lines made for your round: mostly the landlord's representative's answers to your questions, which Claude words. On the live app those answers averaged 178 characters, about half a cent each (19 lines, Dec 12 to 20), so a sample round uses about half a cent of voice for each question you ask. A round of your own case also has Polly read the up to 4 lines with your file number, address, landlord's name or dates, about 300 characters, so it uses about 1 to 2 cents in all. We worked that one out from the question bank, because the live app has no test accounts. A daily cap of 14,000 characters in production and 2,000 on dev keeps the voices under $15 a month, all paid from our AWS credit; past it, your device's own voice reads.
 
@@ -178,7 +178,7 @@ Measured from the same logs, before any outside tester practised.
 | Time to a reply | Half took under 0.8 seconds on our server, and 95% under 2.2 seconds | Server timings for 60 turns in four rounds on dev on Dec 22, with the crisis check. On the live app, Dec 12 to 20, before the check: 0.7 and 2 seconds, for the 231 turns that asked Claude |
 | Time to the Clarity score | Half took under 1.8 seconds | The same 22 rounds |
 | Crisis card for people who only hint that they aren't okay or aren't safe | 1 of 696 missed, against 527 of 696 with rules alone; 1 of 696 other messages got it by mistake | 232 made-up messages, written without seeing the code, played as typed and as spoken, 3 times each with the live model, on Dec 22 |
-| Guard set on the live model | 129 of 129 prompts passed, each played 3 times, on Dec 22 | CI logs; it has passed every time it ran on `main` since Dec 12 (68 runs) |
+| Guard set on the live model | 129 of 129 prompts passed, each played 3 times, on Dec 23 | CI logs. Since Dec 12 it has stopped one release, on Dec 23, over one crisis card that nobody needed ([what stops a release](ai/README.md#what-stops-a-release)) |
 
 If volunteers practise with the app before Jan 10, their rounds go here too.
 
@@ -187,56 +187,83 @@ If volunteers practise with the app before Jan 10, their rounds go here too.
 | Criterion | Where to see it |
 |---|---|
 | Technical innovation and originality | [Try it in a minute](#try-it-in-a-minute): a real tribunal's hearing, rehearsed out loud from your own files, scored on clarity instead of case strength |
-| Craft and execution | [How it's built](#how-its-built), [Built on AWS](#built-on-aws), [ARCHITECTURE.md](ARCHITECTURE.md): the guard and its tests, privacy, staying within the free plan |
+| Craft and execution | [How it's built](#how-its-built), [Built on AWS](#built-on-aws), [Run it yourself](#run-it-yourself), [ARCHITECTURE.md](ARCHITECTURE.md): the guard and its tests, privacy, staying within the free plan |
 | Usefulness and impact | [The problem](#the-problem), [Results](#results) (cost, speed and the guard set, from our logs), [Free legal help](#free-legal-help) |
 | Creativity and storytelling | The demo video, the article and this page |
 
 ## Run it yourself
 
-**The web app** (works today, with a built-in mock backend):
+Steps 1 to 4 run on your own computer, with no AWS account and no keys. We ran them from a fresh copy of this repo on Dec 23, 2026.
+
+You need [Node.js](https://nodejs.org) 22.18 or later.
+
+**1. The web app.** Every screen works, because a mock backend runs inside your browser.
 
 ```bash
-# Needs: Node.js 22.12 or later
 git clone https://github.com/mahyar-jbr/pro-se.git
-cd pro-se/web
-npm install
-npm run dev        # opens the app with the mock backend
-npm test           # unit tests and the color contrast check
-npm run build      # production build in web/dist
+cd pro-se
+npm ci --prefix web
+npm run dev --prefix web
+# Open http://localhost:5173 and tap "Try the sample case".
 ```
 
-To use a real API instead of the mock, copy `web/.env.example` to `web/.env.local` and set `VITE_API_BASE_URL`. The mock backend follows the same scripts as our route stubs. More in [web/README.md](web/README.md).
-
-**The local backend** (Postgres, sign-in and the Data API, the same as Amplify Gen 3 runs them):
+**2. The web app with our API.** This runs the real Hono API on your computer, with scripted replies in place of the AI. Stop the web app from step 1 first, because the API only answers the app on port 5173. Then use two terminals, both in `pro-se`:
 
 ```bash
-# Needs: the AWS CLI (latest version 2, which includes aws amplifygen3), and Docker or Finch running.
-# No AWS account is needed to run it locally.
-cd pro-se
-aws amplifygen3 local run
-# Prints the backend's address (http://localhost:3001) and its publishable key.
-# It ends with "no_frontend": that's expected, because the web app runs on its own (above).
+# Terminal 1: the API, on http://127.0.0.1:8787. It uses the AI module, so install both.
+npm ci --prefix ai
+npm ci --prefix api
+SHADOWBOX_API_MODE=local-scripted SHADOWBOX_FIXTURE_USER_TOKEN=local-dev-token npm run dev --prefix api
 ```
 
-With Finch instead of Docker, run `AWS_AMPLIFY_CONTAINER_RUNTIME=finch aws amplifygen3 local run`. Schema changes are new files in `migrations/`; the rules are in [migrations/README.md](migrations/README.md). Our API (Hono on AWS Lambda) gets its own steps when its stack lands.
+```bash
+# Terminal 2: the web app, pointed at that API
+VITE_API_BASE_URL=http://127.0.0.1:8787 VITE_FIXTURE_USER_TOKEN=local-dev-token npm run dev --prefix web
+```
+
+**3. The tests.** More than 1,300 of them, in under a minute:
+
+```bash
+npm test --prefix web      # every screen, accessibility and colour contrast
+npm test --prefix api      # routes, sign-in checks, uploads and the hearing pack
+npm test --prefix ai       # hearing logic, question banks, the score, and the guard set (rules only)
+```
+
+**4. The database and sign-in.** This is the same Postgres, Better Auth and Data API that Amplify Gen 3 runs in the cloud. You need the latest AWS CLI (version 2), with Docker or Finch running:
+
+```bash
+aws amplifygen3 local run
+```
+
+It applies every file in `migrations/`, then prints the backend's address (`http://localhost:3001`) and its key. It ends with "no_frontend". That's expected, because the web app runs on its own. With Finch, put `AWS_AMPLIFY_CONTAINER_RUNTIME=finch` in front. Stop it with `aws amplifygen3 local stop`.
+
+**5. Your own copy on AWS.** You need an AWS account, the [AWS SAM CLI](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/install-sam-cli.html) and an Anthropic API key.
+
+1. Run `aws amplifygen3 deploy --app <your-app-name>` in `pro-se`. It creates the app with its database and sign-in, runs the migrations and publishes the site.
+2. Store your Anthropic key and deploy the API stack. [infra/README.md](infra/README.md) has every command. Use your own app's name, addresses and values where it shows ours.
+3. Set `VITE_API_BASE_URL` to the stack's address, and deploy the site again.
+
+We've only done step 5 in our own AWS account. If something trips you up, please open an issue.
+
+More detail is in each folder's README: [web](web/README.md), [api](api/README.md), [ai](ai/README.md), [infra](infra/README.md) and [migrations](migrations/README.md).
 
 ## Repo map
 
-Some folders are still planned; this list grows as each part lands.
+```
+web/                the React app: every screen, the voice loop, uploads, the hearing room
+api/                the Hono API on AWS Lambda: the contract, the routes, the hearing pack's PDF, the nightly check
+ai/                 the hearing logic, question banks, guard and its test set, Clarity scorer, evidence reader
+migrations/         the Postgres tables, functions and row-level security, as SQL files
+db/                 case-data code the API shares (masking, timelines, guests), and notes on how each part works
+infra/              the API stack (AWS SAM), and the AWS roles that CI deploys with
+sample/             the fictional sample case, checked by hand
+docs/               proof of the Agent Toolkit, design notes and credits, screenshots
+.github/            CI: tests on every pull request; the live guard set, then deploys, from main; a nightly live check
+amplify.jsonc       the Amplify Gen 3 app: build, deep links and sign-in
+amplify.site.jsonc  the app behind pro-se.amplify.app: the same site, with no backend of its own
+```
 
-```
-amplify.jsonc  Amplify Gen 3 app: how the web app builds, deep links, sign-in settings
-amplify.site.jsonc  the public address: the same site on a second app with no backend
-migrations/    Postgres tables, grants and row-level security, as SQL files
-web/           React app: screens, voice loop, upload, consent, sample case
-api/           the API contract, the pack's hearing-day checklist, and the Hono API on Lambda (routes land here)
-ai/            hearing logic, question bank, guard and its test set, Clarity scorer, evidence reader
-sample/        hand-checked seed for the fictional sample case
-infra/         the API stack (AWS SAM), and the AWS roles for CI and production deploys
-db/            shared sensitive-number masking; deletion lands with the data routes
-docs/          Agent Toolkit proof, design notes
-.github/       CI: lint, tests and the guard set on every pull request; production deploys from main
-```
+In comments, `SB-12` is a ticket in [BACKLOG.md](BACKLOG.md), and `D12` is an entry in our own decision log.
 
 ## Free legal help
 
