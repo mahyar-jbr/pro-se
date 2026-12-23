@@ -101,6 +101,12 @@ function questionIn(items: Item[]) {
   return question;
 }
 
+/** Whether there's an answer to score. Words that brought the crisis card aren't one, and each card follows one of your turns. */
+function hasAnswer(items: Item[]) {
+  const yours = items.filter((it) => "turn" in it && it.turn.speaker === "user").length;
+  return yours > items.filter((it) => "referral" in it && it.referral.kind === "crisis").length;
+}
+
 type Status = "failed" | "starting" | "active" | "sending" | "paused" | "conflict" | "ended" | "done";
 type Problem = { message: string; canRetry: boolean };
 
@@ -628,7 +634,6 @@ export function Rehearsal() {
       setFocusTarget("crisis");
     } else if (step.roundDone || !step.next) {
       setProgress("done");
-      setFocusTarget("end");
       finish(step.roundId, true);
     } else {
       setProgress("active");
@@ -790,8 +795,7 @@ export function Rehearsal() {
     setProgress("ended");
     setProblem(null);
     setFocusTarget("end");
-    const answered = items.some((it) => "turn" in it && it.turn.speaker === "user");
-    finish(roundId, answered, phase);
+    finish(roundId, hasAnswer(items), phase);
   }
 
   /** Pauses the round, or lets it go on. */
@@ -810,6 +814,13 @@ export function Rehearsal() {
   function resume() {
     setCrisisOpen(false);
     holdRound(false);
+    // The crisis card can come on the round's last turn: no question is left, so the round is over
+    if (!next) {
+      setProgress("done");
+      setFocusTarget("end");
+      finish(roundId, hasAnswer(items));
+      return;
+    }
     setFocusTarget("answer");
     const read = unread.current;
     unread.current = null;
@@ -1040,7 +1051,8 @@ export function Rehearsal() {
               </div>
             )}
 
-            {(status === "done" || status === "ended") && (
+            {/* Only a round with nothing to score stays here. Any other is on its way to its score */}
+            {(status === "done" || status === "ended") && !hasAnswer(items) && (
               <div className="rehearsal__end" ref={endRef} tabIndex={-1}>
                 <h2>{status === "done" ? "The round is over" : "You ended the round"}</h2>
                 <p>You ended the round before answering, so there's nothing to score yet.</p>
