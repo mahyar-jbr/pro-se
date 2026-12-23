@@ -14,7 +14,7 @@ export function MicCheckScreen() {
   const { state } = useCase(id);
   const startRound = useStartRound(id, state.status === "ready" ? nextRoundLabel(state.data) : undefined);
   return (
-    <div className="mic-screen">
+    <div className="mic-screen binder-screen">
       <MicCheck back={{ label: "Back to your case", to: `/cases/${id}/practice` }} onDone={(mode) => startRound(mode, { replace: true })} />
     </div>
   );

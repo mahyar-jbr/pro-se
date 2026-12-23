@@ -279,6 +279,31 @@
   pointer-events: none;
 }
 
+/* On a phone the wall's clock would hang right behind the name in the bar, so the room starts lower and
+   comes out of the night under the bar. The shade at its foot moves down with it. */
+@media (max-width: 599.98px) {
+  .landing-hero__room {
+    --lower: 1.75rem;
+  }
+
+  .landing-hero__still,
+  .landing-hero__loop {
+    object-position: 50% var(--lower);
+  }
+
+  .landing-hero__room::after {
+    background: linear-gradient(
+      180deg,
+      var(--night) var(--lower),
+      color-mix(in srgb, var(--night) 45%, transparent) calc(var(--lower) + 1rem),
+      transparent calc(var(--lower) + 2.5rem),
+      transparent calc(46% + var(--lower)),
+      color-mix(in srgb, var(--night) 86%, transparent) calc(78% + var(--lower)),
+      var(--night) 100%
+    );
+  }
+}
+
 .landing-hero > .sb-appbar {
   position: absolute;
   top: 0;
