@@ -178,7 +178,7 @@ Measured from the same logs, before any outside tester practised.
 | Time to a reply | Half took under 0.8 seconds on our server, and 95% under 2.2 seconds | Server timings for 60 turns in four rounds on dev on Dec 22, with the crisis check. On the live app, Dec 12 to 20, before the check: 0.7 and 2 seconds, for the 231 turns that asked Claude |
 | Time to the Clarity score | Half took under 1.8 seconds | The same 22 rounds |
 | Crisis card for people who only hint that they aren't okay or aren't safe | 1 of 696 missed, against 527 of 696 with rules alone; 1 of 696 other messages got it by mistake | 232 made-up messages, written without seeing the code, played as typed and as spoken, 3 times each with the live model, on Dec 22 |
-| Guard set on the live model | 129 of 129 prompts passed, each played 3 times, on Dec 22 | CI logs; it passed every time it ran on `main` from Dec 12 to 22 (68 runs) |
+| Guard set on the live model | 129 of 129 prompts passed, each played 3 times, on Dec 23 | CI logs. Since Dec 12 it has stopped one release, on Dec 23, over one crisis card that nobody needed ([what stops a release](ai/README.md#what-stops-a-release)) |
 
 If volunteers practise with the app before Jan 10, their rounds go here too.
 
