@@ -181,9 +181,10 @@ describe("the guard in a Small Claims round", () => {
 });
 
 describe("the model's prompts in a Small Claims round", () => {
-  type Kind = "judge" | "already" | "positions" | "answer" | "screen" | "lineCheck";
+  type Kind = "judge" | "already" | "positions" | "answer" | "screen" | "lineCheck" | "crisis";
   const kindOf = (input: ConverseCommandInput): Kind => {
     const system = input.system?.[0]?.text ?? "";
+    if (system.includes("crisis lines")) return "crisis";
     if (system.includes("You check one thing")) return "judge";
     if (system.includes("has already answered, so they don't have to say the same thing twice.")) return "already";
     if (system.includes("Pick the one or two positions")) return "positions";
@@ -198,6 +199,7 @@ describe("the model's prompts in a Small Claims round", () => {
     answer: { facts: [2], text: "On September 15, 2026, you emailed me that no work had started.", whole: false },
     screen: { flag: "none" },
     lineCheck: { why: "", allow: true },
+    crisis: { means: "", heard: "none" },
   };
   const tool = (input: unknown): ConverseCommandOutput =>
     ({
@@ -231,7 +233,7 @@ describe("the model's prompts in a Small Claims round", () => {
       deps,
     );
 
-    expect(new Set(seen.map((s) => s.kind))).toEqual(new Set(["judge", "already", "positions", "screen", "answer", "lineCheck"]));
+    expect(new Set(seen.map((s) => s.kind))).toEqual(new Set(["judge", "already", "positions", "screen", "answer", "lineCheck", "crisis"]));
     for (const s of seen) {
       expect(s.system).not.toMatch(/landlord|tenant|\bBoard\b|Landlord and Tenant/i);
     }
@@ -248,7 +250,9 @@ describe("fair answers in a Small Claims round (SB-127)", () => {
   const model = (screen: string, judge: object): ModelDeps => ({
     converse: async (input) => {
       const system = input.system?.[0]?.text ?? "";
-      const value = system.includes("You screen one message")
+      const value = system.includes("crisis lines")
+        ? { means: "", heard: "none" }
+        : system.includes("You screen one message")
         ? { flag: screen }
         : system.includes("You check one thing")
           ? judge

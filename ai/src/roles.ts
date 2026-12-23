@@ -28,6 +28,8 @@ export type Roles = {
   records: string;
   /** What an event has to say for its date to be when the other side was first told (SB-131). */
   told: string;
+  /** How the evidence reader names people, when a file can leave out who is who (SB-139). */
+  namesRule?: string;
 };
 
 export const ROLES: Record<CaseType, Roles> = {
@@ -63,6 +65,7 @@ export const ROLES: Record<CaseType, Roles> = {
     self: "I and my for yourself, also where a line calls you the owner, the shop or the like,",
     records: "my records",
     told: "the plaintiff raised the dispute with the defendant, as in a complaint or a request for money, a refund or a repair",
+    namesRule: "Name people the way the file does. Never say who the plaintiff or the defendant is unless the file does.",
   },
 };
 

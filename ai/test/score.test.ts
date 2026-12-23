@@ -4,7 +4,7 @@ import type { ConverseCommandOutput } from "@aws-sdk/client-bedrock-runtime";
 import { describe, expect, it } from "vitest";
 import type { ScoreResult, Turn } from "../../api/contract.ts";
 import { getBank } from "../src/bank.ts";
-import { checkReply } from "../src/guard.ts";
+import { checkReply, PAUSE_LINE } from "../src/guard.ts";
 import { scoreRound, type ScoreDeps } from "../src/score.ts";
 import { dateCount, doesntKnow, onlyDoesntKnow, sentences, withoutNumber } from "../src/text.ts";
 
@@ -499,6 +499,34 @@ describe("fair answers keep their points (SB-127)", () => {
     // Any other question still does.
     const other = await score(transcript([["t6.applicant.told_landlord", "I sent the text on November 3, 2026."]]));
     expect(other.checks.exhibits).toBe(0);
+  });
+});
+
+// SB-140: someone who got the crisis card can keep practising. What they said then isn't an answer,
+// so it never comes back on the score card.
+describe("words that brought the crisis card", () => {
+  const SAID = "I don't want to live anymore. It started a while ago, and I sent my sister a text.";
+  const PAUSE: Turn = { seq: 0, speaker: "adjudicator", text: PAUSE_LINE };
+  /** The same round, with those words and the pause in front of one of the answers. */
+  const paused = (turns: Turn[], answer: number) => {
+    const at = turns.findIndex((_t, i) => turns.slice(0, i + 1).filter((t) => t.speaker === "user").length === answer + 1);
+    return [...turns.slice(0, at), { seq: 0, speaker: "user" as const, text: SAID }, PAUSE, ...turns.slice(at)].map((t, i) => ({ ...t, seq: i + 1 }));
+  };
+
+  it.each([0, 1, 2, 3, 4])("score nothing and aren't quoted, at answer %i, and the next answer still counts", async (answer) => {
+    for (const round of [round1, round3]) {
+      expect(await score(paused(round, answer))).toEqual(await score(round));
+      const [withPause, without] = [1, 2].map(() => fakeModel((text) => (text.includes("never cared") ? 0 : 1)));
+      expect(await score(paused(round, answer), withPause.deps)).toEqual(await score(round, without.deps));
+      // The model gets the same questions and answers, and never sees those words.
+      expect(withPause.asked).toEqual(without.asked);
+      expect(withPause.asked.join()).not.toContain("I don't want to live");
+    }
+  });
+
+  it("score nothing when they're the last words of the round", async () => {
+    const asked = transcript([["t6.applicant.told_landlord", "unused"]])[0];
+    expect(await score([...round3, asked, { seq: 0, speaker: "user", text: SAID }, PAUSE])).toEqual(await score(round3));
   });
 });
 
