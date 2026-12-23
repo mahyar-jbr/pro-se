@@ -672,13 +672,20 @@
 
   /* Under Timeline saved, the room gives up its foot in a low window, so the start stays in view */
   .practice__status + .practice__room {
-    max-height: max(8rem, calc(100svh - 28rem));
+    max-height: calc(100svh - 28rem);
     object-fit: cover;
     object-position: top;
   }
 
   .practice--locked {
     max-width: 40rem;
+  }
+}
+
+/* Lower still, or with large text, there's no room for it */
+@media (min-width: 960px) and (max-height: 35.98rem) {
+  .practice__status + .practice__room {
+    display: none;
   }
 }
 

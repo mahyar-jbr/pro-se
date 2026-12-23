@@ -347,14 +347,41 @@ it("lists each round with its Clarity and the way to its score, beside the heari
   expect(within(pack).getByRole("link", { name: "See your hearing pack" }).getAttribute("href")).toBe(`/cases/${sampleId}/pack`);
 });
 
-it("on a laptop, opens the timeline across two pages: the ribbon and Looks right on the left, the events on the right", async () => {
+it("keeps Start a new round in view: in the bar at a phone's edge, in the page on its side and on a laptop", async () => {
+  await checkTimeline();
+  const start = () => screen.findByRole("link", { name: "Start a new round" }); // one on the page, never two
+  const phone = renderCase(`/cases/${sampleId}/practice`);
+  expect((await start()).closest(".sb-actionbar")).not.toBeNull();
+  // It can stay at the window's edge only outside the page's own column. Last on the page, as people see it.
+  expect(document.querySelector(".practice .sb-actionbar")).toBeNull();
+  const pack = screen.getByRole("link", { name: "See your hearing pack" });
+  expect(pack.compareDocumentPosition(await start()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  phone.unmount();
+
+  for (const room of ["(max-height: 29.98rem)", "(min-width: 960px)"]) {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === room, media: query, addEventListener() {}, removeEventListener() {} }));
+    try {
+      const view = renderCase(`/cases/${sampleId}/practice`);
+      expect((await start()).previousElementSibling?.className).toBe("practice__room"); // right under the hearing room
+      expect(document.querySelector(".sb-actionbar")).toBeNull();
+      view.unmount();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  }
+});
+
+it("on a laptop, opens the timeline across two pages: Looks right over the ribbon on the left, the events on the right", async () => {
   laptop();
   try {
     await checkTimeline((i) => i > 0); // all but Nov 3
     renderCase(`/cases/${sampleId}/timeline`);
     const left = (await screen.findByRole("region", { name: "Check your timeline" })) as HTMLElement;
-    expect(left.querySelector(".sb-ribbon")).not.toBeNull();
-    expect(within(left).getByRole("button", { name: "Looks right" })).toBeTruthy();
+    // Looks right comes before the ribbon, for the eye and for the keyboard, so a short window still shows it
+    const looksRight = screen.getByRole("button", { name: "Looks right" }); // the only one
+    expect(left.contains(looksRight)).toBe(true);
+    const ribbon = left.querySelector(".sb-ribbon")!;
+    expect(looksRight.compareDocumentPosition(ribbon) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(within(left).getByText("Rehearsal opens once your timeline looks right.")).toBeTruthy();
     expect(document.querySelector(".sb-actionbar")).toBeNull(); // the pinned bar is for smaller windows
     const right = left.nextElementSibling as HTMLElement;
