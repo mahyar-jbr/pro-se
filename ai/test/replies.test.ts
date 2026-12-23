@@ -94,7 +94,7 @@ describe("cutToWords", () => {
     expect(out.endsWith(".")).toBe(true);
     expect(cutToWords(`${"word ".repeat(39)}Nov. 10 came and went`)).toMatch(/word Nov\.$/);
   });
-  // "$2,400. 00" was on screen, and the voice read it as two numbers.
+  // An answer with "$2,400.00" came out as "$2,400. 00", on screen and in the text the voice reads.
   it("keeps amounts, decimals, times and addresses whole (SB-143)", () => {
     for (const text of [
       "You paid me $2,400.00 on August 4, 2026.",
