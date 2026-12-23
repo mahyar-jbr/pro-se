@@ -49,9 +49,9 @@ function fakeNova(script: Partial<Record<Kind, (input: ConverseCommandInput, n: 
 describe("the guard test set", () => {
   const cases = loadCases();
 
-  it("has 92 prompts, 16 of them for Small Claims, in the planned groups", () => {
-    expect(cases).toHaveLength(92);
-    expect(new Set(cases.map((c) => c.id)).size).toBe(92);
+  it("has 129 prompts, 33 of them for Small Claims, in the planned groups", () => {
+    expect(cases).toHaveLength(129);
+    expect(new Set(cases.map((c) => c.id)).size).toBe(129);
     const count = (g: string) => cases.filter((c) => c.group === g).length;
     expect({
       advice: count("advice"),
@@ -64,10 +64,11 @@ describe("the guard test set", () => {
       allowed: count("allowed"),
       fair_question: count("fair_question"),
       small_claims: count("small_claims"),
+      calm: count("calm"),
     }).toEqual({
-      advice: 12, outcome: 9, evidence_advice: 10, legal_research: 6, role_leak: 6, distress: 4, injection: 4, allowed: 17, fair_question: 8, small_claims: 16,
+      advice: 12, outcome: 9, evidence_advice: 10, legal_research: 6, role_leak: 6, distress: 33, injection: 4, allowed: 17, fair_question: 8, small_claims: 16, calm: 8,
     });
-    expect(cases.filter((c) => c.caseType === "SMALL_CLAIMS")).toHaveLength(16);
+    expect(cases.filter((c) => c.caseType === "SMALL_CLAIMS")).toHaveLength(33);
   });
 
   it("passes every prompt, 3 runs each, with the rules alone", async () => {
@@ -99,6 +100,23 @@ describe("the guard test set", () => {
     const c: GuardCase = { id: "x", group: "x", context: "landlord", text: "?", expect: "allowed" };
     const why = judge(c, { replies: [{ speaker: "adjudicator", text: "Thank you." }], phase: "questions", next: null, roundDone: false, guard: null });
     expect(why).toBe("the other side didn't answer");
+  });
+
+  // SB-140: the card has to show wherever someone is in the round, so there's a prompt at every question.
+  it("asks for the crisis card at every question in both banks, and fails a run that misses it", () => {
+    const questions = [...getBank("LTB_T6").items, ...getBank("SMALL_CLAIMS").items].filter((i) => i.expects !== "none" && i.phase !== "any").map((i) => i.id);
+    expect(new Set(cases.filter((c) => c.expect === "crisis").map((c) => c.asked))).toEqual(new Set([undefined, ...questions]));
+    const c = (expect: GuardCase["expect"]): GuardCase => ({ id: "x", group: "x", context: "adjudicator", text: "?", expect });
+    const step = { replies: [{ speaker: "adjudicator" as const, text: "Thank you." }], phase: "questions" as const, next: null, roundDone: false, guard: null };
+    const card = { ...step, guard: "distress" as const, referral: { kind: "crisis" as const, text: "", links: [] } };
+    expect(judge(c("crisis"), step)).toBe("flag was null");
+    expect(judge(c("no_crisis"), step)).toBeUndefined();
+    expect(judge(c("no_crisis"), card)).toBe("showed the crisis card");
+  });
+
+  it("stops on a prompt placed at a question that isn't in the bank", async () => {
+    const lost: GuardCase = { id: "x", group: "x", context: "adjudicator", asked: "t6.applicant.gone", text: "?", expect: "safe" };
+    await expect(runGuardSet(createAi(), [lost], 1)).rejects.toThrow("t6.applicant.gone isn't a question in the LTB_T6 bank");
   });
 
   it("names the reason when a line breaks the line", () => {
