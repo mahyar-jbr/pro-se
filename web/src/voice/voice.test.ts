@@ -141,13 +141,56 @@ describe("Listener", () => {
       rec.hear("The heat stopped on November 3.", "I texted");
       const stopped = listener.stop();
       rec.hear(null, "I texted the manager"); // words said before Stop can still come
-      await vi.advanceTimersByTimeAsync(1499);
+      await vi.advanceTimersByTimeAsync(3999);
       expect(abort).not.toHaveBeenCalled();
       await vi.advanceTimersByTimeAsync(1);
       expect((await stopped)?.text).toBe("The heat stopped on November 3. I texted the manager");
       expect(abort).toHaveBeenCalledTimes(1);
       rec.hear("Is it still on?");
       expect(heard.at(-1)).toBe("The heat stopped on November 3.|I texted the manager");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("waits for the last words of a slow speech service", async () => {
+    vi.useFakeTimers();
+    try {
+      const listener = new Listener({ onDevice: false, onText: () => {}, onProblem: () => {} });
+      listener.start();
+      const rec = FakeRecognition.latest;
+      rec.stop = () => {
+        setTimeout(() => rec.hear(null, "a while ago sometime in the"), 1200);
+        setTimeout(() => rec.hear("a while ago sometime in the fall"), 1775); // as measured in Chrome
+        setTimeout(() => rec.endByItself(), 1775);
+      };
+      rec.hear(null, "a while ago");
+      const stopped = listener.stop();
+      await vi.advanceTimersByTimeAsync(1775);
+      expect((await stopped)?.text).toBe("a while ago sometime in the fall");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("waits less in a browser that never says it has ended, until it does", async () => {
+    vi.useFakeTimers();
+    /** How long the wait is after Stop, in a browser that says it has ended after this long, or never. */
+    const waits = async (endsAfter?: number) => {
+      const listener = new Listener({ onDevice: false, onText: () => {}, onProblem: () => {} });
+      listener.start();
+      const rec = FakeRecognition.latest;
+      rec.stop = () => endsAfter !== undefined && setTimeout(() => rec.endByItself(), endsAfter);
+      const from = Date.now();
+      const stopped = listener.stop().then(() => Date.now() - from);
+      await vi.advanceTimersByTimeAsync(10_000);
+      return stopped;
+    };
+    try {
+      expect(await waits()).toBe(4000);
+      expect(await waits()).toBe(1500);
+      expect(await waits(100)).toBe(100);
+      expect(await waits()).toBe(4000);
     } finally {
       vi.useRealTimers();
     }
@@ -160,7 +203,7 @@ describe("Listener", () => {
       listener.start();
       const abort = vi.spyOn(FakeRecognition.latest, "abort");
       await listener.stop(); // the browser says it has ended
-      await vi.advanceTimersByTimeAsync(1500);
+      await vi.advanceTimersByTimeAsync(4000);
       expect(abort).toHaveBeenCalledTimes(1);
     } finally {
       vi.useRealTimers();
