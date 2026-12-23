@@ -37,7 +37,7 @@ A guest can practise up to 5 rounds. Nothing about the guest is kept after 24 ho
 
 1. **MyCases**, empty the first time: "No cases yet. Start one with your hearing or trial notice nearby." **Start a new case** in the action bar.
 2. **NewCase.** The kind of hearing (the LTB's Form T6, or Small Claims Court for the person who sued), a short title, the hearing or trial date, optional details for the first lines, and the consent checkbox. **Create my case** opens the case on its Evidence tab.
-3. **Evidence**, then **AddAFile**: take a photo, choose a photo, or choose a file. Each file becomes the next exhibit number and is read in the background, two at a time. The person can keep adding while earlier files are read.
+3. **Evidence**, then **AddAFile**: take a photo, choose a photo, or choose a file. Each file becomes the next exhibit number, in the order they were picked, and is read in the background, two at a time. The person can keep adding while earlier files are read.
 4. **TimelineCheck.** Events from the files, in date order, each with its exhibit. Fix, add, then **Looks right**. A file added later brings back the action bar with its new events marked to check.
 5. **BeforeRound**, then rounds, as in the sample.
 
@@ -89,7 +89,7 @@ ready ──tap mic──► listening ──tap stop──► waiting ──►
 
 ## 8. Between rounds, and the day itself
 
-- **BetweenRounds:** the Clarity card reveals itself once, then the round history and two optional questions for testers. **Start round N+1** and **Get the hearing pack** never wait behind those questions: they're in the action bar on a phone, and above the questions on a laptop.
+- **BetweenRounds:** the Clarity card reveals itself once, just after the round (coming back to the page shows it whole), then the round history and two optional questions for testers. **Start round N+1** and **Get the hearing pack** never wait behind those questions: they're in the action bar on a phone, and above the questions on a laptop.
 - **HearingPack:** a PDF to print or keep on the phone, made from the checked timeline and the exhibits. It downloads as `pro-se-hearing-pack.pdf`. **Download PDF** and **Print** are always in view as the page opens: in the bottom bar on a phone, and beside the title on a laptop. When it's ready, a slip by the button says so and its link takes focus. If it can't be made, the error shows there and takes focus instead. Someone who has gone on to something else keeps their place, and a screen reader tells them.
 - **After the hearing date:** the case header reads "Hearing was on…" and practice stays open until the case is deleted.
 
