@@ -192,8 +192,9 @@ export async function renderHearingPack(snapshot: CaseRes, now = new Date()): Pr
         y += lineHeight;
       }
     }
+    /** A list under its heading. Returns where the heading is. */
     function table(name: string, columns: { label: string; width: number }[], rows: Cell[][], empty: string,
-      caption?: string) {
+      caption?: string): Spot {
       function header() {
         section(name);
         if (caption) {
@@ -221,6 +222,7 @@ export async function renderHearingPack(snapshot: CaseRes, now = new Date()): Pr
       }
       const firstPart = headerHeight + room(laid[0]?.count ?? 1);
       reserveList(laid.reduce((sum, { count }, i) => i ? sum + 12 + count * lineHeight : sum, firstPart), firstPart);
+      const top = { page, y };
       header();
       if (!rows.length) {
         y += 6;
@@ -254,6 +256,7 @@ export async function renderHearingPack(snapshot: CaseRes, now = new Date()): Pr
         }
       }
       y += 15;
+      return top;
     }
 
     function checklist() {
@@ -319,7 +322,7 @@ export async function renderHearingPack(snapshot: CaseRes, now = new Date()): Pr
     }
 
     function exhibitList() {
-      table("Your exhibits", [{ label: "Exhibit", width: 58 }, { label: "What it is", width: w - 131 },
+      return table("Your exhibits", [{ label: "Exhibit", width: 58 }, { label: "What it is", width: w - 131 },
         { label: "Dated", width: 73 }], exhibits.map((exhibit) => [
         { text: `Exhibit ${exhibit.number}`, sticker: true }, { text: exhibit.title },
         { text: exhibit.date ? dateLabel(exhibit.date) : "", face: "strong" },
@@ -329,9 +332,9 @@ export async function renderHearingPack(snapshot: CaseRes, now = new Date()): Pr
     // Between rounds' list in its own words: each round's date as the timeline writes it, and its
     // Clarity score with the caption word for word under the heading. No rounds, no section.
     function practice() {
-      if (!history.length) return;
+      if (!history.length) return undefined;
       const scored = history.some((round) => round.clarity !== undefined);
-      table("Your rounds", [{ label: "Date", width: 73 }, { label: "Round", width: w - 73 }],
+      return table("Your rounds", [{ label: "Date", width: 73 }, { label: "Round", width: w - 73 }],
         history.map((round, i) => [
           { text: dateLabel(torontoDay.format(new Date(round.startedAt))), face: "strong" },
           { text: round.clarity === undefined ? `Round ${i + 1}` : `Round ${i + 1}: Clarity ${round.clarity} out of 100` },
@@ -347,19 +350,23 @@ export async function renderHearingPack(snapshot: CaseRes, now = new Date()): Pr
   right.notesBox();
 
   // Your exhibits, Your rounds and Free legal help go where there's room. The shortest pack wins, then one
-  // whose last page isn't nearly empty or blank on its left, then lists in one piece, then the design's places.
+  // whose last page isn't nearly empty or blank on its left, then Your exhibits ahead of Your rounds, because
+  // that's what people look for on the day, then lists in one piece, then the design's places.
   let best: { score: number; columns: { drawings: (() => void)[] }[] } | undefined;
   for (const whole of [true, false]) {
     for (const [exhibitsOn, roundsOn, helpOn] of places) {
       const under = { left: column("left", left.end(), whole), right: column("right", right.end(), whole) };
       if (helpOn === "right") under.right.help();
-      under[exhibitsOn].exhibitList();
-      under[roundsOn].practice();
+      const listed = under[exhibitsOn].exhibitList();
+      const practised = under[roundsOn].practice() ?? listed;
       if (helpOn === "left") under.left.help();
       const [l, r] = [under.left.end(), under.right.end()];
       const last = Math.max(l.page, r.page);
       const foot = Math.max(l.page === last ? l.y : 0, r.page === last ? r.y : 0);
-      const score = last * 2 + (last > 0 && (l.page < last || foot < nearlyEmpty) ? 1 : 0);
+      const sparse = last > 0 && (l.page < last || foot < nearlyEmpty);
+      const ahead = listed.page < practised.page ||
+        (listed.page === practised.page && (exhibitsOn === "left" || listed.y <= practised.y));
+      const score = last * 4 + (sparse ? 2 : 0) + (ahead ? 0 : 1);
       if (best && best.score <= score) continue;
       best = { score, columns: [left, under.left, right, under.right] };
     }

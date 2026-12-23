@@ -327,7 +327,7 @@ describe("hearing pack PDF", () => {
   it.each([
     ["T6", snapshot], ["Small Claims", small],
     ["Small Claims with long notes", { ...small, notes: "Ask for the deposit. ".repeat(20), exhibits: snapshot.exhibits.slice(0, 4) }],
-  ])("%s: no nearly empty last page, and no event or list cut in two", async (_, base) => {
+  ])("%s: no nearly empty last page, no event or list cut in two, and exhibits before rounds", async (_, base) => {
     for (const eventCount of [2, 7, 12, 30]) for (const roundCount of [0, 1, 5, 15]) {
       const pages = await pdfPages({ ...base, timeline: events(eventCount), rounds: rounds(roundCount) });
       const on = (words: string) => pages.flatMap((page, i) => page.some(({ text }) => text.includes(words)) ? [i] : []);
@@ -338,6 +338,12 @@ describe("hearing pack PDF", () => {
       }
       for (const list of ["Your exhibits", "Your rounds", "Free legal help"]) {
         expect(on(list), what).toHaveLength(list === "Your rounds" && !roundCount ? 0 : 1);
+      }
+      if (roundCount) { // on an earlier page, or on the same one to the left or higher up
+        const [exhibits, practice] = ["Your exhibits", "Your rounds"].map((list) =>
+          pages.flatMap((page, i) => page.filter(({ text }) => text === list).map((at) => ({ ...at, page: i })))[0]);
+        const first = exhibits.page - practice.page || (exhibits.x < 50 ? 0 : exhibits.top - practice.top);
+        expect(first, what).toBeLessThanOrEqual(0);
       }
       if (pages.length === 1) continue;
       const last = pages.at(-1)!.filter(({ top }) => top > 60 && top < 740); // between the band and the footer
