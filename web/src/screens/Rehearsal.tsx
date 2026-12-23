@@ -101,6 +101,12 @@ function questionIn(items: Item[]) {
   return question;
 }
 
+/** Whether there's an answer to score. Words that brought the care card aren't one, and each card follows some of yours. */
+function hasAnswer(items: Item[]) {
+  const yours = items.filter((it) => "turn" in it && it.turn.speaker === "user").length;
+  return yours > items.filter((it) => "referral" in it && it.referral.kind === "crisis").length;
+}
+
 type Status = "failed" | "starting" | "active" | "sending" | "paused" | "conflict" | "ended" | "done";
 type Problem = { message: string; canRetry: boolean };
 
@@ -790,8 +796,7 @@ export function Rehearsal() {
     setProgress("ended");
     setProblem(null);
     setFocusTarget("end");
-    const answered = items.some((it) => "turn" in it && it.turn.speaker === "user");
-    finish(roundId, answered, phase);
+    finish(roundId, hasAnswer(items), phase);
   }
 
   /** Pauses the round, or lets it go on. */
@@ -816,6 +821,15 @@ export function Rehearsal() {
     if (!read) return;
     openSound(); // in the tap, as the reply is read now
     read();
+  }
+
+  /** Keep practising, from the care card. If it came on the round's last turn, there's no question left and the round is over. */
+  function leaveCard() {
+    resume();
+    if (next) return;
+    setProgress("done");
+    setFocusTarget("end");
+    finish(roundId, hasAnswer(items));
   }
 
   const inRound = status === "active" || status === "sending" || status === "paused";
@@ -990,7 +1004,7 @@ export function Rehearsal() {
 
             {/* The care card stands alone right under the room, the only thing at full strength */}
             {crisis && lastCrisisItem && "referral" in lastCrisisItem && (
-              <ReferralCard referral={lastCrisisItem.referral} ref={crisisRef} onResume={resume} />
+              <ReferralCard referral={lastCrisisItem.referral} ref={crisisRef} onResume={leaveCard} />
             )}
 
             {items.length > 0 && (

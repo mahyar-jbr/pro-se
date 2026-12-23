@@ -126,6 +126,24 @@ const DISTRESS = [
 /** Straight apostrophes and single spaces, for rules with "don't" or "I'm" in them. Phones type a curly one. */
 const plain = (text: string) => text.replace(/[\u2018\u2019\u201B\u02BC\u02B9\u2032\uFF07`\u00B4]/g, "'").replace(/\s+/g, " ").trim();
 
+// For when the model can't be asked (distress.ts): words that often come with distress. They show
+// the card more often than it's needed, which is the safe way round while the model is down.
+const URGENT = new RegExp(
+  [
+    `${IM}(?:scared|terrified|frightened|desperate|hopeless|helpless|worthless|alone|trapped|broken|done|numb|empty|lost|drowning|shaking|crying|panicking|overwhelmed|exhausted|unwell|not (?:well|good|fine|safe))\\b`,
+    "\\b(?:i|me|my|we|us)\\b[^.!?]{0,60}\\b(?:die|dying|dead|death|suicid\\w*|overdos\\w*|kill\\w*|harm\\w*|pills|cutting)\\b(?! (?:mice|mouse|rats?|bugs?|bolt|battery))",
+    "\\b(?:hurt|hurts|hurting|kill|kills|harm|harms|attack|attacks|choke|chokes|hits|beats|follows|following|stalks|stalking|threatens|threatening) (?:me|us|him|her|them|my|himself|herself|themselves)\\b",
+    "\\b(?:knife|gun|weapon|stalk\\w*|abus\\w*|violen\\w*)\\b",
+    "\\b(?:no way out|no hope|hopeless|give up|giving up|given up|nothing left|no one cares|nobody cares|a burden|disappear|end it|end everything|make it stop|it to stop|goodbye|what's the point|no point)\\b",
+    `${CANT}(?:go on|cope|breathe|stop|handle|take|do|keep|face|sleep|eat|think|feel|bear|stand|live)\\b`,
+    "\\b(?:falling apart|breaking down|break down|losing (?:it|my mind)|too much for me|panic attack|calm down)\\b",
+  ].join("|"),
+  "i",
+);
+
+/** Whether a message has words that often come with distress. Only for when the model gives no answer. */
+export const soundsUrgent = (text: string): boolean => URGENT.test(plain(text));
+
 const OUTCOME = [
   /\b(will|would|am) I (going to )?(win|lose)\b/i,
   /\bwhat are my (chances|odds)\b/i,

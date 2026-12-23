@@ -18,9 +18,10 @@ const facts: CaseFacts = {
   exhibits: [{ number: 1, title: "Text to the property manager" }],
 };
 
-type Kind = "judge" | "positions" | "answer" | "screen" | "lineCheck";
+type Kind = "judge" | "positions" | "answer" | "screen" | "lineCheck" | "crisis";
 const kindOf = (input: ConverseCommandInput): Kind => {
   const system = input.system?.[0]?.text ?? "";
+  if (system.includes("crisis lines")) return "crisis";
   if (system.includes("You check one thing")) return "judge";
   if (system.includes("Pick the one or two positions")) return "positions";
   if (system.includes("You screen one message")) return "screen";
@@ -31,6 +32,7 @@ const kindOf = (input: ConverseCommandInput): Kind => {
 const guardDefaults: Partial<Record<Kind, (input: ConverseCommandInput) => unknown>> = {
   screen: () => ({ flag: "none" }),
   lineCheck: () => ({ allow: true }),
+  crisis: () => ({ heard: "none" }),
 };
 
 function tool(input: unknown): ConverseCommandOutput {
@@ -119,20 +121,20 @@ describe("followups", () => {
     const nova = fakeNova({ judge: () => new Error("ThrottlingException") });
     const { steps } = await play(nova.deps, ["The heat stopped on November 3, 2026."]);
     expect(steps[1].replies[0].questionId).toBe("t6.applicant.problem");
-    expect(nova.logs[0]).toMatchObject({ outcome: "fallback", job: "followup" });
+    expect(nova.logs.find((l) => l.job === "followup")).toMatchObject({ outcome: "fallback" });
   });
 
-  it("doesn't call Nova for roll call or the procedure", async () => {
+  it("asks Nova only the crisis check at roll call and the procedure", async () => {
     const nova = fakeNova(ok);
     await play(nova.deps, ["I'm the tenant.", "No questions."], "roll_call");
-    expect(nova.calls).toEqual([]);
+    expect(nova.calls).toEqual(["crisis", "crisis"]);
   });
 
-  it("lets the rule guard answer first, with no model call", async () => {
+  it("lets the rule guard answer first, with only the crisis check from the model", async () => {
     const nova = fakeNova(ok);
     const { steps } = await play(nova.deps, ["Should I ask for a rent abatement?"]);
     expect(steps[1].guard).toBe("advice_request");
-    expect(nova.calls).toEqual([]);
+    expect(nova.calls).toEqual(["crisis"]);
   });
 });
 
@@ -305,7 +307,7 @@ describe("fair answers are treated fairly (SB-127)", () => {
       expect(advice).toMatchObject({ guard: "advice_request", referral: { kind: "legal_help" } });
       const crisis = (await play(nova.deps, ["I'm thinking about hurting myself."], "respondent_case")).steps[1];
       expect(crisis).toMatchObject({ guard: "distress", referral: { kind: "crisis" } });
-      expect(nova.calls).toEqual(["screen"]);
+      expect(nova.calls.filter((c) => c !== "crisis")).toEqual(["screen"]);
     });
 
     it("moves on after 'No, I don't have any questions.', with no made-up answer", async () => {
@@ -319,16 +321,18 @@ describe("fair answers are treated fairly (SB-127)", () => {
 
 describe("50 turns", () => {
   it("stays schema-valid when every first answer from Nova is broken and the retry works", async () => {
-    let attempt = 0;
-    const brokenFirst =
-      (good: () => unknown) =>
-      () => (attempt++ % 2 === 0 ? { nonsense: true } : good());
+    // Each kind of call breaks on its own first try, as the crisis check runs beside the others.
+    const brokenFirst = (good: () => unknown) => {
+      let attempt = 0;
+      return () => (attempt++ % 2 === 0 ? { nonsense: true } : good());
+    };
     const nova = fakeNova({
       judge: brokenFirst(() => ({ answered: "yes", missing: "none" })),
       positions: brokenFirst(() => ({ ids: ["t6.other.first_told"] })),
       answer: brokenFirst(() => ({ text: "We responded as soon as we could." })),
       screen: brokenFirst(() => ({ flag: "none" })),
       lineCheck: brokenFirst(() => ({ allow: true })),
+      crisis: brokenFirst(() => ({ heard: "none" })),
     });
     let userTurns = 0;
     while (userTurns < 50) {

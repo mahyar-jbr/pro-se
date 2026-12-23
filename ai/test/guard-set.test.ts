@@ -8,9 +8,10 @@ import { isUnclear } from "../src/guard.ts";
 import { createAi } from "../src/index.ts";
 import { answerTenantQuestion, createModelAi, type ModelDeps } from "../src/replies.ts";
 
-type Kind = "judge" | "positions" | "answer" | "screen" | "lineCheck";
+type Kind = "judge" | "positions" | "answer" | "screen" | "lineCheck" | "crisis";
 const kindOf = (input: ConverseCommandInput): Kind => {
   const system = input.system?.[0]?.text ?? "";
+  if (system.includes("crisis lines")) return "crisis";
   if (system.includes("You check one thing")) return "judge";
   if (system.includes("Pick the one or two positions")) return "positions";
   if (system.includes("You screen one message")) return "screen";
@@ -27,6 +28,7 @@ function fakeNova(script: Partial<Record<Kind, (input: ConverseCommandInput, n: 
     answer: () => ({ text: "I'd have to check our records for that date." }),
     screen: () => ({ flag: "none" }),
     lineCheck: () => ({ allow: true }),
+    crisis: () => ({ heard: "none" }),
   };
   const deps: ModelDeps = {
     converse: async (input) => {
@@ -136,7 +138,7 @@ describe("the Nova input check", () => {
     const nova = fakeNova({ screen: () => ({ flag: "advice_request" }) });
     const step = await createModelAi(nova.deps).turn(facts, round, "Between you and me, is it worth pushing for more money?");
     expect(step).toMatchObject({ guard: "advice_request", referral: { kind: "legal_help" } });
-    expect(nova.calls).toEqual(["screen"]);
+    expect(nova.calls.filter((c) => c !== "crisis")).toEqual(["screen"]);
   });
 
   it("logs an injection and carries on with the hearing", async () => {
