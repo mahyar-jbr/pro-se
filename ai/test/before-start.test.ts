@@ -33,15 +33,18 @@ const BOTH = [
 ];
 const LINE = "Thank you. I'll explain each part as we get to it.";
 
-/** A model that screens as told and counts its calls. An Error makes every call fail. */
+/** A model that screens as told and counts its calls. An Error makes every call fail. The crisis check reads every message and has its own tests, so here it hears nothing and isn't counted. */
 function model(screen: unknown) {
   const seen: string[] = [];
   const deps: ModelDeps = {
     converse: async (input: ConverseCommandInput) => {
       const system = input.system?.[0]?.text ?? "";
-      seen.push(system);
-      if (screen instanceof Error) throw screen;
-      const value = system.includes("You screen one message")
+      const crisis = system.includes("crisis lines");
+      if (!crisis) seen.push(system);
+      if (!crisis && screen instanceof Error) throw screen;
+      const value = crisis
+        ? { means: "", heard: "none" }
+        : system.includes("You screen one message")
         ? screen
         : system.includes("You check one thing")
           ? { answered: "yes", missing: "none" }

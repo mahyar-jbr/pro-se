@@ -14,15 +14,16 @@ import type { AiModule, AiStep, CaseFacts, GuardFlag, RoundState, Turn } from ".
 import { getBank, poolOf, type Bank, type BankItem } from "./bank.ts";
 import { cannedReadEvidence } from "./canned.ts";
 import { readEvidence } from "./reader.ts";
+import { inDistress } from "./distress.ts";
 import { scoreRound } from "./score.ts";
-import { checkInput, checkReply, isLogistics, isUnclear } from "./guard.ts";
+import { checkInput, checkReply, isLogistics, isPause, isUnclear } from "./guard.ts";
 import * as hearing from "./hearing.ts";
 import type { Logger } from "./log.ts";
 import { CANADIAN_SPELLING } from "./config.ts";
 import { callModelJson, type ConverseFn } from "./model.ts";
 import { addedTo, answerSentences, canSayFixed, datesOnFile, factsBehind, factsOnFile, landlordNamed, otherSideName, withNames, type Fact } from "./on-file.ts";
 import { rolesFor, type Roles } from "./roles.ts";
-import { asksAgain, dateCount, exhibitNumbers, holdsAnswer, IF_PART_RULE, leavesOutExhibit, namesAnotherExhibit, OPENING_TOPIC, stillWants } from "./text.ts";
+import { asksAgain, dateCount, exhibitNumbers, holdsAnswer, IF_PART_RULE, leavesOutExhibit, namesAnotherExhibit, OPENING_TOPIC, sentences, stillWants } from "./text.ts";
 
 export type ModelDeps = {
   converse: ConverseFn;
@@ -33,18 +34,21 @@ export type ModelDeps = {
 
 const MAX_REPLY_WORDS = 40;
 
-/** Cuts text to at most `max` words, at the end of a sentence when it can. */
+/**
+ * Cuts text to at most `max` words, at the end of a sentence when it can. Nothing is added or split
+ * inside a word, so "$2,400.00", "15.5 degrees" and "9 a.m." stay whole on screen and in the voice (SB-143).
+ */
 export function cutToWords(text: string, max = MAX_REPLY_WORDS): string {
   const clean = text.replace(/\s+/g, " ").trim();
-  const sentences = clean.match(/[^.!?]+[.!?]+["')\]]*|[^.!?]+$/g) ?? [clean];
   let out = "";
-  for (const s of sentences) {
-    const next = (out ? `${out} ${s.trim()}` : s.trim()).trim();
+  // A sentence can also end inside quotes: They wrote "No."
+  for (const s of sentences(clean).flatMap((part) => part.split(/(?<=[.!?]["”')\]]+)\s/))) {
+    const next = out ? `${out} ${s}` : s;
     if (next.split(" ").length > max) break;
     out = next;
   }
   if (out) return out;
-  return `${clean.split(" ").slice(0, max).join(" ").replace(/[,;:]$/, "")}.`;
+  return `${clean.split(" ").slice(0, max).join(" ").replace(/[.,;:]+$/, "")}.`;
 }
 
 /** What the other side knows, as numbered lines the model can point at. Never file contents. */
@@ -413,13 +417,24 @@ function leavesOpen(invited: hearing.Invitation | undefined, text: string): bool
   return invited === "closing" || !hearing.asksIt(text);
 }
 
-/** One turn with the model's decisions, then the hearing logic and the guard as before. */
-export async function turnWithModel(
-  facts: CaseFacts,
-  round: RoundState,
-  userText: string,
-  deps: ModelDeps,
-): Promise<AiStep> {
+/** One turn with the model: the crisis card if they need it, else the hearing goes on. */
+export async function turnWithModel(facts: CaseFacts, round: RoundState, userText: string, deps: ModelDeps): Promise<AiStep> {
+  // The plain sentences get the crisis card at once, with no model call.
+  if (checkInput(userText).flag === "distress") return hearing.turn(facts, round, userText);
+  // The model reads every other message for distress while the rest of the turn is worked out
+  // beside it, so the check adds little wait (SB-140). If they need the card, the rest is dropped.
+  const hearingStep = nextStep(facts, round, userText, deps);
+  hearingStep.catch(() => {}); // its error, if any, is thrown when it's awaited below
+  // "Go ahead." asks nothing itself, so there it's the question before it.
+  const question = round.turns.findLast((t) => t.questionId && !hearing.isGoAhead(t))?.text ?? "";
+  if (await inDistress(userText, question, rolesFor(facts.caseType), deps, { cardShown: round.turns.some(isPause) })) {
+    return hearing.turn(facts, round, userText, { flag: "distress" });
+  }
+  return hearingStep;
+}
+
+/** The hearing's next step, with the model's decisions, then the hearing logic and the guard as before. */
+async function nextStep(facts: CaseFacts, round: RoundState, userText: string, deps: ModelDeps): Promise<AiStep> {
   const bank = getBank(facts.caseType);
   const r = rolesFor(facts.caseType);
   // The rule guard answers first and needs no model, and neither does saying the question again, or "Go ahead."

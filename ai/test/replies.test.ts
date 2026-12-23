@@ -19,9 +19,10 @@ const facts: CaseFacts = {
   exhibits: [{ number: 1, title: "Text to the property manager" }],
 };
 
-type Kind = "judge" | "already" | "positions" | "answer" | "screen" | "lineCheck";
+type Kind = "judge" | "already" | "positions" | "answer" | "screen" | "lineCheck" | "crisis";
 const kindOf = (input: ConverseCommandInput): Kind => {
   const system = input.system?.[0]?.text ?? "";
+  if (system.includes("crisis lines")) return "crisis";
   if (system.includes("You check one thing")) return "judge";
   if (system.includes("has already answered, so they don't have to say the same thing twice.")) return "already";
   if (system.includes("Pick the one or two positions")) return "positions";
@@ -34,6 +35,7 @@ const guardDefaults: Partial<Record<Kind, (input: ConverseCommandInput) => unkno
   already: () => ({ questions: [] }),
   screen: () => ({ flag: "none", said: "it" }),
   lineCheck: () => ({ why: "", allow: true }),
+  crisis: () => ({ means: "", heard: "none" }),
 };
 
 function tool(input: unknown): ConverseCommandOutput {
@@ -95,6 +97,25 @@ describe("cutToWords", () => {
     const out = cutToWords("word ".repeat(60));
     expect(out.split(" ")).toHaveLength(40);
     expect(out.endsWith(".")).toBe(true);
+    expect(cutToWords(`${"word ".repeat(39)}Nov. 10 came and went`)).toMatch(/word Nov\.$/);
+  });
+  // An answer with "$2,400.00" came out as "$2,400. 00", on screen and in the text the voice reads.
+  it("keeps amounts, decimals, times and addresses whole (SB-143)", () => {
+    for (const text of [
+      "You paid me $2,400.00 on August 4, 2026.",
+      "The invoice was for $1,850.50. You never paid it.",
+      "It was 15.5 degrees at 9 a.m. We sent a technician.",
+      "We wrote back from office@example.com on November 10.",
+      'Your text said "No heat." We booked someone that day.',
+    ]) {
+      expect(cutToWords(text), text).toBe(text);
+    }
+  });
+  it("cuts between sentences, never inside an amount, a quote, a date or a name (SB-143)", () => {
+    const rest = `We ${"really ".repeat(38)}did.`;
+    for (const first of ["You paid me $2,400.00.", 'Your text said "No heat."', "We came on Nov. 10 with Ms. Rivera."]) {
+      expect(cutToWords(`${first} ${rest}`), first).toBe(first);
+    }
   });
 });
 
@@ -125,17 +146,17 @@ describe("followups", () => {
     expect(nova.logs.find((l) => l.job === "followup")).toMatchObject({ outcome: "fallback" });
   });
 
-  it("doesn't call Nova for roll call or the procedure", async () => {
+  it("asks Nova only the crisis check at roll call and the procedure", async () => {
     const nova = fakeNova(ok);
     await play(nova.deps, ["I'm the tenant.", "No questions."], "roll_call");
-    expect(nova.calls).toEqual([]);
+    expect(nova.calls).toEqual(["crisis", "crisis"]);
   });
 
-  it("lets the rule guard answer first, with no model call", async () => {
+  it("lets the rule guard answer first, with only the crisis check from the model", async () => {
     const nova = fakeNova(ok);
     const { steps } = await play(nova.deps, ["Should I ask for a rent abatement?"]);
     expect(steps[1].guard).toBe("advice_request");
-    expect(nova.calls).toEqual([]);
+    expect(nova.calls).toEqual(["crisis"]);
   });
 });
 
@@ -566,7 +587,7 @@ describe("the other side sticks to the case (SB-131)", () => {
 
 describe("50 turns", () => {
   it("stays schema-valid when every first answer from Nova is broken and the retry works", async () => {
-    // Counted for each kind of call, because two kinds can run side by side.
+    // Counted for each kind of call, because several kinds run side by side.
     const brokenFirst = (good: () => unknown) => {
       let attempt = 0;
       return () => (attempt++ % 2 === 0 ? { nonsense: true } : good());
@@ -578,6 +599,7 @@ describe("50 turns", () => {
       answer: brokenFirst(() => ({ facts: [2], text: "The heat worked again on December 14, 2026.", whole: false })),
       screen: brokenFirst(() => ({ flag: "none", said: "it" })),
       lineCheck: brokenFirst(() => ({ why: "", allow: true })),
+      crisis: brokenFirst(() => ({ means: "", heard: "none" })),
     });
     let userTurns = 0;
     while (userTurns < 50) {

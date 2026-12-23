@@ -55,6 +55,8 @@ type Script = {
   /** The model's whole reply about what's already answered, or an error. */
   already?: (message: string) => unknown;
   judge?: (message: string) => unknown;
+  /** What the crisis check hears in a message; nothing unless a test says so. */
+  crisis?: (message: string) => unknown;
 };
 
 /** A fake model. It keeps what it was sent about already answered questions. */
@@ -78,6 +80,7 @@ function model(script: Script = {}) {
         if (reply instanceof Error) throw reply;
         return answer(reply);
       }
+      if (system.includes("crisis lines")) return answer(script.crisis?.(text) ?? { means: "", heard: "none" });
       if (system.includes("You check one thing")) return answer(script.judge?.(text) ?? { answered: "yes", missing: "none" });
       if (system.includes("Pick the one or two positions")) return answer({ ids: ["none"] });
       if (system.includes("You screen one message")) return answer({ flag: "none", said: "it" });
@@ -349,6 +352,17 @@ describe("code has the last word", () => {
       "Q3: How did the problem affect your use of the unit?",
       "Q4: What are you asking the Board to order?",
     ]);
+  });
+
+  it("leaves out what brought the crisis card, and takes the next answer for the question before it (SB-140)", async () => {
+    const hint = "There's been no heat since November 3, and I've written a letter for each of my kids, for after.";
+    const { deps, sent } = model({ hears: { "When did the problem start": /since November 3/ }, crisis: (message) => ({ means: "", heard: message.includes(hint) ? "danger" : "none" }) });
+    // The line after the card has no question ID, so "" is the answer they give next.
+    const { steps, asked } = await play(heat, deps, says(hint, { "": "I filed because there was no heat in my unit." }), { startPhase: "applicant_case", max: 4 });
+    expect(steps.map((s) => s.guard)).toEqual([null, "distress", null, null, null]);
+    expect(sent.at(-1)).toContain("(asked: Let's begin with the tenant. Please tell me why you filed this application.)\nS1: I filed because there was no heat in my unit.");
+    expect(sent.at(-1)).not.toMatch(/letter|since November 3/);
+    expect(asked("started")).toBe(1);
   });
 
   it("asks nothing of the model outside the person's own side", async () => {

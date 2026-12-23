@@ -419,9 +419,9 @@ export function turn(facts: CaseFacts, round: RoundState, userText: string, choi
   // card. A request for advice or a prediction gets a refusal in role, the referral
   // card, and the same question again, so the hearing picks up where it was.
   const ruled = checkInput(userText, facts.caseType);
-  const check = ruled.flag
-    ? ruled
-    : { flag: choices.flag ?? null, referral: referralFor(choices.flag ?? null, facts.caseType) };
+  // The crisis card comes first, also when the rules took the message for a request for advice.
+  const flag = choices.flag === "distress" ? "distress" : (ruled.flag ?? choices.flag ?? null);
+  const check = { flag, referral: referralFor(flag, facts.caseType) };
   const last = lastAsked(bank, round.turns);
   const asked = last?.item;
   // The same question again, in the same words.
