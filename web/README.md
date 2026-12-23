@@ -111,4 +111,4 @@ Tests sit next to the code they test, as `*.test.ts(x)`. The design system (prin
 - **Use the tokens,** not raw colors or sizes. Add a pair to `check-contrast.mjs` for every new color combination.
 - **Icons are Lucide** (`lucide-react`), always next to words. Fonts are self-hosted from npm; their licenses are in `public/licenses/`.
 - **Every control can be used with a keyboard,** has a name, and shows the focus ring.
-- **Dates are calendar days.** Use `lib/dates.ts`, never `new Date("YYYY-MM-DD")`.
+- **Dates are calendar days.** Use `lib/dates.ts`, never `new Date("YYYY-MM-DD")`. What counts as a date in someone's words lives in `../api/dates.ts`, and an exhibit in `../api/exhibits.ts`, both shared with the score.

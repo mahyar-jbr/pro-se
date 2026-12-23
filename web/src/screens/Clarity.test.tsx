@@ -126,6 +126,12 @@ it("never says anything about winning, odds or being ready", async () => {
   expect(text).not.toMatch(/\b(win|won|lose|chance|odds|likely|ready|strong|weak|verdict|outcome)\b/i);
 });
 
+it("marks a note's quote as the record does: only the case's own exhibits", () => {
+  const score = { ...mockScore(FIVE, "x"), highlights: [{ quote: "My photo is exhibit two, not exhibit nine.", note: "You were asked when. Start with the date." }] };
+  const { container } = render(<ClarityNotes score={score} round={1} exhibits={[1, 2, 3]} />);
+  expect(Array.from(container.querySelectorAll(".exhibit-tab")).map((m) => m.textContent)).toEqual(["exhibit two"]);
+});
+
 it("draws a ruler with this round's pointer and a hollow one where the last round landed", () => {
   const score = { ...mockScore(FIVE, "x"), clarity: 76 };
   const { rerender } = render(<ClarityCard score={score} round={2} previous={62} stage="a" />);
