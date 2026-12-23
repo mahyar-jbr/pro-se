@@ -21,7 +21,7 @@ Landing
                          └──── Start round N+1 ──────── BetweenRounds ─► HearingPack
 ```
 
-Forward moves slide in from the right and back moves from the left. Tabs change in place, sheets rise over the screen they belong to, and nothing opens in a new window except links that leave Pro Se.
+A new screen opens at once, with no slide. Tabs change in place, sheets rise over the screen they belong to, and nothing opens in a new window except links that leave Pro Se.
 
 ## 1. First visit, with the sample case
 
@@ -77,7 +77,7 @@ ready ──tap mic──► listening ──tap stop──► waiting ──►
 ## 6. When the hearing steps aside
 
 - **Advice or a prediction** ("Will I win?"): the adjudicator says, in role, that they can't advise, and the free legal help card settles into the transcript (AdviceLine). The next question follows. Nothing is scored.
-- **Distress:** the round pauses and the crisis card replaces the dock (Paused). The clock stops. **Keep practising** returns to the same question.
+- **Distress:** the round pauses and the crisis card replaces the dock (Paused). The clock stops. **Keep practising** returns to the same question. On the round's last turn there's none to return to, so it goes on to the score. If the words that brought the card are all the person said, the round has nothing to score and says so.
 - Both use the guard's fixed copy, word for word.
 
 ## 7. Leaving and ending a round

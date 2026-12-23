@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { StrictMode, useEffect, useRef, useState } from "react";
 import { Link, MemoryRouter, Route, Routes, useNavigate } from "react-router";
@@ -92,6 +92,15 @@ it("takes focus from a footer link to the new page's heading", async () => {
   );
   await userEvent.click(screen.getByRole("link", { name: "Pack, from the footer" }));
   expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1, name: "Hearing pack" }));
+});
+
+it("moves focus to the new page's heading in Safari too, where pressing a link leaves it on the page as a whole", () => {
+  renderAt("/cases/7/timeline");
+  const main = document.getElementById("main")!;
+  main.focus(); // what Safari does, instead of focusing the link
+  fireEvent.click(screen.getByRole("link", { name: "Another case" }));
+  expect(document.getElementById("main")).toBe(main); // it stays from page to page, so focus isn't lost on the way
+  expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1, name: "No heat in Unit 4" }));
 });
 
 it("leaves focus alone on the first page even when its effects run twice", () => {

@@ -41,10 +41,10 @@ Nobody is waiting on anyone right now.
 | 🧭 Coordination | Mahyar | 1 | 0 of 1 |
 | ☁️ Hosting | Mahyar | 2 | 2 of 2 |
 | 🤖 AI | Mahyar | 9 | 4 of 9 |
-| 🎨 Front end | Mahyar | 16 | 16 of 16 |
+| 🎨 Front end | Mahyar | 17 | 17 of 17 |
 | 🗄️ Backend and data | Kasra | 3 | 1 of 3 |
 | 📣 Testers and writing | Kasra | 1 | 0 of 1 |
-| **Total** | | **32** | **23 of 32** |
+| **Total** | | **33** | **24 of 33** |
 
 | State | ID | Task | Owner | Size | Needs | Due | Done when |
 |---|---|---|---|---|---|---|---|
@@ -80,6 +80,7 @@ Nobody is waiting on anyone right now.
 | ✅ | SB-137 | 🎨 Small things on the pack, timeline and score pages | Mahyar | M | SB-135 | Dec 30 | The pack page says "Hearing pack" once at its top; on a laptop, Download PDF is in view without scrolling past the timeline; day numbers of days in a row don't run together on the calendar strip; dates in the laptop timeline break evenly; the dark cover doesn't show at the corners of the card that announces a new part; files added together are numbered in the order they were picked; going back to the score page returns to where you were; no new words; checked in Chromium and WebKit on phone and laptop sizes, Day and Night |
 | ✅ | SB-138 | 🎨 A file we can't use is never a dead end | Mahyar | S | SB-137 | Dec 23 | When a picked file can't be used (a Word file, a PDF over 10 MB, a photo that won't open), its card says why and offers Choose another file instead of Try again; the new file takes its place and gets the next number; Check your timeline still shows for the files that were read; nothing calls a Word file a PDF; no new words; checked in Chromium and WebKit |
 | ⬜ | SB-139 | 🤖 The evidence reader knows the kind of case | Mahyar | S | SB-134 | Jan 4 | The prompt that reads files says who the person is in this kind of case, not always "a tenant"; the same made-up files are read before and after for both kinds of case, and nothing gets worse |
+| ✅ | SB-141 | 🎨 The crisis card always leads somewhere | Mahyar | S | none | Dec 23 | When the crisis card comes with a round's last answer, Keep practising goes on to the score; a round whose only words brought up the card isn't scored and says there's nothing to score yet; a scored round never says that; in Safari, a new page tells a screen reader where it landed; on a phone the card's whole edge shows; no new words; checked in Chromium and WebKit |
 | 🔨 | SB-140 | 🤖 The crisis card shows every time | Mahyar | S | none | Dec 23 | When someone in a round shows that they may hurt themselves, aren't safe or aren't okay, the crisis card shows, at every question, typed or spoken, in T6 and Small Claims, and also when the model is slow or down; made-up messages from someone who hasn't seen the code are measured before and after, misses and wrong cards both, and join the guard set |
 
 ## Next: freeze and submission (Jan 4 to 14)
