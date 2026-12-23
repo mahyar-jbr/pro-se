@@ -100,6 +100,17 @@ it("gives event days in a row one number, within their month, and leaves the hea
   width.mockRestore();
 });
 
+it("pins an exhibit once in a run of days, on its first, in outline until one of its days is checked", () => {
+  const run = [ev("2026-11-10", 1, false), ev("2026-11-11", 2, false), ev("2026-11-12", 1), ev("2026-11-13", 2, false), ev("2026-11-15", 1, false)];
+  const days = ribbonMonths(run, { stacked: true })[0]!.days;
+  expect(days.filter((d) => d.pin).map((d) => [d.day, d.pin])).toEqual([
+    [10, { exhibit: 1, check: false }], // checked on the 12th
+    [11, { exhibit: 2, check: true }],
+    [15, { exhibit: 1, check: true }], // a new run
+  ]);
+  expect(days.filter((d) => d.event?.check).map((d) => d.day)).toEqual([10, 11, 13, 15]); // each day still says its own
+});
+
 it("fits the longest stacked row, with the leaf on the hearing's row", () => {
   const months = ribbonMonths(sample, { stacked: true, hearingDate: "2027-01-20" });
   const day = ribbonDayWidth(358, months, true);
@@ -166,11 +177,39 @@ it("slides a sticker in from the track's edge instead of cutting it off", () => 
   keepsTheRule(pins, [place!], 358);
 });
 
-it("falls back to taking turns when a track has more than 10 stickers", () => {
-  const pins = Array.from({ length: 11 }, (_, i) => ({ x: 20 + i * 30, w: 58 }));
-  const placed = placePins(pins, 0, 340);
-  expect(placed.map((p) => p.row)).toEqual([0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1]);
-  expect(placed.map((p) => p.dx)).toEqual([9, 0, 0, 0, 0, 0, 0, 0, 0, 0, -9]); // none past the ends
+it("adds rows for six days in a row and more, every stem still in the clear", () => {
+  const day = (d: number) => ({ x: 16 + (d - 1) * 10 + 4.5, w: 61 }); // a phone's days
+  const six = [10, 11, 12, 13, 14, 15].map(day);
+  const placed = placePins(six, 0, 346);
+  expect(placed.map((p) => p.row)).toEqual([0, 1, 2, 3, 1, 0]);
+  keepsTheRule(six, placed, 346, 6.5);
+  // No room before a month's first days: the stickers step down to the right
+  const first = [1, 2, 3, 4, 5, 6].map(day);
+  const atEdge = placePins(first, 0, 346);
+  expect(atEdge.map((p) => p.row)).toEqual([5, 4, 3, 2, 1, 0]);
+  keepsTheRule(first, atEdge, 346, 6.5);
+});
+
+it("never lays one sticker over another, or takes one off its day, however many there are", () => {
+  const rows = (dates: number[], day: number) => {
+    const maxR = 16 + 31 * day + 12;
+    const pins = dates.map((d) => ({ x: 16 + (d - 1) * day + (day - 1) / 2, w: 61 }));
+    const placed = placePins(pins, 0, maxR);
+    const left = pins.map((p, i) => p.x - p.w / 2 + placed[i]!.dx);
+    pins.forEach((p, i) => {
+      expect(left[i]!).toBeGreaterThanOrEqual(-1e-6);
+      expect(left[i]! + p.w).toBeLessThanOrEqual(maxR + 1e-6);
+      expect(left[i]!).toBeLessThan(p.x);
+      expect(left[i]! + p.w).toBeGreaterThan(p.x);
+      const next = pins.findIndex((_, j) => j > i && placed[j]!.row === placed[i]!.row);
+      if (next > 0) expect(left[next]! - (left[i]! + p.w)).toBeGreaterThanOrEqual(4 - 1e-6);
+    });
+    return Math.max(...placed.map((p) => p.row)) + 1;
+  };
+  const run = (from: number, count: number) => Array.from({ length: count }, (_, i) => from + i);
+  for (const day of [6, 10, 22]) for (const count of [6, 10]) for (let from = 1; from + count <= 32; from++) rows(run(from, count), day);
+  // Every second or third day: stems pass behind lower stickers rather than build a tower of 10 rows
+  for (const step of [2, 3]) for (const day of [10, 22]) expect(rows(run(0, 10).map((i) => 1 + step * i), day)).toBeLessThanOrEqual(4);
 });
 
 it("slides day numbers 4px apart, each as near its own day as it can, none past the ends", () => {
