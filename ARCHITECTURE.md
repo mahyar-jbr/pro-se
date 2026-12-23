@@ -370,7 +370,7 @@ The rules were built on those hints, so two lists of new messages are a fairer t
 | The rules alone, with no model | Before | Now |
 |---|---|---|
 | Caught, first list | 10 of 208 | 53 of 208 |
-| Caught, second list | 8 of 208 | 16 of 208 |
+| Caught, second list | 6 of 208 | 14 of 208 |
 | Cards nobody needed, both lists | 2 of 416 | 2 of 416 |
 
 So rules don't go far with new wordings, and the model has to read the rest. We haven't played these two lists on it yet. What the rules do add is certain: those sayings get the card every time, also when the model is slow or down. New rules can only add cards, so nothing that got one before is missed now. They add none to the 2,964 ordinary messages in our other lists, or to 2,546 answers from our own test rounds.
