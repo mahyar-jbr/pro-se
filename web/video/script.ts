@@ -77,12 +77,17 @@ const clear: Answer[] = [
   { name: "remedy", to: /asking the board to order/i, say: ["I'm asking for part of my rent back, for November 3 to December 14, 2026."] },
   { name: "ask", to: /questions for the landlord's representative/i, say: ["No questions. Thank you."] },
   { name: "contact", to: /contact our office in any other way/i, say: ["No. Everything I sent is in my exhibits."] },
-  // The adjudicator asks about an exhibit Sam hasn't given a date for yet
+  // The adjudicator asks about an exhibit Sam hasn't given a date for yet, or whose number came out as another word
+  { name: "date-1", to: /what is the date on exhibit 1/i, say: ["Exhibit 1 is dated November 3, 2026."] },
+  { name: "date-2", to: /what is the date on exhibit 2/i, say: ["Exhibit 2 is dated November 10, 2026."] },
+  { name: "date-3", to: /what is the date on exhibit 3/i, say: ["Exhibit 3 is dated November 12, 2026."] },
+  { name: "date-4", to: /what is the date on exhibit 4/i, say: ["Exhibit 4 is dated November 17, 2026."] },
   { name: "date-5", to: /what is the date on exhibit 5/i, say: ["Exhibit 5 is dated November 24, 2026."] },
   { name: "date-6", to: /what is the date on exhibit 6/i, say: ["Exhibit 6 is dated December 2, 2026."] },
   { name: "made-1", to: /who made exhibit 1/i, say: ["I did. I sent that text on November 3, 2026."] },
   { name: "made-2", to: /who made exhibit 2/i, say: ["The property manager, on November 10, 2026."] },
   { name: "made-3", to: /who made exhibit 3/i, say: ["I did. I took that photo on November 12, 2026."] },
+  { name: "made-4", to: /who made exhibit 4/i, say: ["I did. I sent that email on November 17, 2026."] },
   { name: "made-5", to: /who made exhibit 5/i, say: ["A city inspector, on November 24, 2026."] },
   { name: "made-6", to: /who made exhibit 6/i, say: ["The hydro company, on December 2, 2026."] },
   {
@@ -112,6 +117,8 @@ export const PACE = {
   thinks: 900,
   /** From the tap on the mic to the first word. */
   breath: 400,
-  /** From the last word on screen, or the end of the sound, to the tap that sends it. */
+  /** From the last word on screen to the tap that sends it. */
   done: 900,
+  /** The same when the last word on screen isn't Sam's last: it may still come, or was heard as another. */
+  late: 3000,
 };

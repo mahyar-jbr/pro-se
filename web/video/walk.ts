@@ -98,6 +98,7 @@ export async function round(take: Take, number: 1 | 2, voice: Voice): Promise<Ex
   const begun = Date.now();
   await wait(PACE.still);
   await take.press(page.getByRole("button", { name: `Start round ${number}` }));
+  await scored.waitFor({ state: "hidden" }); // the last round's card is still there for a moment
 
   let under: Answer | undefined; // the question under way
   let times = 0; // how often it has been answered
@@ -127,7 +128,7 @@ export async function round(take: Take, number: 1 | 2, voice: Voice): Promise<Ex
       await take.press(mic);
       await wait(PACE.breath);
       await take.speak(line.sound, said);
-      await settled(page);
+      await settled(page, said);
       const sent = Date.now();
       await take.press(page.getByRole("button", { name: "Stop and send your answer" }));
       if (said === WILL_I_WIN && take.size === "laptop") zoomOut = await closeIn(take);
@@ -152,21 +153,25 @@ export async function round(take: Take, number: 1 | 2, voice: Voice): Promise<Ex
 }
 
 /**
- * Shot G on a laptop: the window closes in on the record while the reply is on its way. The question
- * comes back at the record's top with "Free legal help" under it, and that heading is the last thing
- * in the window: the services' names come after it. A phone has no room for both, so there the clip
- * ends when the names come.
+ * Shot G on a laptop: the window closes in on the adjudicator and the record while the reply is on its
+ * way. The question comes back with "Free legal help" under it, and 396 pixels down, just under that
+ * heading and above the services' names, is where the window ends. A phone has no room for both, so
+ * there the clip ends when the names come.
  */
 async function closeIn(take: Take) {
-  const record = (await take.page.locator(".round__record").boundingBox())!;
-  return take.zoom(record.x - 23, record.width + 46);
+  const words = (await take.page.locator(".sb-turn__text").last().boundingBox())!;
+  return take.zoom(words.x - 23, (396 * 16) / 9);
 }
 
-/** Waits for Sam's last words: the recognizer sends them up to two thirds of a second after the sound is over. */
-async function settled(page: Page) {
+/**
+ * Waits until the record shows Sam's last word, and then for quiet. The browser's speech service can
+ * send it more than two seconds after the sound is over.
+ */
+async function settled(page: Page, said: string) {
   const words = page.locator(".sb-turn--listening .sb-turn__text");
+  const lastWord = (text: string) => text.toLowerCase().match(/[a-z0-9']+/g)?.at(-1)?.replace(/^(one|two|three|four|five|six)$/, (n) => `${["one", "two", "three", "four", "five", "six"].indexOf(n) + 1}`);
   let last = "";
-  for (let since = Date.now(); Date.now() - since < PACE.done; await wait(60)) {
+  for (let since = Date.now(); Date.now() - since < (lastWord(last) === lastWord(said) ? PACE.done : PACE.late); await wait(60)) {
     const text = (await words.textContent({ timeout: 500 }).catch(() => "")) ?? "";
     if (text !== last) since = Date.now();
     last = text;
@@ -204,7 +209,7 @@ export async function clarity(take: Take, name: string): Promise<number> {
   return Number(await page.locator(".sb-clarity__num").innerText());
 }
 
-/** Shot J: the hearing pack's timeline, exhibits and notes, then its PDF. */
+/** Shot J: the hearing pack's timeline and exhibits, then its PDF. The sample's notes page has nothing on it. */
 export async function pack(take: Take) {
   const { page } = take;
   await take.press(page.getByRole("link", { name: "Get the hearing pack" }));
@@ -212,7 +217,7 @@ export async function pack(take: Take) {
   await wait(800);
   const tab = (name: RegExp) => page.locator(".pack-binder__tabs").getByRole("tab", { name });
   await take.shot("J-pack", async () => {
-    for (const name of [/Your timeline/, /Your exhibits/, /Your notes/]) {
+    for (const name of [/Your timeline/, /Your exhibits/]) {
       if ((await tab(name).getAttribute("aria-selected")) !== "true") await take.press(tab(name));
       await wait(2000);
     }
@@ -220,8 +225,9 @@ export async function pack(take: Take) {
   await take.press(page.getByRole("button", { name: "Download PDF" }));
   const link = page.getByRole("link", { name: "Open the PDF" });
   await link.waitFor();
-  const pdf = await page.request.get(new URL((await link.getAttribute("href"))!, page.url()).href);
+  const pdf = await fetch(new URL((await link.getAttribute("href"))!, page.url()));
+  if (!pdf.ok) throw new Error(`The PDF's link answered ${pdf.status}`);
   const file = join(take.folder, "hearing-pack.pdf");
-  writeFileSync(file, await pdf.body());
+  writeFileSync(file, Buffer.from(await pdf.arrayBuffer()));
   take.others.push({ name: "J-pdf", seconds: await filmPdf(file, SIZES[take.size], join(take.folder, "J-pdf.mp4")) });
 }

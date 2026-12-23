@@ -37,6 +37,8 @@ export class Take {
   readonly others: Clips = [];
   private browser!: Browser;
   private camera?: Film;
+  /** The clock's time at the film's first frame. */
+  private zero = 0;
 
   constructor(size: Size, folder: string) {
     this.size = size;
@@ -131,11 +133,11 @@ export class Take {
   async zoom(left: number, width: number): Promise<() => Promise<void>> {
     const cdp = await this.context.newCDPSession(this.page);
     const times = SIZES[this.size].width / width;
-    const pinch = (scaleFactor: number) =>
-      cdp.send("Input.synthesizePinchGesture", { x: (left * times) / (times - 1), y: 0, scaleFactor, relativeSpeed: 1600, gestureSourceType: "mouse" });
-    await pinch(times);
+    // The one point that stays where it is, in the pixels the page has at that moment
+    const pinch = (x: number, scaleFactor: number) => cdp.send("Input.synthesizePinchGesture", { x, y: 0, scaleFactor, relativeSpeed: 1600, gestureSourceType: "mouse" });
+    await pinch((left * times) / (times - 1), times);
     return async () => {
-      await pinch(1 / times);
+      await pinch(left / (times - 1), 1 / times);
       await cdp.detach();
     };
   }
@@ -149,6 +151,14 @@ export class Take {
 
   async roll() {
     this.camera = await film(this.page, SIZES[this.size], join(this.folder, "take.mp4"));
+    this.zero = this.camera.from();
+  }
+
+  /** Stops the film. Its clips are cut by wrap(). */
+  async stop() {
+    const camera = this.camera;
+    this.camera = undefined;
+    await camera?.stop();
   }
 
   /** Films one shot, with stillness at both ends. */
@@ -181,8 +191,9 @@ export class Take {
 
   /** Stops the film and cuts the clips. Gives back each clip's name and length. */
   async wrap(): Promise<Clips> {
-    const zero = this.camera!.from();
-    await this.stopFilming();
+    await this.stop();
+    const { zero } = this;
+    if (!zero) return this.others;
     const done: Clips = [...this.others];
     for (const clip of this.clips) {
       const to = this.beforeNames(clip);
@@ -229,14 +240,8 @@ export class Take {
     return end;
   }
 
-  private async stopFilming() {
-    const camera = this.camera;
-    this.camera = undefined;
-    await camera?.stop();
-  }
-
   async close() {
-    await this.stopFilming().catch(() => {});
+    await this.stop().catch(() => {});
     await this.browser?.close();
   }
 }
