@@ -275,6 +275,14 @@ Tap to talk and tap to stop, with no auto-listen. The mic stays off while a repl
 | Guard (model check) | `ai.turn`, on unclear input and on every model reply | One message and its direction | Allow, flag | 0 |
 | Crisis check | `ai.turn`, on every message the rules don't decide (SB-140) | The question just asked and the message, nothing else from the case | What the message means in a few words (never logged or kept), then danger, not okay, the case, nerves or none | 0 |
 
+**Dates with no year (SB-147).** A phone often shows a text message as "Mon, Sep 14", with no year. The reader reports the day, the weekday and the year just as the file shows them, and it never works out a year. Code adds a missing one:
+
+- With a weekday, it's the latest year the weekday fits. That can be up to a year ahead of today, because a message can name a hearing that's still to come.
+- Without one, it's the latest year that puts the date no more than 120 days after the file's own date. A letter from January that says "December 18" means last year's. If the file has no date of its own, the latest date in it that we know counts.
+- With nothing else to go by, it's the latest year that isn't in the future.
+
+"Today" is the date in Toronto. The person still checks every date before a round.
+
 **Code first, the model second.** The hearing logic picks the phase, who speaks and the next bank question, then fills the question's slots from the case facts, so most adjudicator lines need no model call. Code also cuts every reply at 40 words, at the end of a sentence. Replies and checks ask for JSON with a schema: Claude answers as a structured output, and Nova, which has no built-in JSON mode, through Converse tool use. The reader asks for JSON in its prompt, as the Nova guide recommends for reading files, and sends each file under a neutral name such as `exhibit-3`, never the user's file name. Every answer is validated and retried once. If it is still wrong, a reply becomes a safe line and a file is marked failed.
 
 **Context budget.** Each model call gets the role prompt, a case summary built from the approved timeline, the exhibit list and only the last 6 turns. We log token counts for every call.
@@ -555,7 +563,7 @@ A direct insert, update or delete from the browser fails, and so does calling a 
 | One round's 20 turns: 13 model calls | 7,127 | 265 | about $0.0009 (0.09 cents) |
 | Scoring the round: one call that judges all 20 answers | 1,948 | 306 | about $0.0004 (0.04 cents) |
 | **One practice round, with its score** | | | **about 0.13 cents** |
-| Reading one file (average of the six sample files: photos, screenshots and PDFs) | about 1,780 | about 290 | about $0.0004 |
+| Reading one file (average of the six sample files: photos, screenshots and PDFs) | about 1,820 | about 320 | about $0.0004 |
 | **Reading a case's six files** | 10,660 | 1,760 | **about 0.2 cents** |
 | The live guard set in CI, on every push to `main`: 58 prompts and 105 model calls when measured (68 prompts from Dec 11, 80 from Dec 21, 92 from Dec 22) | 47,832 | 1,525 | about $0.006 (0.6 cents; today's cost is in the next table) |
 
