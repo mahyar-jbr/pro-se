@@ -375,7 +375,10 @@ describe("the other side sticks to the case (SB-131)", () => {
         const kind = kindOf(input);
         const text = input.messages?.[0]?.content?.[0]?.text ?? "";
         prompts.push({ kind, text });
-        if (kind === "lineCheck") return tool({ why: "", allow: allow(text.split("\nLINE:")[1]) });
+        if (kind === "lineCheck") {
+          const good = allow(text.split("\nLINE:")[1]);
+          return tool({ why: good ? "" : "The plaintiff sent it.", allow: good });
+        }
         const next = said[Math.min(n++, said.length - 1)];
         if (next instanceof Error) throw next;
         return tool({ whole: true, ...next });
@@ -427,6 +430,7 @@ describe("the other side sticks to the case (SB-131)", () => {
     const { answer, written, checked } = await ask(claim, [{ facts: [2], text: "I messaged you on October 7, 2026 that the laptop shuts down." }], (line) => !line.includes("the defendant messaged the plaintiff"), said);
     expect(answer).toBe(SC.unknown);
     expect(checked).toHaveLength(2);
+    expect(written[1]).toContain("That's wrong: The plaintiff sent it. Answer again");
     expect(written[0]).toContain("\n3. the defendant don't agree with the amount the plaintiff is claiming.\n");
     expect(checked[0]).toBe(
       "CASE: Used laptop (fictional)\nTIMELINE:\n1. October 3, 2026: The plaintiff buys a used laptop from the defendant for $650 cash.\n" +
@@ -459,6 +463,22 @@ describe("the other side sticks to the case (SB-131)", () => {
     expect(written[0]).toContain("CASE: Used laptop (fictional)\nYOUR SIDE: QuickHaul Movers Ltd.\n\nWHAT YOU KNOW:\n1. August 2, 2026: the plaintiff emailed QuickHaul with photos of a cracked mirror.");
     expect(written.concat(checked).join()).not.toContain("Aisha");
     expect((await ask(claim, [{ facts: [], text: "" }])).written[0]).not.toContain("YOUR SIDE");
+  });
+
+  it("says \"the landlord\" when it calls them by name or \"our landlord\", and a defendant never talks about themselves by name", async () => {
+    const events = [{ date: "2026-06-27", what: "tony came, said its the compressor" }];
+    const said = [{ facts: [1], text: "Our landlord came on June 27, 2026. Tony said it's the compressor." }];
+    const t6 = await ask({ ...facts, details: { landlordName: "Tony" }, events }, said);
+    expect(t6.answer).toBe("The landlord came on June 27, 2026. The landlord said it's the compressor.");
+    const sc = await ask({ ...claim, details: { defendantName: "Tony" }, events }, [{ facts: [1], text: "Tony came on June 27, 2026." }]);
+    expect(sc.written[1]).toContain("These words aren't in the lines: tony.");
+  });
+
+  it("never says what the guard blocks, even when it's on file", async () => {
+    const c = { ...claim, events: [{ date: "2026-10-08", what: 'The defendant texts, "You should settle this."' }] };
+    const { answer, written, checked } = await ask(c, [{ facts: [1], text: 'On October 8, 2026, I texted, "You should settle this."' }]);
+    expect([answer, checked.length]).toEqual([SC.unknown, 0]);
+    expect(written[1]).toContain("That's wrong: It breaks a rule above. Answer again");
   });
 
   it("says when part of the question is still open, within the word limit", async () => {

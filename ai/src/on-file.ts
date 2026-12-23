@@ -52,6 +52,13 @@ function waysToWrite(name = "", others = ""): RegExp[] {
 /** The other side's name in the case's details. */
 export const otherSideName = ({ caseType, details }: CaseFacts): string => (caseType === "SMALL_CLAIMS" ? details.defendantName : details.landlordName)?.trim() ?? "";
 
+/** The landlord's representative may say "our landlord" or their name. It's one person, so the answer says "the landlord". */
+export function landlordNamed(text: string, facts: CaseFacts): string {
+  if (facts.caseType === "SMALL_CLAIMS") return text;
+  const names = [/\bour landlord\b/gi, ...waysToWrite(otherSideName(facts), facts.details.tenantName)];
+  return names.reduce((t, name) => t.replace(name, "the landlord"), text).replace(/(?<=^|[.!?]["”]?\s)the landlord/g, "The landlord");
+}
+
 // A note that names nobody is the doing of whoever wrote the timeline: "called the office", "paid $300", "got
 // the letter". Some are left open, since they may be someone else's: "told to wait", "called by the office",
 // "emailed me back", "got worse", "sent a plumber", "sprayed my room".
@@ -67,8 +74,9 @@ const OWN_DOING = new RegExp(
   "gi",
 );
 
-// In a note about what its writer did, "he" is someone else, and the model has to be told: "texted again, he
-// said the part is $900". The mark says nothing about the case, so the rules below read the text without it.
+// In a note about what its writer did, and in one that starts with "they", that's someone else, and the model has
+// to be told: "texted again, he said the part is $900". It isn't so in the evidence reader's own sentences: "Sam
+// emails the landlord, and they ask for heat". The rules below read the text without the mark.
 const SOMEONE_ELSE = /(?<=^|[,.;!?]\s+|\b(?:and|but|then|so)\s+)(?:he|she|they)(?:['’](?:s|d|ll|re|ve)|s)?\b/i;
 const unmarked = (text: string) => text.replace(/ \(not the (?:tenant|plaintiff)\)/g, "");
 
@@ -89,7 +97,7 @@ function inOneVoice(facts: CaseFacts): (text: string) => string {
   return (text) => {
     const named = names.reduce((t, { name, is }) => t.replace(name, is), text);
     const told = withNames(named.replace(OWN_DOING, (_match, before: string, did: string) => `${before}${self.name} ${did.toLowerCase()}`), self);
-    return told === named ? told : told.replace(SOMEONE_ELSE, `$& (not ${self.name})`);
+    return told === named && !/^(?:he|she|they)(?:['’]|s?\b)/i.test(told) ? told : told.replace(SOMEONE_ELSE, `$& (not ${self.name})`);
   };
 }
 
@@ -138,7 +146,7 @@ const NEUTRAL = new Set(
   (
     "a an the this that these those it its i me my mine we us our ours you your yours they them their who which what when where " +
     "and or but as of in on at by for from to with about into onto be do have " +
-    "tenant landlord plaintiff defendant representative board court honour judge adjudicator " +
+    "tenant landlord plaintiff defendant representative side board court honour judge adjudicator " +
     "exhibit record show say state list date case tell write according cost price amount"
   )
     .split(" ")

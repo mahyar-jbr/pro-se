@@ -20,7 +20,7 @@ import * as hearing from "./hearing.ts";
 import type { Logger } from "./log.ts";
 import { CANADIAN_SPELLING } from "./config.ts";
 import { callModelJson, type ConverseFn } from "./model.ts";
-import { addedTo, answerSentences, canSayFixed, datesOnFile, factsBehind, factsOnFile, otherSideName, withNames, type Fact } from "./on-file.ts";
+import { addedTo, answerSentences, canSayFixed, datesOnFile, factsBehind, factsOnFile, landlordNamed, otherSideName, withNames, type Fact } from "./on-file.ts";
 import { rolesFor, type Roles } from "./roles.ts";
 import { dateCount, exhibitNumbers, holdsAnswer, IF_PART_RULE, leavesOutExhibit, namesAnotherExhibit, OPENING_TOPIC, stillWants } from "./text.ts";
 
@@ -261,8 +261,8 @@ const OutputVerdict = z.object({ why: z.string(), allow: z.boolean() });
  * and "you" are, and with the timeline to see who "the client" is. It says why before it decides, which it
  * gets right far more often. A failed check blocks the line.
  */
-async function replyAllowed(text: string, known: Fact[], facts: CaseFacts, r: Roles, deps: ModelDeps): Promise<boolean> {
-  if (!checkReply(text).allowed) return false;
+async function checkAnswer(text: string, known: Fact[], facts: CaseFacts, r: Roles, deps: ModelDeps): Promise<z.infer<typeof OutputVerdict>> {
+  if (!checkReply(text).allowed) return { why: "It breaks a rule above.", allow: false };
   const { value } = await callModelJson<z.infer<typeof OutputVerdict>>({
     job: "guard",
     system: [
@@ -291,7 +291,7 @@ async function replyAllowed(text: string, known: Fact[], facts: CaseFacts, r: Ro
     converse: deps.converse,
     log: deps.log,
   });
-  return value.allow;
+  return value;
 }
 
 /** The other side's own words with "we", "I" and "you" as the people they are. */
@@ -357,13 +357,14 @@ export async function answerTenantQuestion(
     const { value } = await ask(note);
     if (!value.facts.length || !value.text.trim()) return safe;
     const rest = value.whole ? "" : `I'd have to check ${r.records} for the rest.`;
-    const text = cutToWords(value.text, MAX_REPLY_WORDS - (rest ? rest.split(" ").length : 0));
+    const text = cutToWords(landlordNamed(value.text, facts), MAX_REPLY_WORDS - (rest ? rest.split(" ").length : 0));
     const known = factsBehind(text, file, value.facts);
     const added = [...new Set(answerSentences(text).flatMap((s) => addedTo(s, known, facts.title)))];
-    if (!added.length && (await replyAllowed(text, known, facts, r, deps))) return rest ? `${text} ${rest}` : text;
-    const again = added.length
-      ? `These words aren't in the lines: ${added.join(", ")}. Say the same again without them, in the lines' own words, and keep who did what.`
-      : "It doesn't match the lines, such as who did it, or it breaks a rule above. Answer again, closer to the lines.";
+    const checked = added.length ? undefined : await checkAnswer(text, known, facts, r, deps);
+    if (checked?.allow) return rest ? `${text} ${rest}` : text;
+    const again = checked
+      ? `That's wrong: ${checked.why} Answer again, closer to the lines, and get who did it right.`
+      : `These words aren't in the lines: ${added.join(", ")}. Say the same again without them, in the lines' own words, and keep who did what.`;
     note = `\n\nYour last answer was: "${text}" ${again} Say ${r.self} and you for the ${r.user}, in the past tense.`;
   }
   return safe;
