@@ -18,8 +18,8 @@ vi.mock("../lib/photos", async (importOriginal) => {
     prepareFile: async (file: File) => {
       if (file.name === photos.slow.name) await photos.slow.until;
       if (file.name === photos.broken) throw new original.FileProblem("This photo couldn't be opened here. Save it as a JPEG and try again.");
-      const pdf = file.type === "application/pdf";
-      return { blob: file, name: pdf ? file.name : original.jpegName(file.name), type: pdf ? "application/pdf" : "image/jpeg" };
+      if (!/^(photo|screenshot)$/.test(original.fileKind(file) ?? "")) return original.prepareFile(file);
+      return { blob: file, name: original.jpegName(file.name), type: "image/jpeg" };
     },
   };
 });
@@ -179,7 +179,7 @@ describe("Files added together are numbered in the order they were picked", () =
   it("and one that can't be opened neither holds up the rest nor lets them past", async () => {
     const shrunk = slowToShrink("big-photo.jpg");
     photos.broken = "broken.jpg";
-    const { input } = renderEvidence();
+    const { input, replacement } = renderEvidence();
     await screen.findByRole("heading", { name: "No files yet" });
     await userEvent.upload(input(), [jpg("big-photo.jpg"), jpg("broken.jpg"), pdf("lease.pdf")]);
     await evidence().findByText("Didn't upload"); // which starts the lease, with the photo still shrinking
@@ -188,10 +188,49 @@ describe("Files added together are numbered in the order they were picked", () =
     shrunk();
     await vi.waitFor(() => expect(rows()).toContain("Exhibit 2LeasePDFRead"), { timeout: 3000 });
     expect(rows()).toContain("Exhibit 1Big photoPhotoRead");
-    // Tried again, it gets the next number
-    photos.broken = "";
-    await userEvent.click(evidence().getByRole("button", { name: "Try again for broken.jpg" }));
-    await vi.waitFor(() => expect(rows()).toContain("Exhibit 3BrokenPhotoRead"), { timeout: 3000 });
+    // The photo chosen in its place gets the next number
+    await userEvent.click(evidence().getByRole("button", { name: "Choose another file for broken.jpg" }));
+    await userEvent.upload(replacement(), jpg("screenshot.jpg"));
+    await vi.waitFor(() => expect(rows()).toContain("Exhibit 3ScreenshotPhotoRead"), { timeout: 3000 });
+  });
+});
+
+describe("A file we can't use", () => {
+  const word = (name: string) => new File(["notes"], name, { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" });
+  const rows = () => evidence().getAllByRole("listitem").map((li) => li.textContent);
+
+  it("offers another file, which takes its place, and doesn't hide the next step", async () => {
+    const { input, replacement } = renderEvidence();
+    await screen.findByRole("heading", { name: "No files yet" });
+    fireEvent.change(input(), { target: { files: [pdf("lease.pdf"), word("notes.docx")] } }); // as when the picker shows all files
+    expect(await screen.findByRole("link", { name: "Check your timeline" }, { timeout: 3000 })).toBeTruthy();
+    // It says why, nothing calls it a PDF, and trying the same file again isn't offered
+    expect(rows()).toEqual(["Exhibit 1LeasePDFRead", "notes.docxDidn't uploadPro\u00A0Se takes photos, screenshots and PDFs.Choose another file", "Add a file"]);
+    const button = evidence().getByRole("button", { name: "Choose another file for notes.docx" });
+    const row = button.closest("li");
+    await userEvent.click(button);
+    fireEvent.change(replacement(), { target: { files: [jpg("notes.jpg")] } });
+    expect(document.activeElement).toBe(row);
+    expect(row?.textContent).toContain("notes.jpg");
+    expect(screen.queryByRole("link", { name: "Check your timeline" })).toBeNull(); // until this one is read too
+    await vi.waitFor(() => expect(rows()).toEqual(["Exhibit 1LeasePDFRead", "Exhibit 2NotesPhotoRead", "Add a file"]), { timeout: 3000 });
+    expect(document.activeElement).toBe(row);
+    expect(await screen.findByRole("link", { name: "Check your timeline" })).toBeTruthy();
+    expect(linkCalls).toBe(2);
+  });
+
+  it("can't bring in an eleventh once the case is full", async () => {
+    const { input, replacement } = renderEvidence();
+    await screen.findByRole("heading", { name: "No files yet" });
+    fireEvent.change(input(), { target: { files: [word("notes.docx")] } });
+    await evidence().findByText("Didn't upload");
+    await userEvent.upload(input(), Array.from({ length: 10 }, (_, i) => pdf(`page-${i + 1}.pdf`)));
+    await screen.findByRole("link", { name: "Check your timeline" }, { timeout: 5000 });
+    await userEvent.click(evidence().getByRole("button", { name: "Choose another file for notes.docx" }));
+    await userEvent.upload(replacement(), jpg("notes.jpg"));
+    expect(screen.getByRole("alert").textContent).toBe("This case already has 10 files, the most it can hold.");
+    expect(evidence().getByRole("button", { name: "Choose another file for notes.docx" })).toBeTruthy();
+    expect(linkCalls).toBe(10);
   });
 });
 
