@@ -97,7 +97,7 @@ src/
   screens/       one file per screen; info/ holds How it works, Free legal help and Privacy
   lib/           plain helpers with no React: dates, hearing words and marks, photo preparation, screen move direction
   voice/         speech to text and text to speech in the browser, and fakes for tests
-  styles/        tokens.css (the design tokens), base.css, components.css (the shared components), marks.css (the date and exhibit marks), then one file per area
+  styles/        tokens.css (the design tokens), base.css, components.css (the shared components), marks.css (the date and exhibit marks), then one file per area, and large-text.css (large text on a phone)
 scripts/
   check-contrast.mjs  checks every color pair against WCAG 2.2 AA
   prerender.mjs  after the build, puts the landing page into dist/index.html

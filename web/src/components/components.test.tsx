@@ -59,6 +59,28 @@ it("draws the cover, the binder tabs and their panel, the action bar and the foo
   await expectAccessible(container);
 });
 
+it("scrolls the tabs to the chosen one where they're wider than the page", async () => {
+  // Large text on a small phone: each tab 120px wide, in a strip 200px wide
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    const strip = this.closest('[role="tablist"]');
+    if (!strip || strip === this) return { left: 0, right: 200 } as DOMRect;
+    const left = [...strip.children].indexOf(this) * 120 - strip.scrollLeft;
+    return { left, right: left + 120 } as DOMRect;
+  });
+  try {
+    render(<CaseCover />);
+    const strip = screen.getByRole("tablist");
+    expect(strip.scrollLeft).toBe(40); // Timeline, the second, is whole
+    screen.getByRole("tab", { name: "Timeline" }).focus();
+    await userEvent.keyboard("{End}");
+    expect(strip.scrollLeft).toBe(160);
+    await userEvent.keyboard("{Home}");
+    expect(strip.scrollLeft).toBe(0);
+  } finally {
+    vi.restoreAllMocks();
+  }
+});
+
 it("moves between tabs with the arrow keys, Home and End, and only the chosen tab is in the Tab order", async () => {
   render(<CaseCover />);
   const user = userEvent.setup();
@@ -347,16 +369,17 @@ it("keeps the name cards above the room's light, so each keeps its own colours w
   expect(names()).toEqual(["You"]);
 });
 
-it("keeps an exhibit's sticker and the full stop after it on one line", async () => {
+it("keeps a mark, a date's or an exhibit's, and the full stop or comma after it on one line", async () => {
   const { Marked } = await import("./round");
+  const said = "On November 3, 2026, I texted him. That's Exhibit 1. His reply is Exhibit 2, then the photo. The heat came back on December 14.";
   const { container } = render(
     <p>
-      <Marked text="My text to him is Exhibit 1. The reply is Exhibit 2, then the photo." />
+      <Marked text={said} />
     </p>,
   );
   const kept = Array.from(container.querySelectorAll(".sb-keep")).map((k) => k.textContent);
-  expect(kept).toEqual(["Exhibit 1.", "Exhibit 2,"]);
-  expect(container.textContent).toBe("My text to him is Exhibit 1. The reply is Exhibit 2, then the photo.");
+  expect(kept).toEqual(["November 3, 2026,", "Exhibit 1.", "Exhibit 2,", "December 14."]);
+  expect(container.textContent).toBe(said);
 });
 
 it("hangs each part by its icon, and brings a new part's card for three seconds with its words read out", async () => {
