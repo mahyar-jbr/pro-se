@@ -26,8 +26,8 @@ Forward moves slide in from the right and back moves from the left. Tabs change 
 ## 1. First visit, with the sample case
 
 1. **Landing.** The backend is woken as the page loads. The last line above its two buttons says who Pro Se is for. **Try the sample case** reads "Getting the sample case ready…" while a guest token is made, then opens the made-up case of Sam Rivera on its Timeline tab.
-2. **TimelineCheck.** Six events, already read from sample files. The person reads them and taps **Looks right**.
-3. **BeforeRound.** Who the person is playing (on the sample case only), how the round runs, about how long it takes and that it can end early, then what the score listens for. **Start round 1**. On a laptop the buttons come right after those lines, above the room's picture, so a short window shows them too.
+2. **TimelineCheck.** Six events, already read from sample files. The person reads them and taps **Looks right**. On a phone it's in the action bar from the first moment, and what was saved last, or didn't save, shows over it.
+3. **BeforeRound.** Who the person is playing (on the sample case only), about how long a round takes and that it can end early, how it runs, then what the score listens for. **Start round 1**. On a phone the buttons are in the action bar, and a shorter window shows less of the room, so the first two lines stay in view over them. On a laptop the buttons come right after those lines, above the room's picture, so a short window shows them too.
 4. **MicSetup**, the first time on this device. Then the round.
 5. **BetweenRounds.** The score, notes for next time, and the guest note: "Your practice answers are saved for 24 hours, then deleted."
 
@@ -37,7 +37,7 @@ A guest can practise up to 5 rounds. Nothing about the guest is kept after 24 ho
 
 1. **MyCases**, empty the first time: "No cases yet. Start one with your hearing or trial notice nearby." **Start a new case** in the action bar.
 2. **NewCase.** The kind of hearing (the LTB's Form T6, or Small Claims Court for the person who sued), a short title, the hearing or trial date, optional details for the first lines, and the consent checkbox. **Create my case** opens the case on its Evidence tab.
-3. **Evidence**, then **AddAFile**: take a photo, choose a photo, or choose a file. Each file becomes the next exhibit number and is read in the background, two at a time. The person can keep adding while earlier files are read.
+3. **Evidence**, then **AddAFile**: take a photo, choose a photo, or choose a file. Each file becomes the next exhibit number, in the order they were picked, and is read in the background, two at a time. The person can keep adding while earlier files are read.
 4. **TimelineCheck.** Events from the files, in date order, each with its exhibit. Fix, add, then **Looks right**. A file added later brings back the action bar with its new events marked to check.
 5. **BeforeRound**, then rounds, as in the sample.
 
@@ -62,7 +62,7 @@ ready ──tap mic──► listening ──tap stop──► waiting ──►
 - **By keyboard:** focus stays on the mic from one answer to the next, so Space or Enter opens it again when it's the person's turn. While the mic is off they do nothing. Someone who has moved to another control keeps their place. When the button they pressed goes away (**Use the mic**, or **Keep practising** after leaving the page or on the crisis card), focus goes to the mic. When **Try again** fails too, focus is back on it. A reply never takes focus out of a sheet that's open.
 - **Over time:** the timer reads "+0:12 over" in ink and keeps counting. Nothing flashes or stops the person.
 - **Who's speaking:** the hearing table lights the speaker's placard on every turn, and a polite live region says it in words.
-- **Phases:** the phase track moves on when the adjudicator does. The last part is Closing; after it the round ends by itself. Each new part brings its card for three seconds. On a phone the card hangs from the cover, or from under the round's bar once the record has scrolled the cover away. It never covers the newest line or the answer box: where room is short it shows only the part's name, and where there's none it stays away.
+- **Phases:** the phase track moves on when the adjudicator does. The last part is Closing; after it the round ends by itself. Each new part brings its card for three seconds. On a phone the card hangs from the cover, or from under the round's bar once the record has scrolled the cover away. It never covers the newest line or the answer box: where room is short it shows only the part's name, and where there's none it stays away. On a laptop it covers the list of parts, and there too it shows only the part's name where the list is too short for its words.
 
 ## 4. Typing instead
 
@@ -89,8 +89,8 @@ ready ──tap mic──► listening ──tap stop──► waiting ──►
 
 ## 8. Between rounds, and the day itself
 
-- **BetweenRounds:** the Clarity card reveals itself once, then the round history, two optional questions for testers, and the action bar with **Start round N+1** and **Get the hearing pack**.
-- **HearingPack:** a PDF to print or keep on the phone, made from the checked timeline and the exhibits. It downloads as `pro-se-hearing-pack.pdf`. When it's ready, a slip by the button says so and its link takes focus: in the bottom bar on a phone, beside the buttons on a laptop. If it can't be made, the error shows there and takes focus instead. Someone who has gone on to something else keeps their place, and a screen reader tells them.
+- **BetweenRounds:** the Clarity card reveals itself once, just after the round (coming back to the page shows it whole), then the round history and two optional questions for testers. **Start round N+1** and **Get the hearing pack** never wait behind those questions: they're in the action bar on a phone, and above the questions on a laptop.
+- **HearingPack:** a PDF to print or keep on the phone, made from the checked timeline and the exhibits. It downloads as `pro-se-hearing-pack.pdf`. **Download PDF** and **Print** are always in view as the page opens: in the bottom bar on a phone, and beside the title on a laptop. When it's ready, a slip by the button says so and its link takes focus. If it can't be made, the error shows there and takes focus instead. Someone who has gone on to something else keeps their place, and a screen reader tells them.
 - **After the hearing date:** the case header reads "Hearing was on…" and practice stays open until the case is deleted.
 
 ## 9. Slow moments and errors
@@ -98,7 +98,7 @@ ready ──tap mic──► listening ──tap stop──► waiting ──►
 - **A reply is slow:** "Getting the reply…" stays; after 10 seconds a line adds "Still working on it." Nothing is lost by waiting.
 - **An answer didn't send:** an error notice in the transcript, "Your answer wasn't sent", with what to do and **Try again**. The words are kept, a spoken answer's in the record above the notice; trying again can't send them twice. Tapping the mic instead says the answer again from the start.
 - **An answer is too long to send** (over 4,000 characters, or nearly five minutes of talking): nothing goes, and the answer box says "That answer is too long to send. Shorten it, then send it again." until it's short enough. A spoken answer opens in the box with all its words, because that's where it can be shortened. **Use the mic** says it again from the start instead.
-- **A file can't be read:** its row says why and offers the right fix: **Choose another file** when the file is the problem, **Try again** when the network was.
+- **A file can't be used or read:** its row says why and offers the right fix: **Choose another file** when the file is the problem, **Try again** when the network was. A file that's the problem never hides **Check your timeline**.
 - **Offline:** a quiet line under the app bar, "You're offline. Your case is safe; practice needs a connection.", and actions that need the network wait, labelled, instead of failing.
 - Errors never clear what the person typed, and never use red for anything but the error itself.
 

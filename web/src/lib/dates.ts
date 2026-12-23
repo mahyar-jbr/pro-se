@@ -54,6 +54,11 @@ export function mediumDay(day: string): string {
   return mediumFormat.format(utcDate(day)).replace(".", "");
 }
 
+/** Words with each month kept beside its day ("Nov 3"), wherever the line they're on ends. */
+export function keepDates(words: string): string {
+  return words.replace(/\b((?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?) (?=\d{1,2}\b)/g, "$1\u00a0");
+}
+
 /** The parts of a calendar leaf: "Jan", 20, "Wed". */
 export function leafParts(day: string): { month: string; date: number; weekday: string } {
   const d = utcDate(day);

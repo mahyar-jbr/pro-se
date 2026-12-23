@@ -41,6 +41,25 @@
   gap: var(--space-4);
 }
 
+/* On a phone or a tablet, Looks right is in the bar pinned to the window's edge. The bar runs the
+   page's full width, so the tab's page hands its padding to what's inside it. */
+.case > .sb-tabpanel:has(> .sb-actionbar) {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding-inline: 0;
+  padding-bottom: 0;
+}
+
+.timeline:has(+ .sb-actionbar) {
+  padding: 0 var(--space-4) var(--space-6);
+}
+
+/* The first event sits closer to the words above it, so more of it shows over the bar */
+.timeline:has(+ .sb-actionbar) > .sb-timeline {
+  margin-top: 0;
+}
+
 .timeline > h2,
 .timeline > p,
 .timeline__page > h2,

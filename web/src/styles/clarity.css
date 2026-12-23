@@ -64,8 +64,8 @@
 }
 
 /* Laptop: the binder lies open on the desk, its pages rising onto the cover's edge, rings on the
-   spine. The Clarity card and your rounds are the left page; the checks, the notes for next time,
-   the tester questions and the next steps are the right page, with the buttons at its foot. */
+   spine. The Clarity card and your rounds are the left page; the checks, the notes for next time, the
+   next steps and the tester questions are the right page. */
 @media (min-width: 960px) {
   .between {
     display: grid;

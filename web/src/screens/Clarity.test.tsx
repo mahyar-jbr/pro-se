@@ -1,7 +1,7 @@
 /** Tests for scoring a round, the Clarity card and the tester survey. */
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, Route, Routes } from "react-router";
+import { MemoryRouter, Route, Routes, useNavigate } from "react-router";
 import { SCORE_CAPTION } from "../../../api/contract";
 import { api, configureApi, ensureGuest } from "../api/client";
 import { createMockFetch, mockScore } from "../api/mock";
@@ -43,6 +43,12 @@ beforeEach(async () => {
   });
 });
 
+/** Another page, to come back from. */
+function Pack() {
+  const navigate = useNavigate();
+  return <button onClick={() => navigate(-1)}>Back to the score</button>;
+}
+
 function renderAt(path: string, reactStrictMode = false) {
   return render(
     <MemoryRouter initialEntries={[path]}>
@@ -50,6 +56,7 @@ function renderAt(path: string, reactStrictMode = false) {
         <Route path="cases/:id/rehearse" element={<Rehearsal />} />
         <Route path="cases/:id/rounds/:roundId" element={<ScoreScreen />} />
         <Route path="cases/:id" element={<p>Case page</p>} />
+        <Route path="cases/:id/pack" element={<Pack />} />
       </Routes>
     </MemoryRouter>, { reactStrictMode },
   );
@@ -161,7 +168,7 @@ it("compares round 1 with the latest round", async () => {
   expect(await within(card).findByText(`Round 1: ${first}. This round: ${latest}.`)).toBeTruthy();
 });
 
-it("on a laptop, opens the binder: the card and your rounds on the left page, the buttons at the foot of the right", async () => {
+it("on a laptop, opens the binder: the card and your rounds on the left page, what's next before the tester questions on the right", async () => {
   vi.stubGlobal("matchMedia", (query: string) => ({ matches: true, media: query, addEventListener() {}, removeEventListener() {} }));
   try {
     renderAt(`/cases/${caseId}/rehearse`);
@@ -172,7 +179,9 @@ it("on a laptop, opens the binder: the card and your rounds on the left page, th
     expect(within(left).getByRole("heading", { name: "Your rounds" })).toBeTruthy();
     const right = document.querySelector<HTMLElement>(".between__side")!;
     expect(within(right).getByRole("list", { name: "Clarity" })).toBeTruthy();
-    expect(within(right).getByRole("button", { name: "Start round 2" })).toBeTruthy();
+    const survey = within(right).getByRole("form", { name: "Two quick questions" });
+    for (const next of [within(right).getByRole("button", { name: "Start round 2" }), within(right).getByRole("link", { name: "Get the hearing pack" })])
+      expect(next.compareDocumentPosition(survey) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(document.querySelector(".sb-actionbar")).toBeNull(); // no bar pinned to the window
   } finally {
     vi.unstubAllGlobals();
@@ -251,6 +260,18 @@ it("reveals the caption first and the number last, says the score once, and a ke
   // and it stays there: the stages still to come don't hide the buttons again
   await new Promise((done) => setTimeout(done, 800));
   expect(page.className).toContain("reveal--d");
+});
+
+it("reveals the score once: when you come back to the page, it's all there", async () => {
+  renderAt(`/cases/${caseId}/rehearse`);
+  await playRound(["I'm the tenant."]);
+  await endRound();
+  await screen.findByRole("region", { name: "Clarity" });
+  expect(document.querySelector(".between")?.className).toContain("reveal");
+  await userEvent.click(screen.getByRole("link", { name: "Get the hearing pack" }));
+  await userEvent.click(screen.getByRole("button", { name: "Back to the score" }));
+  await screen.findByRole("region", { name: "Clarity" });
+  expect(document.querySelector(".between")?.className).not.toContain("reveal");
 });
 
 it("shows the end at once with reduced motion", async () => {

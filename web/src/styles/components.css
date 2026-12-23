@@ -85,6 +85,8 @@
 
 .sb-btn--lg { min-height: 3.5rem; padding: 0 var(--space-6); font-size: 1.125rem; line-height: 1.5rem; }
 .sb-btn--full { display: flex; width: 100%; }
+/* On the narrowest phones a long label keeps to one line */
+@media (max-width: 359.98px) { .sb-btn--lg { padding-inline: var(--space-4); } }
 
 .sb-btn:disabled,
 .sb-btn[aria-disabled="true"] {
@@ -465,11 +467,23 @@ textarea.sb-field__input { min-height: 132px; resize: vertical; }
 }
 .sb-actionbar__note { margin: 0; font-size: 1rem; line-height: 1.375rem; color: var(--ink-soft); text-align: center; }
 .sb-actionbar__buttons { display: grid; gap: var(--space-2); }
+.sb-actionbar .sb-notice { max-width: none; margin: 0; padding: var(--space-3); }
+
+/* What takes focus is never left under the pinned bar, which is taller with a message in it. What's in
+   the bar is always in view already, so focus going there doesn't move the page. */
+@media (max-width: 959.98px) and (min-height: 30rem) {
+  html:has(.sb-actionbar) { --bar-room: calc(10.5rem + env(safe-area-inset-bottom, 0px)); scroll-padding-bottom: var(--bar-room); }
+  html:has(.sb-actionbar :is(.sb-notice, .sb-slip)) { --bar-room: calc(17.5rem + env(safe-area-inset-bottom, 0px)); }
+  .sb-actionbar * { scroll-margin-bottom: calc(-1 * var(--bar-room)); }
+}
+/* A very short window (a phone on its side) keeps its room: the bar waits at the page's end */
+@media (max-height: 29.98rem) { .sb-actionbar { position: static; } }
 
 
 /* ---------- Sheet, dialog and scrim ---------- */
 
-.sb-sheet-layer, .sb-dialog-layer { position: fixed; inset: 0; z-index: 20; display: grid; }
+/* One row, as tall as the window: a sheet's or a dialog's 100% is the window's, so its end is always in reach */
+.sb-sheet-layer, .sb-dialog-layer { position: fixed; inset: 0; z-index: 20; display: grid; grid-template-rows: minmax(0, 1fr); }
 .sb-sheet-layer { align-items: end; }
 .sb-dialog-layer { align-items: center; justify-items: center; padding: var(--space-4); }
 .sb-scrim { position: absolute; inset: 0; background: var(--scrim); animation: sb-fade var(--duration-fast) ease backwards; transition: opacity var(--duration-fast) ease; }
@@ -521,6 +535,8 @@ textarea.sb-field__input { min-height: 132px; resize: vertical; }
   gap: var(--space-3);
   width: 100%;
   max-width: 24rem;
+  max-height: 100%;
+  overflow-y: auto;
   padding: var(--space-5) var(--space-4) var(--space-4);
   border-radius: 16px;
   background: var(--paper);
@@ -737,11 +753,13 @@ textarea.sb-field__input { min-height: 132px; resize: vertical; }
 
 /* ---------- Case header and the calendar stub ---------- */
 
-.sb-casehead { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-4); align-items: start; max-width: var(--page-max); }
-.sb-casehead__text { display: grid; gap: var(--space-1); min-width: 0; }
+/* The leaf hangs at the right with the words beside it; on a phone the longer lines run on under it */
+.sb-casehead { display: flow-root; max-width: var(--page-max); }
+.sb-casehead > .sb-stub { float: right; margin: 0 0 var(--space-1) var(--space-4); }
 .sb-casehead__kind { margin: 0; font-size: 1rem; line-height: 1.375rem; color: var(--ink-soft); }
-.sb-casehead__title { margin: 0; font-family: var(--font-serif); font-size: 2rem; line-height: 2.375rem; font-weight: 600; letter-spacing: -0.015em; text-wrap: balance; overflow-wrap: anywhere; }
-.sb-casehead__date { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); margin: var(--space-1) 0 0; font-size: 1rem; line-height: 1.5rem; }
+.sb-casehead__title { margin: var(--space-1) 0 0; font-family: var(--font-serif); font-size: 2rem; line-height: 2.375rem; font-weight: 600; letter-spacing: -0.015em; text-wrap: wrap; overflow-wrap: anywhere; }
+@media (min-width: 600px) { .sb-casehead__title { text-wrap: balance; } }
+.sb-casehead__date { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); margin: var(--space-2) 0 0; font-size: 1rem; line-height: 1.5rem; }
 
 /* A tear-off calendar leaf: month band, the day large, the weekday under it */
 .sb-stub {
@@ -834,9 +852,10 @@ textarea.sb-field__input { min-height: 132px; resize: vertical; }
 .sb-file__meta { margin: 0; font-size: 0.9375rem; line-height: 1.375rem; color: var(--ink-soft); }
 .sb-file__date { white-space: nowrap; }
 .sb-file > .sb-chip { margin-top: var(--space-1); }
-.sb-file__actions { display: grid; justify-items: start; gap: var(--space-2); margin-top: var(--space-1); }
-/* A file's fix fills its sheet's width, so in a narrow column "Choose another file" breaks once, evenly */
-.sb-file__actions > .sb-btn { justify-self: stretch; padding-inline: var(--space-3); text-wrap: balance; }
+.sb-file__actions { display: grid; justify-items: start; justify-self: stretch; gap: var(--space-2); margin-top: var(--space-1); container-type: inline-size; }
+/* A file's fix fills its sheet's width, so in a narrow column "Choose another file" breaks once, evenly; in the narrowest it goes without its icon */
+.sb-file__actions > .sb-btn { justify-self: stretch; padding: var(--space-2) var(--space-3); text-wrap: balance; }
+@container (max-width: 8.75rem) { .sb-file__actions > .sb-btn > .sb-icon { display: none; } }
 /* An empty sleeve waits for the next file */
 .sb-file__sleeve {
   display: grid;
@@ -1437,7 +1456,8 @@ textarea.sb-field__input { min-height: 132px; resize: vertical; }
 /* Stacked, each row's top padding fits its own pins (set inline) */
 .sb-ribbon--narrow .sb-ribbon__track + .sb-ribbon__track { margin-top: 6px; }
 .sb-ribbon--narrow .sb-ribbon__days { align-items: flex-end; }
-.sb-ribbon__month { display: flex; flex-direction: column; gap: 28px; padding-right: 8px; }
+/* Room for the days' numbers over the month's name, at any text size */
+.sb-ribbon__month { display: flex; flex-direction: column; gap: 1.75rem; padding-right: 8px; }
 .sb-ribbon__days { display: flex; gap: 1px; }
 .sb-ribbon__name { padding-left: 2px; font-size: 0.875rem; line-height: 1; font-weight: 640; color: var(--ink-soft); }
 .sb-ribbon__day {
@@ -1486,15 +1506,17 @@ textarea.sb-field__input { min-height: 132px; resize: vertical; }
 .sb-ribbon__pin--1::after { height: 32px; }
 .sb-ribbon__pin--2 { bottom: calc(100% + 58px); }
 .sb-ribbon__pin--2::after { height: 58px; }
+/* Under its day, or under the middle of a run's days, slid (--sb-dx) only to stay clear of the next number */
 .sb-ribbon__num {
   position: absolute;
   top: calc(100% + 7px);
-  left: 50%;
+  left: calc(50% + var(--sb-run) * (var(--sb-day, 13px) + 1px) / 2 + var(--sb-dx));
   font-size: 0.75rem;
   line-height: 1;
   font-weight: 640;
   color: var(--ink);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
   transform: translateX(-50%);
 }
 /* The weeks folded away before the hearing, then its leaf */
@@ -1512,15 +1534,16 @@ textarea.sb-field__input { min-height: 132px; resize: vertical; }
 
 /* A read-only timeline: the date, what happened, and its exhibit's sticker */
 .sb-events { display: grid; margin: var(--space-4) 0 0; padding: 0; list-style: none; }
+/* The date column fits the widest date, "May 28, 2026" */
 .sb-events li {
   display: grid;
-  grid-template-columns: 7.25rem minmax(0, 1fr) auto;
+  grid-template-columns: 7.5rem minmax(0, 1fr) auto;
   align-items: start;
   gap: var(--space-1) var(--space-4);
   padding: var(--space-3) 0;
   box-shadow: inset 0 1px 0 var(--rule);
 }
-.sb-events time { font-weight: 640; font-variant-numeric: tabular-nums; }
+.sb-events time { font-weight: 640; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .sb-events p { margin: 0; }
 .sb-events .sb-chip { margin-top: var(--space-1); }
 

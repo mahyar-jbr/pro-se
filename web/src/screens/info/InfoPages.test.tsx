@@ -46,7 +46,7 @@ it("lists every free legal help link, opening in a new tab, with the crisis line
     expect(link.getAttribute("target")).toBe("_blank");
     expect(link.getAttribute("rel")).toContain("noreferrer");
   }
-  expect(screen.getByText(CRISIS_LINE)).toBeTruthy();
+  expect(screen.getByText((_, el) => el?.tagName === "P" && el.textContent === CRISIS_LINE)).toBeTruthy();
   expect(screen.getByRole("link", { name: "Call or text 9-8-8" }).getAttribute("href")).toBe("tel:988");
   expect(screen.getByRole("link", { name: "Call 9-1-1" }).getAttribute("href")).toBe("tel:911");
 });

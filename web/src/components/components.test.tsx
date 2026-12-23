@@ -474,6 +474,21 @@ describe("a new part's card on a phone", () => {
   });
 });
 
+it.each([
+  ["keeps its words while it hangs only over the record's empty top", 130, undefined],
+  ["shows only the part's name where the list is too short for them", 131, "name"],
+])("a new part's card on a laptop %s", async (_what, card, size) => {
+  // jsdom has no layout, so this stands in for it: a list 106px tall, and the card with its words
+  const heights = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+    return this.className === "sb-partcard" ? card : 106;
+  });
+  const { PhaseTrack } = await import("./round");
+  const { rerender } = render(<PhaseTrack phase="roll_call" />);
+  rerender(<PhaseTrack phase="applicant_case" />);
+  expect(document.querySelector<HTMLElement>(".sb-partcard")!.dataset.size).toBe(size);
+  heights.mockRestore();
+});
+
 it("on Before you start, lists the parts with none under way and no card", async () => {
   const { PhaseTrack } = await import("./round");
   render(<PhaseTrack phase="roll_call" before />);

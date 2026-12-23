@@ -544,12 +544,6 @@
   font-weight: var(--weight-strong);
 }
 
-.pack .sb-actionbar .sb-notice {
-  max-width: none;
-  margin: 0;
-  padding: var(--space-3);
-}
-
 /* With reduced motion the page changes at once, and the edges hold still */
 @media (prefers-reduced-motion: reduce) {
   .pack-page.is-leaving,
@@ -571,10 +565,10 @@
     background: var(--shade);
   }
 
+  /* Its sides come from the shared .page rule in layout.css; a second centring here squeezed the book */
   .pack__body {
-    max-width: calc(var(--wide-max) + 2 * var(--space-6));
-    margin: calc(var(--space-4) * -1) auto 0;
-    padding: 0 var(--space-6) var(--space-8);
+    margin-top: calc(var(--space-4) * -1);
+    padding-block: 0 var(--space-8);
   }
 
   .pack-binder {
@@ -665,24 +659,39 @@
     font-size: 1.875rem;
   }
 
+  /* The buttons sit on the cover, in view as the page opens. The PDF's message comes under them, no
+     wider than they are, so nothing moves when it does. */
+  .pack__top {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: var(--space-6);
+    align-items: start;
+  }
+
   .pack__acts {
+    display: grid;
+    gap: var(--space-4);
+    padding-top: 9px;
+  }
+
+  .pack__buttons {
     display: flex;
     gap: var(--space-3);
-    align-items: flex-start;
-    margin-top: 26px;
   }
 
-  .pack__acts > .sb-btn {
-    flex: none;
+  /* As wide as "Making the PDF…" */
+  .pack__buttons > .sb-btn--primary {
+    min-width: 15.5rem;
   }
 
-  .pack__ready {
-    align-self: center;
-  }
-
+  /* Paper on the cover: its words and focus ring are the page's again */
   .pack__acts > .pack__ready,
   .pack__acts > .sb-notice {
-    margin: 0 0 0 var(--space-3);
+    --focus: var(--you);
+    width: 0;
+    min-width: 100%;
+    margin: 0;
+    color: var(--ink);
   }
 }
 
@@ -691,7 +700,6 @@
   .shell > .sb-footer,
   .pack .sb-masthead,
   .pack .sb-actionbar,
-  .pack__acts,
   .pack__notes-form,
   .pack-binder__tabs,
   .pack-binder__spine,

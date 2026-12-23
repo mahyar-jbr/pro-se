@@ -1,6 +1,6 @@
 /** A case: its cover with the hearing day, the binder tabs (Evidence, Timeline, Rehearse), and Case settings. */
 import { useEffect, useRef, useState } from "react";
-import { Link, useLocation, useNavigate, useParams } from "react-router";
+import { Link, useLocation, useNavigate, useNavigationType, useParams } from "react-router";
 import { Lock, Settings } from "lucide-react";
 import type { CaseRes } from "../../../api/contract";
 import { loadGuest } from "../api/client";
@@ -16,7 +16,7 @@ import { Sheet } from "../components/overlays";
 import { Timeline } from "../components/Timeline";
 import { useWide } from "../components/useWide";
 import { byDay, mediumDay, todayInToronto } from "../lib/dates";
-import { usePageTitle } from "../components/newPage";
+import { usePageTitle, useReturnPlace } from "../components/newPage";
 
 export type CaseTab = "evidence" | "timeline" | "practice";
 
@@ -61,6 +61,7 @@ export function CaseScreen(props: { tab?: CaseTab }) {
   const slideFrom = useTabSlide(shown);
   // The tab names the page, never the case's own title: tab titles show in history and screen shares
   usePageTitle(shown ? TAB_LABELS[shown] : "Your case");
+  useReturnPlace(state.status !== "loading");
   const back = isSample ? { label: "Back to the start", to: "/" } : { label: "Back to my cases", to: "/cases" };
 
   if (state.status !== "ready") {
@@ -239,14 +240,15 @@ function TimelinePage(props: { c: CaseRes }) {
 function PracticePanel(props: { c: CaseRes; isSample: boolean }) {
   const { c, isSample } = props;
   const checked = (useLocation().state as { checked?: boolean } | null)?.checked === true;
+  const byHistory = useNavigationType() === "POP";
   const statusRef = useRef<HTMLElement>(null);
   const canPractice = c.timeline.some((e) => e.approved);
   const rounds = [...c.rounds].sort((a, b) => a.startedAt.localeCompare(b.startedAt));
 
-  // Arriving from Looks right: say so, where focus lands.
+  // Arriving from Looks right: say so, where focus lands. Coming back later, that's old news.
   useEffect(() => {
-    if (checked) statusRef.current?.focus();
-  }, [checked]);
+    if (checked && !byHistory) statusRef.current?.focus();
+  }, [checked, byHistory]);
 
   const roundList = rounds.length > 0 && (
     <section className="practice__rounds" aria-labelledby="rounds-title">

@@ -310,29 +310,44 @@ export function unlockSpeech(): void {
   synth.speak(u);
 }
 
-/** Speaks one line. Resolves when it ends, is skipped, or fails. */
-export function speak(text: string, voicing: Voicing): Promise<void> {
+/** The longest a line may take to read: a third of a calm reader's pace, and a few seconds to start. */
+const longestMs = (text: string) => 5000 + text.length * 200;
+/** Ends the line being read, for a browser that says nothing back when it's stopped. */
+let endLine: (() => void) | null = null;
+
+/**
+ * Speaks one line. Resolves when it ends, is skipped or fails. Some browsers drop a line and never say
+ * so: past the longest it could take, it's given up, and the answer is false.
+ */
+export function speak(text: string, voicing: Voicing): Promise<boolean> {
   const { synth, makeUtterance } = getEnv();
-  if (!synth) return Promise.resolve();
+  if (!synth) return Promise.resolve(true);
   return new Promise((resolve) => {
     const u = makeUtterance(text);
     // Always a voice on the device: left unset, some browsers would pick a network voice
     try {
       u.voice = voicing.voice;
     } catch {
-      resolve(); // a voice the browser won't take: read nothing rather than risk another
+      resolve(true); // a voice the browser won't take: read nothing rather than risk another
       return;
     }
     u.lang = voicing.voice.lang;
     u.pitch = voicing.pitch;
     u.rate = voicing.rate;
-    u.onend = () => resolve();
-    u.onerror = () => resolve();
+    const limit = setTimeout(() => {
+      resolve(false);
+      stopSpeaking();
+    }, longestMs(text));
+    u.onend = u.onerror = endLine = () => {
+      clearTimeout(limit);
+      resolve(true);
+    };
     synth.speak(u);
   });
 }
 
-/** Stops any line being read aloud, which also ends its speak() promise. */
+/** Stops any line being read aloud, which also ends its speak() promise, whether or not the browser says so. */
 export function stopSpeaking(): void {
   getEnv().synth?.cancel();
+  endLine?.();
 }
