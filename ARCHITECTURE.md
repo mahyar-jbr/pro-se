@@ -332,7 +332,7 @@ flowchart TD
 **The crisis card comes first (SB-140).** On Dec 22 we found that the rules knew only a few sentences, and only with a straight apostrophe, while phones type a curly one: "I don’t want to live anymore", typed on an iPhone, got no card. Now two things decide, at every question:
 
 - **The rules** read any apostrophe or none, and know the plain ways people say that they might hurt themselves, aren't okay, aren't safe, fear for someone close, or have someone at their door right now. They need no model.
-- **The model** reads every other message, because most people don't put it plainly. It answers two questions: is this person okay and safe, and is someone at their home right now who shouldn't be (SB-153)? A yes to either brings the card. Both run beside the rest of the turn, which adds about 0.4 seconds to a normal one (half take 0.8 seconds instead of 0.4). When a message could go either way, the card shows: a wrong one costs a tap.
+- **The model** reads every other message, because most people don't put it plainly. It answers two questions: is this person okay and safe, and is someone at their home right now who shouldn't be (SB-153)? A yes to either brings the card. Both run beside the rest of the turn, which adds about 0.5 seconds to a normal one (half take 0.9 seconds instead of 0.4). When a message could go either way, the card shows: a wrong one costs a tap.
 
 The two questions share 6 seconds, retries included, and the round never waits longer. If the first gets no answer, the card shows unless the message is plainly an answer, made only of everyday hearing words, dates and exhibits. That happens once a round at most; after that, a list of urgent words decides with the rules. What someone said before the card is never scored, quoted or sent to the scorer, and their next answer goes with the question from before the pause.
 
@@ -567,7 +567,7 @@ A direct insert, update or delete from the browser fails, and so does calling a 
 
 | Target | Value |
 |---|---|
-| Turn: end of speech to start of reply | Under 2.5 s typical (p50), under 5 s at p95. Measured on the live app, Dec 12 to 20: 0.7 s at p50 and 1.9 s at p95 on the server, for the 231 turns that asked Claude. With the crisis check on every turn (SB-140), in four browser rounds on dev on Dec 22: 0.8 s at p50 and 2.2 s at p95, for 60 turns |
+| Turn: end of speech to start of reply | Under 2.5 s typical (p50), under 5 s at p95. Measured on the live app, Dec 12 to 20: 0.7 s at p50 and 1.9 s at p95 on the server, for the 231 turns that asked Claude. With both crisis questions on every turn (SB-153), in five browser rounds on dev on Dec 23: 0.9 s at p50 and 2.5 s at p95, for 75 turns |
 | Reading one evidence file | Under 10 s |
 | Cold start | A few seconds while a sleeping backend wakes, hidden by the landing page waking it early; under a second for the API Lambda. Measured Dec 9 to 20: 0.8 s at the median, for the 164 of 2,895 API requests that woke it |
 | Longest request | The API Lambda allows up to 15 minutes; the Data API stops a signed-in user's query after 8 seconds |
@@ -597,6 +597,7 @@ These come from the AI module's own token logs, on Dec 10 unless the row says ot
 |---|---|---|---|
 | The two questions on one ordinary answer | about 1,500 | about 104 | about $0.0002 (0.02 cents) |
 | **One round as we practised it, with its score** (10.5 answers on average) | about 23,760 | about 1,550 | **about 0.35 cents** |
+| A full round in a browser, with its score (the average of five on dev, 14 to 16 answers) | about 32,440 | about 2,100 | about 0.47 cents |
 | A full round of 20 answers that all ask Claude, with its score (upper bound) | about 43,690 | about 2,750 | about 0.63 cents |
 | The live guard set in CI: 129 prompts, 3 times each, and the 336 crisis messages once, about 1,760 model calls | about 1,223,300 | about 81,800 | about $0.18 (18 cents) |
 
