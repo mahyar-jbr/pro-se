@@ -16,6 +16,7 @@
     "test:watch": "vitest",
     "thumbs": "node scripts/sample-thumbs.mjs",
     "smoke": "playwright test",
+    "record": "node video/record.ts",
     "lint": "eslint ."
   },
   "dependencies": {

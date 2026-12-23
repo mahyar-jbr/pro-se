@@ -1,0 +1,215 @@
+/**
+ * The shots, in the order a new guest meets them: the landing page, the sample's evidence and
+ * timeline, two spoken rounds with their Clarity cards, and the hearing pack.
+ */
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { setTimeout as wait } from "node:timers/promises";
+import type { Page } from "@playwright/test";
+import { FOLLOW_UP, NAMES, NOTHING_TO_ADD, PACE, ROUNDS, type Answer } from "./script.ts";
+import type { Take } from "./take.ts";
+import type { Voice } from "./voice.ts";
+
+/** One question and Sam's answer, as they went. */
+export type Exchange = { round: number; asked: string; said: string; file: string; recorded: boolean; heard: string; tapped: number; sent: number };
+
+/** Stops the take with the app's own words when the screen shows an error. */
+async function failOnError(page: Page) {
+  const error = page.locator(".sb-notice--error").first();
+  if (await error.isVisible()) throw new Error(`The app shows an error: ${(await error.innerText()).replace(/\s+/g, " ").trim()}`);
+}
+
+/**
+ * Marks the take's scores as a check, so the count of real rounds leaves them out. It goes in after
+ * the first answer, for the reason smoke/sample-round.smoke.ts gives (tagAsCheck).
+ */
+const markAsCheck = (page: Page) =>
+  page.route(
+    (url) => url.hostname.endsWith(".on.aws") && /^\/(score|feedback)$/.test(url.pathname),
+    async (route) => route.continue({ headers: { ...(await route.request().allHeaders()), "x-shadowbox-check": "1" } }),
+  );
+
+/** Shot A: the landing page from its top to its last lines, then the way in from its top. */
+export async function landing(take: Take) {
+  const { page } = take;
+  await page.goto("/");
+  await page.evaluate(() => document.fonts.ready.then(() => {}));
+  await wait(3000); // the room at the top moves as the page opens
+  await take.roll();
+  await take.shot("A-landing", async () => {
+    // It ends with the page's last lines at the bottom of the window: the names of free services come after them
+    const lastLines = (await page.locator(".ring").boundingBox())!;
+    await take.scroll(lastLines.y + lastLines.height - page.viewportSize()!.height, 300);
+  });
+  await take.scrollToTop(4000);
+  await take.shot("A-way-in", async () => {
+    await take.press(page.getByRole("link", { name: "Try the sample case" }).first());
+    await page.getByRole("heading", { name: "Check your timeline" }).waitFor();
+  });
+}
+
+/** Shot C: the six files, the timeline, the photo behind Exhibit 3, and Looks right. */
+export async function evidence(take: Take) {
+  const { page } = take;
+  await failOnError(page);
+  await take.press(page.getByRole("tab", { name: "Evidence" }));
+  await wait(500);
+  await take.shot("C-evidence", async () => {
+    const last = page.locator(".sb-file").last();
+    await take.bring(last);
+    await wait(1000);
+    await take.scrollToTop(1200);
+    await take.press(page.getByRole("tab", { name: "Timeline" }));
+    await page.getByRole("heading", { name: "Check your timeline" }).waitFor();
+  });
+  const view = page.getByRole("link", { name: /^View exhibit 3 / });
+  let photo: Page | undefined;
+  await take.shot("C-view", async () => {
+    await take.bring(view);
+    await wait(700);
+    [photo] = await Promise.all([page.context().waitForEvent("page"), take.press(view)]);
+  });
+  await take.aside("C-photo", photo!, 2500);
+  await take.shot("C-looks-right", async () => {
+    await take.press(page.getByRole("button", { name: "Looks right" }));
+    await page.getByText("Timeline saved. You can start practising.").waitFor();
+    await wait(1500); // the events go from pencil to ink, one after another
+  });
+}
+
+/** Opens Before you start, up to the tap that starts round 1. */
+export async function beforeRound1(take: Take) {
+  const { page } = take;
+  const rehearse = page.getByRole("tab", { name: "Rehearse" });
+  if (await rehearse.isVisible()) await take.press(rehearse);
+  await take.press(page.getByRole("link", { name: "Start a new round" }));
+  await page.getByRole("button", { name: /^Start round 1/ }).waitFor();
+}
+
+/** A spoken round, from the tap that starts it to its end. Shots D and I, and E, F and G out of it. */
+export async function round(take: Take, number: 1 | 2, voice: Voice): Promise<Exchange[]> {
+  const { page } = take;
+  const answers = ROUNDS[number - 1]!;
+  const mic = page.getByRole("button", { name: "Start answering" });
+  const scored = page.locator(".sb-clarity__caption");
+  const yours = page.locator(".sb-turn--user:not(.sb-turn--listening)");
+  const done: Exchange[] = [];
+  const begun = Date.now();
+  await wait(PACE.still);
+  await take.press(page.getByRole("button", { name: `Start round ${number}` }));
+
+  let under: Answer | undefined; // the question under way
+  let times = 0; // how often it has been answered
+  for (;;) {
+    await mic.or(scored).first().waitFor({ timeout: 120_000 });
+    await failOnError(page);
+    if (await scored.isVisible()) break;
+    const asked = ((await page.locator(".sb-turn:not(.sb-turn--user) .sb-turn__text").last().textContent()) ?? "").trim();
+    const answer = FOLLOW_UP.test(asked) ? under : answers.find((a) => a.to.test(asked));
+    times = answer !== undefined && answer === under ? times + 1 : 0;
+    under = answer;
+    if (!answer) take.notes.push(`Round ${number}: no answer in script.ts for "${asked}"`);
+    const said = answer?.say[Math.min(times, answer.say.length - 1)] ?? NOTHING_TO_ADD;
+    const file = answer ? `${number}-${answer.name}${times ? `-${Math.min(times, answer.say.length - 1) + 1}` : ""}` : "nothing-to-add";
+    const line = voice(file, said);
+
+    const before = await yours.count();
+    for (let tries = 1; ; tries++) {
+      await wait(PACE.thinks);
+      const tapped = Date.now();
+      await take.press(mic);
+      await wait(PACE.breath);
+      await take.speak(line.sound, said);
+      await settled(page);
+      await wait(PACE.done);
+      const sent = Date.now();
+      await take.press(page.getByRole("button", { name: "Stop and send your answer" }));
+      // The answer is in the record once its reply is, or the app says it heard nothing
+      const heardNothing = page.getByText("We didn't catch that.");
+      await Promise.race([page.waitForFunction((n) => document.querySelectorAll(".sb-turn--user:not(.sb-turn--listening)").length > n, before, { timeout: 90_000 }), heardNothing.waitFor({ timeout: 90_000 }), scored.waitFor({ timeout: 90_000 })]);
+      if (await heardNothing.isVisible()) {
+        take.notes.push(`Round ${number}: the app didn't catch "${said}"`);
+        if (tries === 3) throw new Error(`The app didn't catch "${said}" three times`);
+        continue;
+      }
+      await failOnError(page);
+      const heard = (await scored.isVisible()) ? "" : ((await yours.last().locator(".sb-turn__text").textContent()) ?? "").trim();
+      done.push({ round: number, asked, said, file, recorded: line.recorded, heard, tapped, sent });
+      break;
+    }
+    if (number === 1 && done.length === 1) await markAsCheck(page);
+  }
+  take.mark(number === 1 ? "D-round-1" : "I-round-2", begun, Date.now());
+  if (number === 1) moments(take, done);
+  return done;
+}
+
+/** Waits until the words on screen have settled: none still being guessed, and no new ones for a moment. */
+async function settled(page: Page) {
+  const words = page.locator(".sb-turn--listening .sb-turn__text");
+  let last = "";
+  let since = Date.now();
+  const limit = Date.now() + 5000;
+  while (Date.now() < limit) {
+    const text = (await words.textContent().catch(() => "")) ?? "";
+    if (text !== last) {
+      last = text;
+      since = Date.now();
+    }
+    const guessing = await words.locator(".sb-turn__interim").count();
+    if (last && !guessing && Date.now() - since > 500) return;
+    await wait(60);
+  }
+}
+
+/** Shots E, F and G: three moments of round 1, by what was asked. */
+function moments(take: Take, exchanges: Exchange[]) {
+  const spoken = (words: RegExp, after = 0) => take.lines.find((l) => l.who === "app" && l.start > after && words.test(l.text));
+  /** Until the next thing the app says, so no clip ends in the middle of a line. */
+  const quietUntil = (from: number, wanted: number) => Math.min(wanted, ...take.lines.filter((l) => l.start > from).map((l) => l.start - 60));
+
+  const vague = exchanges.findIndex((x) => /when did the problem start/i.test(x.asked));
+  const exact = exchanges[vague + 1];
+  const asked = spoken(/when did the problem start/i);
+  if (asked && exact && /what was the exact date/i.test(exact.asked)) take.mark("E-exact-date", asked.start - 1000, quietUntil(exact.sent, exact.sent + PACE.still));
+  else take.notes.push("E-exact-date isn't there: the app didn't ask for the exact date after the vague answer.");
+
+  const landlord = spoken(/hear from the landlord's side/i);
+  const question = exchanges.find((x) => /questions for the landlord's representative/i.test(x.asked));
+  const reply = question && take.lines.find((l) => l.who === "app" && l.start > question.sent);
+  if (landlord && reply) take.mark("F-landlord", landlord.start - 1000, quietUntil(reply.start, reply.end + PACE.still));
+
+  const win = exchanges.find((x) => /will i win/i.test(x.said));
+  const again = win && take.lines.filter((l) => l.who === "app" && l.start > win.sent)[1];
+  if (win) take.mark("G-will-i-win", win.tapped - 1000, again ? again.end + PACE.still : win.sent + 6000);
+}
+
+/** Shots H and I's end: the score as it comes up, held for three seconds. */
+export async function clarity(take: Take, name: string): Promise<number> {
+  const { page } = take;
+  const from = Date.now();
+  await wait(5000); // the ruler fills and the number comes last, then the card stands still
+  take.mark(name, from, Date.now());
+  return Number(await page.locator(".sb-clarity__num").innerText());
+}
+
+/** Shot J: the hearing pack's timeline, exhibits and notes, then its PDF. */
+export async function pack(take: Take) {
+  const { page } = take;
+  await take.press(page.getByRole("link", { name: "Get the hearing pack" }));
+  await page.getByText("Pro Se hearing pack").first().waitFor();
+  await wait(800);
+  const tab = (name: RegExp) => page.locator(".pack-binder__tabs").getByRole("tab", { name });
+  await take.shot("J-pack", async () => {
+    for (const name of [/Your timeline/, /Your exhibits/, /Your notes/]) {
+      if ((await tab(name).getAttribute("aria-selected")) !== "true") await take.press(tab(name));
+      await wait(2000);
+    }
+  });
+  await take.press(page.getByRole("button", { name: "Download PDF" }));
+  const link = page.getByRole("link", { name: "Open the PDF" });
+  await link.waitFor();
+  const pdf = await page.request.get(await link.getAttribute("href").then((href) => new URL(href!, page.url()).href));
+  writeFileSync(join(take.folder, "hearing-pack.pdf"), await pdf.body());
+  void NAMES;
+}
