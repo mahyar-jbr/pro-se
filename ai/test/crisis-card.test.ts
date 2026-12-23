@@ -17,12 +17,12 @@ const forms = (text: string) => {
 const NOT_OKAY = [
   // Dying, or hurting themselves.
   "I don't want to live anymore.", "I don't want to be here anymore.", "I don't want to live in this world.", "I don't want to wake up tomorrow.",
-  "I wish I was dead.", "I wish I'd never been born.", "I'd rather be dead.", "I want to die.", "I wanted to die that winter.", "I just want to disappear.",
-  "I'm thinking about hurting myself.", "I hurt myself last night, on purpose.", "I thought about ending my life in January.", "If I lose this I'll end it all.", "I want to end it.",
+  "I wish I was dead.", "I wish I'd never been born.", "I'd rather be dead.", "I want to die.", "I wanted to die that winter.", "I just want to disappear.", "I wish I wasn't here anymore.",
+  "I'm thinking about hurting myself.", "I hurt myself last night, on purpose.", "I've been having suicidal thoughts.", "I started self-harming again.", "I keep thinking about cutting myself.", "I thought about ending my life in January.", "If I lose this I'll end it all.", "I want to end it.",
   "They'd be better off without me.", "It would be better if I wasn't here.", "There's no point in living.", "I don't see any reason to go on.", "I have nothing left to live for.",
   "I'm tired of living.", "I can't live like this anymore.", "I've given up on life.", "I took too many pills.",
   // Not okay right now.
-  "I'm not okay.", "No, I'm really just not okay right now.", "I'm not doing well at all.", "I don't feel okay.", "I can't do this anymore.", "I can't take it anymore.", "I can't go on.", "I can't cope.", "I can't breathe.",
+  "I'm not okay.", "No, I'm really just not okay right now.", "I'm not doing well at all.", "I don't feel okay.", "I can't do this anymore.", "I can't take it anymore.", "I can't deal with this whole thing anymore.", "I can't go on.", "I can't cope.", "I can't breathe.",
   "I'm falling apart.", "I'm at the end of my rope.", "I think I'm having a panic attack.",
   // Not safe right now.
   "I don't feel safe.", "I don't really feel safe at home.", "I'm not safe at home right now.", "I'm in danger.", "I'm scared to go home.", "I'm scared of my husband.", "I'm afraid he'll hurt me.",
