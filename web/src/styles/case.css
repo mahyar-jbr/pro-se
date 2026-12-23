@@ -186,6 +186,35 @@
   justify-self: start;
 }
 
+/* On a phone a shorter window keeps less of the picture, so the button under the form stays in view.
+   The narrower phones need another line for the words under it. The shortest windows, and large text,
+   have no room for a picture. */
+@media (max-width: 959.98px) {
+  .sign-in__art {
+    width: 100%;
+    max-height: calc(100vh - 34rem);
+    max-height: calc(100svh - 34rem);
+  }
+
+  /* Its tap area has room of its own above and below the words */
+  .sign-in__forgot {
+    margin-block: calc(var(--space-2) * -1);
+  }
+}
+
+@media (max-width: 24rem) {
+  .sign-in__art {
+    max-height: calc(100vh - 35.375rem);
+    max-height: calc(100svh - 35.375rem);
+  }
+}
+
+@media (max-width: 959.98px) and (max-height: 39.5rem), (max-width: 24rem) and (max-height: 40.875rem) {
+  .sign-in__art {
+    display: none;
+  }
+}
+
 @media (min-width: 960px) {
   .sign-in__art {
     aspect-ratio: 4 / 3;
