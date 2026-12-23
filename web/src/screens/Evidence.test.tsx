@@ -18,7 +18,7 @@ vi.mock("../lib/photos", async (importOriginal) => {
     prepareFile: async (file: File) => {
       if (file.name === photos.slow.name) await photos.slow.until;
       if (file.name === photos.broken) throw new original.FileProblem("This photo couldn't be opened here. Save it as a JPEG and try again.");
-      if (!/^(photo|screenshot)$/.test(original.fileKind(file) ?? "")) return original.prepareFile(file);
+      if (original.fileKind(file) !== "photo") return original.prepareFile(file);
       return { blob: file, name: original.jpegName(file.name), type: "image/jpeg" };
     },
   };
@@ -163,6 +163,17 @@ it("uploads and reads each file, two at a time, then offers the timeline", async
   // The panel's own status, not the app bar's offline line (empty while online)
   const said = screen.getAllByRole("status").map((s) => s.textContent ?? "");
   expect(said.some((t) => t.includes("added as Exhibit"))).toBe(true);
+});
+
+it("calls a screenshot a photo from the start, so its card doesn't turn into another one once it's read", async () => {
+  const release = holdUploads("texts");
+  const { input } = renderEvidence();
+  await screen.findByRole("heading", { name: "No files yet" });
+  await userEvent.upload(input(), new File(["png"], "texts.png", { type: "image/png" }));
+  const card = () => evidence().getAllByRole("listitem")[0]!.textContent;
+  await vi.waitFor(() => expect(card()).toBe("Exhibit 1texts.pngPhotoUploading…"), { timeout: 3000 });
+  release();
+  await vi.waitFor(() => expect(card()).toBe("Exhibit 1TextsPhotoReadView"), { timeout: 3000 });
 });
 
 describe("Files added together are numbered in the order they were picked", () => {
