@@ -43,6 +43,15 @@ describe("the same thing, written another way", () => {
     ["You e-mailed photos", "emailed pics"],
     ["You sent an e-transfer of $300", "Etransferred $300"],
     ["You sent us an email", "E-mailed the landlord"],
+    // more words for the same thing
+    ["You paid me a $4,000 deposit", "gave him 4000 deposit"],
+    ["I paid you $300", "Defendant sent an e-transfer of $300"],
+    ["You paid $650 for the laptop", "Bought the laptop for $650"],
+    ["The power came back on", "Power back on"],
+    ["We said it would take two weeks", "Said 2 weeks"],
+    ["We said it'd be two weeks", "Said 2 weeks"],
+    ["We posted a notice on the door", "Notice on the door"],
+    ["The man on the phone said two hours", "guy on phone said 2 hrs"],
     // verbs in another form
     ["We cancelled the visit", "They cancel the visit"],
     ["I agreed to pay half and owed $900", "Agrees to pay half, owes $900"],
@@ -61,6 +70,11 @@ describe("the same thing, written another way", () => {
     ["You sent a letter", "Wrote a letter", ["sent"]],
     ["You messaged me 4 times, and no tickets were sent", "no tickets. messaged 4 times", ["sent"]],
     ["We turned the heat off", "Turned the heat on", ["off"]],
+    ["You paid me $900", "Gave him a quote for $900", ["paid"]],
+    ["You paid me $1,100", "Sent a letter asking for $1,100", ["paid"]],
+    ["You came home", "Stayed home", ["came"]],
+    ["We would fix it", "Asked them to fix it", ["would"]],
+    ["I posted the letter", "Wrote the letter", ["posted"]],
   ])("%j adds to %j", (answer, note, more) => expect(added(answer, note)).toEqual(more));
 
   it("counts \"the same day\" as the date, and nothing else about days", () => {

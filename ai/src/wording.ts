@@ -15,7 +15,7 @@ const SAME =
   "be am is are was were been|do does did done|have has had|will would|can could|not no|" +
   "reply replies replied replying answer answers answered answering respond responds responded responding|" +
   "ad advert advertisement advertise|photo photograph photographed photographing picture pic|super superintendent|fridge refrigerator|tv television|" +
-  "apartment apt unit|appointment appt|manager mgr|management mgmt|message msg|hour hr|week wk|minute min";
+  "man guy|apartment apt unit|appointment appt|manager mgr|management mgmt|message msg|hour hr|week wk|minute min";
 const BASE = new Map(SAME.split("|").flatMap((forms) => forms.split(" ").map((form, _i, [base]) => [form, base] as const)));
 
 /** A word without its ending: "replaces", "replaced" and "replacing" all give "replac". */

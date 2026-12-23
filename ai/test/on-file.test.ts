@@ -98,6 +98,21 @@ describe("what's on file", () => {
     }
   });
 
+  it.each([
+    ["called sitter. she said Bella jumped the fence", "the plaintiff called sitter. she said Bella jumped the fence"],
+    ["No tickets. Messaged 4 times", "No tickets. the plaintiff messaged 4 times"],
+    ["Txted them to finish", "the plaintiff txted them to finish"],
+    ["Wrote to the owner", "the plaintiff wrote to the owner"],
+    // someone else's doing, or it doesn't say whose
+    ["Told to wait two weeks", "Told to wait two weeks"],
+    ["Called by the office", "Called by the office"],
+    ["Emailed me back", "Emailed the plaintiff back"],
+    ["They called about it", "They called about it"],
+    ["Paid $300", "Paid $300"],
+  ])("knows who called, texted or told when the note names nobody: %j", (what, text) => {
+    expect(factsOnFile(facts("SMALL_CLAIMS", [["2026-09-08", what]]))).toEqual([{ date: "2026-09-08", text }]);
+  });
+
   it("ends a sentence at a closing quotation mark, so each one is checked on its own", () => {
     expect(answerSentences("On September 3, 2026, you said, \u201cThe mice are back.\u201d Two traps went down on September 10, 2026.")).toEqual([
       "On September 3, 2026, you said, \u201cThe mice are back.\u201d",
@@ -151,7 +166,7 @@ describe("a line that says only what's on file", () => {
 
   it("names the word, the date, the amount or the exhibit that isn't there", () => {
     expect(added("You called the superintendent about the mice on September 4, 2026.", mice)).toContain("2026-09-04");
-    expect(added("You paid me $700 cash for the laptop.", laptop)).toEqual(["paid", "$700"]);
+    expect(added("You paid me $700 cash for the laptop.", laptop)).toEqual(["$700"]);
     expect(added("My ad is Exhibit 4.", laptop)).toEqual(["Exhibit 4"]);
     expect(added("The superintendent said he put down two traps.", mice)).toEqual(["he"]);
     expect(added("I received your message on October 7, 2026.", laptop)).toEqual(["received"]);

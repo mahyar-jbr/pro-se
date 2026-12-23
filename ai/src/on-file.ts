@@ -52,9 +52,14 @@ function waysToWrite(name = "", others = ""): RegExp[] {
 /** The other side's name in the case's details. */
 export const otherSideName = ({ caseType, details }: CaseFacts): string => (caseType === "SMALL_CLAIMS" ? details.defendantName : details.landlordName)?.trim() ?? "";
 
+// "Called the office. No answer": a note that names nobody is the doing of whoever wrote the timeline. "Told
+// to wait", "called by the office" and "emailed me back" are someone else's.
+const OWN_DOING =
+  /(^|[.!?]\s+)((?:(?:wrote|spoke|talked|complained|reported) (?:to|with)|(?:called|phoned|rang|te?xte?d|messaged|msge?d|e-?mailed|wrote|told|asked|contacted|notified)(?! (?:by|to|that|of|me|us|back)\b))\b)/gi;
+
 /**
  * Puts a timeline's words in the third person. People write their own timeline, so its "I" is the person
- * practising, and a name from the case's details is the side it belongs to.
+ * practising, and so is a note that names nobody. A name from the case's details is the side it belongs to.
  */
 function inOneVoice(facts: CaseFacts): (text: string) => string {
   const { user } = rolesFor(facts.caseType);
@@ -65,7 +70,9 @@ function inOneVoice(facts: CaseFacts): (text: string) => string {
     ...waysToWrite(mine, theirs).map((name) => ({ name, is: `the ${user}` })),
     ...waysToWrite(theirs, mine).map((name) => ({ name, is: smallClaims ? "the defendant" : "the landlord" })),
   ];
-  return (text) => withNames(names.reduce((t, { name, is }) => t.replace(name, is), text), { name: `the ${user}`, own: `the ${user}'s` });
+  const named = (text: string) =>
+    names.reduce((t, { name, is }) => t.replace(name, is), text).replace(OWN_DOING, (_match, before: string, did: string) => `${before}the ${user} ${did.toLowerCase()}`);
+  return (text) => withNames(named(text), { name: `the ${user}`, own: `the ${user}'s` });
 }
 
 /**
@@ -151,11 +158,27 @@ function toldAdded(sentence: string, about: Fact[]): string | undefined {
   return about.some(tellsSomeone) ? undefined : TOLD.exec(sentence)?.[0];
 }
 
-// Phrases that say no more than another word of the sentence does: "sent us an email" is "emailed us", but
-// "sent the tickets" says something, and so does "sent a letter", which may only have been written. "The same
-// day" is the date.
-const SAYS_NO_MORE =
-  /\bexhibits?\s+(?:\d+|\p{L}+)|\b(?:the same|same|that) day\b|\bsen[dt]\b(?= (?:(?:us|me|you) )?(?:(?:an?|the|another|that|your|my|our) )?(?:e-?mail|text|message|e-?transfer|fax)\b)/giu;
+// Phrases that say no more than another word of the sentence does. "The same day" is the date. "Sent us an
+// email" is "emailed us", but "sent the tickets" says something, and so does "sent a letter", which may only
+// have been written. An ad or a notice was posted, "came back on" is "back on", and "said it would take two
+// weeks" is "said two weeks".
+const SAYS_NO_MORE = new RegExp(
+  [
+    /\bexhibits?\s+(?:\d+|\p{L}+)/u,
+    /\b(?:the same|same|that) day\b/,
+    /\bsen[dt]\b(?= (?:(?:us|me|you) )?(?:(?:an?|the|another|that|your|my|our) )?(?:e-?mail|text|message|e-?transfer|fax)\b)/,
+    /\bposted\b(?= (?:an?|the|my|our) (?:\w+ )?(?:ad|notice|sign)\b)/,
+    /\bcame\b(?= back\b)/,
+    /(?:\bwould|['’]d) (?:be|take)\b/,
+  ]
+    .map((phrase) => phrase.source)
+    .join("|"),
+  "giu",
+);
+
+// Money handed over was paid: "gave him 4000 deposit", "e-transferred the plaintiff $300", "bought it for $650".
+const PAID =
+  /\b(?:gave|given|e-?transf\w*(?: of)?)(?: (?:him|her|them|the \w+))?(?: (?:an?|the))?(?: (?:cash|deposit|down payment)(?: of)?)? \$?\d|\bb(?:uys?|ought)\b[^.;]* for \$?\d/i;
 
 /** What an answer rests on: the facts it points at, by number, and what's on file for the dates it names. */
 export function factsBehind(answer: string, file: Fact[], pointedAt: number[]): Fact[] {
@@ -183,6 +206,7 @@ export function addedTo(sentence: string, known: Fact[], title = ""): string[] {
     ...theirs.map(stem),
     // "paid 1500" leaves out the dollar sign
     ...theirs.filter((w) => /^\d{3,}(?:\.\d+)?$/.test(w)).map((w) => `$${w}`),
+    ...(about.some((f) => PAID.test(f.text)) ? ["pay"] : []),
     // "in October 2026"
     ...about.flatMap((f) => f.dates.flatMap((d) => [d.slice(0, 4), stem(MONTHS[Number(d.split("-").at(-2)) - 1])])),
   ]);
