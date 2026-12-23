@@ -6,6 +6,9 @@ import { api, configureApi, type UploadFn } from "../api/client";
 import { createMockFetch } from "../api/mock";
 import { CaseScreen } from "./CaseScreen";
 
+/** A photo that takes a while to shrink, until it's let go, and one that can't be opened. */
+const photos = vi.hoisted(() => ({ slow: { name: "", until: Promise.resolve() }, broken: "" }));
+
 // jsdom has no canvas. The real photo steps are tested in photos.test.ts and in a browser.
 vi.mock("../lib/photos", async (importOriginal) => {
   const original = await importOriginal<typeof import("../lib/photos")>();
@@ -13,6 +16,8 @@ vi.mock("../lib/photos", async (importOriginal) => {
     ...original,
     fileSha256: async (file: File) => file.name,
     prepareFile: async (file: File) => {
+      if (file.name === photos.slow.name) await photos.slow.until;
+      if (file.name === photos.broken) throw new original.FileProblem("This photo couldn't be opened here. Save it as a JPEG and try again.");
       const pdf = file.type === "application/pdf";
       return { blob: file, name: pdf ? file.name : original.jpegName(file.name), type: pdf ? "application/pdf" : "image/jpeg" };
     },
@@ -35,8 +40,17 @@ function holdUploads(name: string) {
   return release;
 }
 
+/** Keeps this photo shrinking until the returned function is called. */
+function slowToShrink(name: string) {
+  let release!: () => void;
+  photos.slow = { name, until: new Promise<void>((resolve) => (release = resolve)) };
+  return release;
+}
+
 beforeEach(async () => {
   localStorage.clear();
+  photos.slow = { name: "", until: Promise.resolve() };
+  photos.broken = "";
   linkCalls = 0;
   readCalls = 0;
   maxAtOnce = 0;
@@ -126,21 +140,59 @@ it("starts empty, and adds files through the Add a file sheet", async () => {
 });
 
 it("uploads and reads each file, two at a time, then offers the timeline", async () => {
+  const release = holdUploads("thermostat"); // still on its way while the other two go, one after the other
   const { input } = renderEvidence();
   await screen.findByRole("heading", { name: "No files yet" });
 
   await userEvent.upload(input(), [jpg("thermostat.jpg"), pdf("hydro-bill.pdf"), jpg("text-to-manager.jpg")]);
+  await screen.findByText("Text to manager", undefined, { timeout: 3000 });
+  release();
 
   expect(await screen.findByRole("link", { name: "Check your timeline" }, { timeout: 3000 })).toBeTruthy();
   const rows = evidence().getAllByRole("listitem").map((li) => li.textContent);
   // Each card: its sticker, title, kind and status; then the empty sleeve for the next file
   expect(rows).toEqual(["Exhibit 1ThermostatPhotoRead", "Exhibit 2Hydro billPDFRead", "Exhibit 3Text to managerPhotoRead", "Add a file"]);
   expect(maxAtOnce).toBe(2);
-  expect(mock.uploads.map((u) => u.fields["Content-Type"])).toEqual(["image/jpeg", "application/pdf", "image/jpeg"]);
+  expect(mock.uploads.map((u) => u.fields["Content-Type"])).toEqual(["application/pdf", "image/jpeg", "image/jpeg"]); // as they came in
   expect(await screen.findByText("3 of 10 files")).toBeTruthy();
   // The panel's own status, not the app bar's offline line (empty while online)
   const said = screen.getAllByRole("status").map((s) => s.textContent ?? "");
   expect(said.some((t) => t.includes("added as Exhibit"))).toBe(true);
+});
+
+describe("Files added together are numbered in the order they were picked", () => {
+  const rows = () => evidence().getAllByRole("listitem").map((li) => li.textContent);
+  const aMoment = () => new Promise((done) => setTimeout(done, 120)); // longer than an upload link takes here
+
+  it("even when a later one is ready first", async () => {
+    const shrunk = slowToShrink("big-photo.jpg");
+    const { input } = renderEvidence();
+    await screen.findByRole("heading", { name: "No files yet" });
+    await userEvent.upload(input(), [jpg("big-photo.jpg"), pdf("lease.pdf"), pdf("notice.pdf")]);
+    await aMoment();
+    expect(linkCalls).toBe(0); // the lease is ready, and waits for the photo's number
+    shrunk();
+    await screen.findByRole("link", { name: "Check your timeline" }, { timeout: 3000 });
+    expect(rows()).toEqual(["Exhibit 1Big photoPhotoRead", "Exhibit 2LeasePDFRead", "Exhibit 3NoticePDFRead", "Add a file"]);
+  });
+
+  it("and one that can't be opened neither holds up the rest nor lets them past", async () => {
+    const shrunk = slowToShrink("big-photo.jpg");
+    photos.broken = "broken.jpg";
+    const { input } = renderEvidence();
+    await screen.findByRole("heading", { name: "No files yet" });
+    await userEvent.upload(input(), [jpg("big-photo.jpg"), jpg("broken.jpg"), pdf("lease.pdf")]);
+    await evidence().findByText("Didn't upload"); // which starts the lease, with the photo still shrinking
+    await aMoment();
+    expect(linkCalls).toBe(0);
+    shrunk();
+    await vi.waitFor(() => expect(rows()).toContain("Exhibit 2LeasePDFRead"), { timeout: 3000 });
+    expect(rows()).toContain("Exhibit 1Big photoPhotoRead");
+    // Tried again, it gets the next number
+    photos.broken = "";
+    await userEvent.click(evidence().getByRole("button", { name: "Try again for broken.jpg" }));
+    await vi.waitFor(() => expect(rows()).toContain("Exhibit 3BrokenPhotoRead"), { timeout: 3000 });
+  });
 });
 
 it("checks the 10-file limit before asking for any upload link", async () => {

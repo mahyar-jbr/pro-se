@@ -1,7 +1,8 @@
 /**
  * The Evidence tab: the case's files as numbered exhibits, each drawn as the document it
  * is, and Add a file. Photos are shrunk and stripped in the browser, files go up two at a
- * time, and each is read into the timeline. A file that fails says why and how to fix it.
+ * time, and each is read into the timeline. Files added together are numbered in the order they
+ * were picked. A file that fails says why and how to fix it.
  */
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { Camera, EyeOff, FileText, Image, Info, Lock, Plus, RotateCcw, Upload } from "lucide-react";
@@ -88,6 +89,8 @@ export function EvidencePanel(props: {
   const replacementTarget = useRef<{ exhibit: ReplacementTarget; row: HTMLElement | null } | null>(null);
   const running = useRef(0);
   const queue = useRef<string[]>([]);
+  /** Settles once every file started so far has its exhibit number, or has failed to get one. */
+  const numbered = useRef<Promise<void>>(Promise.resolve());
   const itemsRef = useRef<Item[]>([]);
 
   function patch(key: string, change: Partial<Item>) {
@@ -95,10 +98,21 @@ export function EvidencePanel(props: {
     setItems(itemsRef.current);
   }
 
+  /** The next place in line for an exhibit number: wait for `turn`, then `pass` it on. */
+  function joinLine() {
+    const turn = numbered.current;
+    let pass = () => {};
+    const passed = new Promise<void>((resolve) => (pass = resolve));
+    numbered.current = turn.then(() => passed);
+    return { turn, pass };
+  }
+
   async function process(key: string) {
     const item = itemsRef.current.find((it) => it.key === key);
     if (!item) return;
     let { exhibitId, uploaded } = item;
+    // The server numbers new files as their requests come in, so a small file waits for the big photo picked before it
+    const line = exhibitId ? null : joinLine();
     try {
       if (!exhibitId || !uploaded) {
         patch(key, { step: "preparing", message: undefined, progress: 0 });
@@ -108,10 +122,12 @@ export function EvidencePanel(props: {
           prepared = { ...file, sha256: await fileSha256(file.blob) };
           patch(key, { prepared });
         }
+        await line?.turn;
         const link = await api("POST /evidence/upload-url", {
           body: { caseId, fileName: prepared.name, contentType: prepared.type, sizeBytes: prepared.blob.size, sha256: prepared.sha256,
             ...(item.replace ? { replace: item.replace } : {}) },
         });
+        line?.pass();
         exhibitId = link.exhibitId;
         patch(key, { step: "uploading", exhibitId, exhibitNumber: link.exhibitNumber });
         await uploadFile(link.upload, prepared.blob, prepared.name, (progress) => patch(key, { progress }));
@@ -138,6 +154,8 @@ export function EvidencePanel(props: {
         ? { step: "failed", message: readFailure(item.replacing), failReason: item.replacing, chooseAnotherFile }
         : { step: "failed", message: messageOf(e), chooseAnotherFile });
       setAnnouncement(uploaded ? `${item.name} couldn't be read.` : `${item.name} didn't upload.`);
+    } finally {
+      line?.pass(); // a file that failed before it had a number doesn't hold up the rest
     }
   }
 
