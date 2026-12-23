@@ -49,7 +49,10 @@ export class Take {
   async open(site: string, saved: Record<string, string>) {
     const { width, height, scale, phone } = SIZES[this.size];
     mkdirSync(this.folder, { recursive: true });
-    this.browser = await chromium.launch({ channel: "chromium", args: ["--mute-audio", `--force-device-scale-factor=${scale}`] });
+    // No sound device at all: it's silent, and a computer whose speakers are asleep can't stop the take.
+    // The microphone is made up too: the app may open it, and hooks.ts puts Sam's sound there.
+    const sound = ["--mute-audio", "--disable-audio-output", "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"];
+    this.browser = await chromium.launch({ channel: "chromium", args: [...sound, `--force-device-scale-factor=${scale}`] });
     this.context = await this.browser.newContext({
       baseURL: site,
       viewport: { width, height },
@@ -58,6 +61,7 @@ export class Take {
       hasTouch: phone,
       locale: "en-CA",
       timezoneId: "America/Toronto",
+      permissions: ["microphone"],
     });
     await addHooks(this.context, NAMES, (event) => this.note(event));
     await this.context.addInitScript((items) => Object.entries(items).forEach(([key, value]) => localStorage.setItem(key, value)), saved);

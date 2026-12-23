@@ -44,4 +44,4 @@ Names of other services and products can't be in the video, so a clip ends befor
 
 A take uses two of a guest's five rounds, out of the 200 that all guests share in a day. Its scores are marked as checks, so they don't count as real use.
 
-`--upload` makes one test account, so it refuses to run on the live site. The account's password stays in the clips' folder. The case is deleted after each take, which can take six minutes. Ask for the account to be removed when you're done.
+`--upload` makes one test account, so it refuses to run on the live site. The account's address and password stay in the clips' folder, in `accounts/`. The case is deleted after each take, which can take six minutes. When you're done, ask for the account to be removed, and delete its file: the next take then makes a new one.

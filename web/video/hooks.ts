@@ -1,7 +1,8 @@
 /**
  * What goes into the page before the app starts. Nothing on screen changes, and nothing is made up:
  *
- * - The browser's own speech recognition listens to Sam's sound files instead of a microphone.
+ * - The browser's own speech recognition listens to Sam's sound files instead of a microphone, and so
+ *   does the app itself, which opens the microphone in a long answer.
  * - Every line the app or Sam says is kept, with the moment it started, because the browser is muted.
  * - The device's own voice stays silent and is reported: it would play past the mute, and a take
  *   that falls back to it can't be used.
@@ -31,19 +32,20 @@ function hooks(names: string) {
   const w = window as unknown as PageTools & Record<string, unknown>;
   const tell = (event: PageEvent) => void w.__tell(event);
 
-  // The microphone: a sound source of our own, handed to the recognizer the app starts
+  // The microphone: a sound source of our own, for the recognizer the app starts, and for the app
   type Recognizer = EventTarget & { start: (track?: MediaStreamTrack) => void };
   const Recognition = (w.SpeechRecognition ?? w.webkitSpeechRecognition) as { prototype: Recognizer };
   let room: AudioContext | undefined;
   let mic: MediaStreamAudioDestinationNode | undefined;
   const openMic = () => (mic ??= (room ??= new AudioContext()).createMediaStreamDestination());
+  navigator.mediaDevices.getUserMedia = async () => new MediaStream([openMic().stream.getAudioTracks()[0]!.clone()]);
   const listen = Recognition.prototype.start;
-  Recognition.prototype.start = function (this: Recognizer) {
+  Recognition.prototype.start = function (this: Recognizer, track) {
     this.addEventListener("error", (e) => {
       const { error } = e as Event & { error: string };
       if (error !== "no-speech" && error !== "aborted") tell({ kind: "problem", at: Date.now(), what: `The speech recognition stopped: ${error}` });
     });
-    listen.call(this, openMic().stream.getAudioTracks()[0]);
+    listen.call(this, track ?? openMic().stream.getAudioTracks()[0]);
   };
 
   let saying = "";
