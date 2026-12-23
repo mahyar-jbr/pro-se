@@ -94,6 +94,25 @@ describe("cutToWords", () => {
     const out = cutToWords("word ".repeat(60));
     expect(out.split(" ")).toHaveLength(40);
     expect(out.endsWith(".")).toBe(true);
+    expect(cutToWords(`${"word ".repeat(39)}Nov. 10 came and went`)).toMatch(/word Nov\.$/);
+  });
+  // An answer with "$2,400.00" came out as "$2,400. 00", on screen and in the text the voice reads.
+  it("keeps amounts, decimals, times and addresses whole (SB-143)", () => {
+    for (const text of [
+      "You paid me $2,400.00 on August 4, 2026.",
+      "The invoice was for $1,850.50. You never paid it.",
+      "It was 15.5 degrees at 9 a.m. We sent a technician.",
+      "We wrote back from office@example.com on November 10.",
+      'Your text said "No heat." We booked someone that day.',
+    ]) {
+      expect(cutToWords(text), text).toBe(text);
+    }
+  });
+  it("cuts between sentences, never inside an amount, a quote, a date or a name (SB-143)", () => {
+    const rest = `We ${"really ".repeat(38)}did.`;
+    for (const first of ["You paid me $2,400.00.", 'Your text said "No heat."', "We came on Nov. 10 with Ms. Rivera."]) {
+      expect(cutToWords(`${first} ${rest}`), first).toBe(first);
+    }
   });
 });
 
