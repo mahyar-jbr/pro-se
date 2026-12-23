@@ -187,56 +187,83 @@ If volunteers practise with the app before Jan 10, their rounds go here too.
 | Criterion | Where to see it |
 |---|---|
 | Technical innovation and originality | [Try it in a minute](#try-it-in-a-minute): a real tribunal's hearing, rehearsed out loud from your own files, scored on clarity instead of case strength |
-| Craft and execution | [How it's built](#how-its-built), [Built on AWS](#built-on-aws), [ARCHITECTURE.md](ARCHITECTURE.md): the guard and its tests, privacy, staying within the free plan |
+| Craft and execution | [How it's built](#how-its-built), [Built on AWS](#built-on-aws), [Run it yourself](#run-it-yourself), [ARCHITECTURE.md](ARCHITECTURE.md): the guard and its tests, privacy, staying within the free plan |
 | Usefulness and impact | [The problem](#the-problem), [Results](#results) (cost, speed and the guard set, from our logs), [Free legal help](#free-legal-help) |
 | Creativity and storytelling | The demo video, the article and this page |
 
 ## Run it yourself
 
-**The web app** (works today, with a built-in mock backend):
+Steps 1 to 4 run on your own computer, with no AWS account and no keys. We ran them from a fresh copy of this repo on Dec 23, 2026.
+
+You need [Node.js](https://nodejs.org) 22.18 or later.
+
+**1. The web app.** Every screen works, because a mock backend runs inside your browser.
 
 ```bash
-# Needs: Node.js 22.12 or later
 git clone https://github.com/mahyar-jbr/pro-se.git
-cd pro-se/web
-npm install
-npm run dev        # opens the app with the mock backend
-npm test           # unit tests and the color contrast check
-npm run build      # production build in web/dist
+cd pro-se
+npm ci --prefix web
+npm run dev --prefix web
+# Open http://localhost:5173 and tap "Try the sample case".
 ```
 
-To use a real API instead of the mock, copy `web/.env.example` to `web/.env.local` and set `VITE_API_BASE_URL`. The mock backend follows the same scripts as our route stubs. More in [web/README.md](web/README.md).
-
-**The local backend** (Postgres, sign-in and the Data API, the same as Amplify Gen 3 runs them):
+**2. The web app with our API.** This runs the real Hono API on your computer, with scripted replies in place of the AI. Stop the web app from step 1 first, because the API only answers the app on port 5173. Then use two terminals, both in `pro-se`:
 
 ```bash
-# Needs: the AWS CLI (latest version 2, which includes aws amplifygen3), and Docker or Finch running.
-# No AWS account is needed to run it locally.
-cd pro-se
-aws amplifygen3 local run
-# Prints the backend's address (http://localhost:3001) and its publishable key.
-# It ends with "no_frontend": that's expected, because the web app runs on its own (above).
+# Terminal 1: the API, on http://127.0.0.1:8787. It uses the AI module, so install both.
+npm ci --prefix ai
+npm ci --prefix api
+SHADOWBOX_API_MODE=local-scripted SHADOWBOX_FIXTURE_USER_TOKEN=local-dev-token npm run dev --prefix api
 ```
 
-With Finch instead of Docker, run `AWS_AMPLIFY_CONTAINER_RUNTIME=finch aws amplifygen3 local run`. Schema changes are new files in `migrations/`; the rules are in [migrations/README.md](migrations/README.md). Our API (Hono on AWS Lambda) gets its own steps when its stack lands.
+```bash
+# Terminal 2: the web app, pointed at that API
+VITE_API_BASE_URL=http://127.0.0.1:8787 VITE_FIXTURE_USER_TOKEN=local-dev-token npm run dev --prefix web
+```
+
+**3. The tests.** More than 1,300 of them, in under a minute:
+
+```bash
+npm test --prefix web      # every screen, accessibility and colour contrast
+npm test --prefix api      # routes, sign-in checks, uploads and the hearing pack
+npm test --prefix ai       # hearing logic, question banks, the score, and the guard set (rules only)
+```
+
+**4. The database and sign-in.** This is the same Postgres, Better Auth and Data API that Amplify Gen 3 runs in the cloud. You need the latest AWS CLI (version 2), with Docker or Finch running:
+
+```bash
+aws amplifygen3 local run
+```
+
+It applies every file in `migrations/`, then prints the backend's address (`http://localhost:3001`) and its key. It ends with "no_frontend". That's expected, because the web app runs on its own. With Finch, put `AWS_AMPLIFY_CONTAINER_RUNTIME=finch` in front. Stop it with `aws amplifygen3 local stop`.
+
+**5. Your own copy on AWS.** You need an AWS account, the [AWS SAM CLI](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/install-sam-cli.html) and an Anthropic API key.
+
+1. Run `aws amplifygen3 deploy --app <your-app-name>` in `pro-se`. It creates the app with its database and sign-in, runs the migrations and publishes the site.
+2. Store your Anthropic key and deploy the API stack. [infra/README.md](infra/README.md) has every command. Use your own app's name, addresses and values where it shows ours.
+3. Set `VITE_API_BASE_URL` to the stack's address, and deploy the site again.
+
+We've only done step 5 in our own AWS account. If something trips you up, please open an issue.
+
+More detail is in each folder's README: [web](web/README.md), [api](api/README.md), [ai](ai/README.md), [infra](infra/README.md) and [migrations](migrations/README.md).
 
 ## Repo map
 
-Some folders are still planned; this list grows as each part lands.
+```
+web/                the React app: every screen, the voice loop, uploads, the hearing room
+api/                the Hono API on AWS Lambda: the contract, the routes, the hearing pack's PDF, the nightly check
+ai/                 the hearing logic, question banks, guard and its test set, Clarity scorer, evidence reader
+migrations/         the Postgres tables, functions and row-level security, as SQL files
+db/                 case-data code the API shares (masking, timelines, guests), and notes on how each part works
+infra/              the API stack (AWS SAM), and the AWS roles that CI deploys with
+sample/             the fictional sample case, checked by hand
+docs/               proof of the Agent Toolkit, design notes and credits, screenshots
+.github/            CI: tests on every pull request; the live guard set, then deploys, from main; a nightly live check
+amplify.jsonc       the Amplify Gen 3 app: build, deep links and sign-in
+amplify.site.jsonc  the app behind pro-se.amplify.app: the same site, with no backend of its own
+```
 
-```
-amplify.jsonc  Amplify Gen 3 app: how the web app builds, deep links, sign-in settings
-amplify.site.jsonc  the public address: the same site on a second app with no backend
-migrations/    Postgres tables, grants and row-level security, as SQL files
-web/           React app: screens, voice loop, upload, consent, sample case
-api/           the API contract, the pack's hearing-day checklist, and the Hono API on Lambda (routes land here)
-ai/            hearing logic, question bank, guard and its test set, Clarity scorer, evidence reader
-sample/        hand-checked seed for the fictional sample case
-infra/         the API stack (AWS SAM), and the AWS roles for CI and production deploys
-db/            shared sensitive-number masking; deletion lands with the data routes
-docs/          Agent Toolkit proof, design notes
-.github/       CI: lint, tests and the guard set on every pull request; production deploys from main
-```
+In comments, `SB-12` is a ticket in [BACKLOG.md](BACKLOG.md), and `D12` is an entry in our own decision log.
 
 ## Free legal help
 

@@ -15,6 +15,7 @@ The Pro Se API: one Hono app that serves every route in `contract.ts`. In AWS it
 | `test/` | Unit tests and local HTTP integration tests |
 
 ```bash
+npm ci --prefix ai     # the API uses the AI module, so it needs both
 cd api
 npm ci
 npm run dev            # http://127.0.0.1:8787; set AMPLIFY_BACKEND_URL=http://localhost:3001 to use the local backend
