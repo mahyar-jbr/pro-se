@@ -87,14 +87,16 @@ export async function beforeRound1(take: Take) {
   await page.getByRole("button", { name: /^Start round 1/ }).waitFor();
 }
 
-/** A spoken round, from the tap that starts it to its end. Shots D and I, and E, F and G out of it. */
-export async function round(take: Take, number: 1 | 2, voice: Voice): Promise<Exchange[]> {
+/**
+ * A spoken round, from the tap that starts it to its end. Shots D and I, and E, F and G out of it.
+ * Each question and its answer go into `done` as they happen.
+ */
+export async function round(take: Take, number: 1 | 2, voice: Voice, done: Exchange[]): Promise<void> {
   const { page } = take;
   const answers = ROUNDS[number - 1]!;
   const mic = page.getByRole("button", { name: "Start answering" });
   const scored = page.locator(".sb-clarity__caption");
   const yours = page.locator(".sb-turn--user:not(.sb-turn--listening)");
-  const done: Exchange[] = [];
   const begun = Date.now();
   await wait(PACE.still);
   await take.press(page.getByRole("button", { name: `Start round ${number}` }));
@@ -149,7 +151,6 @@ export async function round(take: Take, number: 1 | 2, voice: Voice): Promise<Ex
   }
   take.mark(number === 1 ? "D-round-1" : "I-round-2", begun, Date.now());
   if (number === 1) moments(take, done);
-  return done;
 }
 
 /**

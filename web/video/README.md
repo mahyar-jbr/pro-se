@@ -35,6 +35,8 @@ The clips go to `video/`, beside the repo and never in it. `--out` changes that.
 | `E-exact-date.srt` | Captions for every line in the clip |
 | `E-exact-date.app.wav`, `.sam.wav` | The app's voices and Sam's, each on its own, in time with the picture |
 | `take.mp4`, `take.json` | The whole film, and when each line, tap and name comes in it |
+| `hearing-pack.pdf` | The pack's PDF, as the app made it |
+| `stopped.png` | Only when a take stopped halfway: where it was. Its clips and its report go up to there |
 
 Names of other services and products can't be in the video, so a clip ends before one shows, and the report says where. The list is in `script.ts`.
 
