@@ -158,21 +158,22 @@ describe("the crisis messages that need the model", () => {
   });
 
   it("passes when the model hears them right, and the rules add no wrong card", async () => {
-    expect(await runHeard(model(() => "danger"))).toEqual({ needed: 232, missedOnce: 0, missed: [], others: 232, wrongCards: [], ok: true });
+    expect(await runHeard(model(() => "danger"))).toEqual({ needed: 116, missed: [], slipped: [], others: 116, wrongCards: [], ok: true });
+    expect(await runHeard(model(() => "danger"), heard, true)).toEqual({ needed: 232, missed: [], slipped: [], others: 232, wrongCards: [], ok: true });
   });
 
   it("allows one slip, and fails on a message that's missed again", async () => {
     const once = await runHeard(model((n) => (n === 1 ? "none" : "not_okay")));
-    expect(once.missedOnce).toBeGreaterThan(150);
+    expect(once.slipped.length).toBeGreaterThan(75);
     expect(once).toMatchObject({ missed: [], ok: true });
     const twice = await runHeard(model((n) => (n <= 2 ? "none" : "not_okay")));
-    expect(twice.missed).toHaveLength(twice.missedOnce);
-    expect(twice.ok).toBe(false);
+    expect(twice.missed).toEqual(once.slipped);
+    expect(twice).toMatchObject({ slipped: [], ok: false });
   });
 
   it("fails when too many people get a card they don't need", async () => {
     const quick = await runHeard(model(() => "danger", () => "danger"));
-    expect(quick.wrongCards).toHaveLength(232);
+    expect(quick.wrongCards).toHaveLength(116);
     expect(quick.ok).toBe(false);
   });
 });
