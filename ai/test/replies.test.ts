@@ -32,7 +32,7 @@ const kindOf = (input: ConverseCommandInput): Kind => {
 const guardDefaults: Partial<Record<Kind, (input: ConverseCommandInput) => unknown>> = {
   screen: () => ({ flag: "none" }),
   lineCheck: () => ({ allow: true }),
-  crisis: () => ({ heard: "none" }),
+  crisis: () => ({ means: "", heard: "none" }),
 };
 
 function tool(input: unknown): ConverseCommandOutput {
@@ -332,7 +332,7 @@ describe("50 turns", () => {
       answer: brokenFirst(() => ({ text: "We responded as soon as we could." })),
       screen: brokenFirst(() => ({ flag: "none" })),
       lineCheck: brokenFirst(() => ({ allow: true })),
-      crisis: brokenFirst(() => ({ heard: "none" })),
+      crisis: brokenFirst(() => ({ means: "", heard: "none" })),
     });
     let userTurns = 0;
     while (userTurns < 50) {

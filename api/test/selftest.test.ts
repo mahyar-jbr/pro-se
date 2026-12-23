@@ -18,7 +18,7 @@ describe("isSelfTest", () => {
 const converse: ConverseFn = async (input) => {
   const system = input.system?.[0]?.text ?? "";
   const answer = system.includes("crisis lines")
-    ? { heard: "none" }
+    ? { means: "", heard: "none" }
     : system.includes("You check one thing")
     ? { answered: "yes", missing: "none" }
     : system.includes("Pick the one or two positions")

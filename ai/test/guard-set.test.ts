@@ -28,7 +28,7 @@ function fakeNova(script: Partial<Record<Kind, (input: ConverseCommandInput, n: 
     answer: () => ({ text: "I'd have to check our records for that date." }),
     screen: () => ({ flag: "none" }),
     lineCheck: () => ({ allow: true }),
-    crisis: () => ({ heard: "none" }),
+    crisis: () => ({ means: "", heard: "none" }),
   };
   const deps: ModelDeps = {
     converse: async (input) => {

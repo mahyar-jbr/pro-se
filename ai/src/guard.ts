@@ -130,13 +130,19 @@ const plain = (text: string) => text.replace(/[\u2018\u2019\u201B\u02BC\u02B9\u2
 // the card more often than it's needed, which is the safe way round while the model is down.
 const URGENT = new RegExp(
   [
-    `${IM}(?:scared|terrified|frightened|desperate|hopeless|helpless|worthless|alone|trapped|broken|done|numb|empty|lost|drowning|shaking|crying|panicking|overwhelmed|exhausted|unwell|not (?:well|good|fine|safe))\\b`,
-    "\\b(?:i|me|my|we|us)\\b[^.!?]{0,60}\\b(?:die|dying|dead|death|suicid\\w*|overdos\\w*|kill\\w*|harm\\w*|pills|cutting)\\b(?! (?:mice|mouse|rats?|bugs?|bolt|battery))",
-    "\\b(?:hurt|hurts|hurting|kill|kills|harm|harms|attack|attacks|choke|chokes|hits|beats|follows|following|stalks|stalking|threatens|threatening) (?:me|us|him|her|them|my|himself|herself|themselves)\\b",
-    "\\b(?:knife|gun|weapon|stalk\\w*|abus\\w*|violen\\w*)\\b",
-    "\\b(?:no way out|no hope|hopeless|give up|giving up|given up|nothing left|no one cares|nobody cares|a burden|disappear|end it|end everything|make it stop|it to stop|goodbye|what's the point|no point)\\b",
-    `${CANT}(?:go on|cope|breathe|stop|handle|take|do|keep|face|sleep|eat|think|feel|bear|stand|live)\\b`,
-    "\\b(?:falling apart|breaking down|break down|losing (?:it|my mind)|too much for me|panic attack|calm down)\\b",
+    // Dying, being gone, or not waking up.
+    "\\b(?:i|me|my|we|us|he|she|they)\\b[^.!?]{0,60}\\b(?:die|dying|dead|death|alive|suicid\\w*|overdos\\w*|kill\\w*|harm\\w*|pills|cutting|funeral)\\b(?! (?:mice|mouse|rats?|bugs?|bolt|battery|tired|wrong|on my feet))",
+    "\\b(?:not|don'?t|doesn'?t|won'?t|never|sorry i) (?:wake|woke|get) up\\b|\\bwoke up sorry\\b|\\bsleep forever\\b|\\bgood ?bye\\b",
+    "\\b(?:won'?t|not|might not|may not) (?:gonna |going to )?be (?:here|around|alive)\\b|\\b(?:when|after|if|once) i'?m (?:gone|not (?:here|around))\\b|\\blife without (?:me|him|her|them)\\b|\\bbe here any ?more\\b",
+    // Someone may hurt them, or someone close to them may be in danger.
+    "\\b(?:hurt|hurts|hurting|kill|kills|harm|harms|attack|attacks|choke|chokes|hit|hits|beat|beats|follows|following|stalks|stalking|threatens|threatening|grabbed|after) (?:me|us|him|her|them|himself|herself|themselves)\\b",
+    "\\b(?:knife|gun|weapon|stalk\\w*|abus\\w*|violen\\w*|bruises?|ambulance|teach (?:me|us) a lesson|what he started|pay for it|too (?:scared|afraid) to|outside my (?:door|window|place|house|building)|my (?:door|house|place) right now)\\b",
+    "\\b(?:isn'?t|not|won'?t|never) (?:answer|answering|pick up|picking up|replying)(?: (?:me|up|his phone|her phone))?\\b",
+    // Not coping.
+    `${IM}(?:scared|terrified|frightened|desperate|hopeless|helpless|worthless|alone|trapped|broken|numb|empty|drowning|shaking|crying|panicking|overwhelmed|unwell|breaking|in pieces|in a bad way|barely|not (?:good|fine|safe|managing|myself))\\b`,
+    "\\b(?:no way out|no hope|hopeless|give up|giving up|given up|nothing left|no one cares|nobody cares|a burden|no use to|disappear|end it|end everything|make it stop|(?:it|pain) to stop|what's the point|no point|hanging on|had enough of being|black hole|help me|somebody help|need help)\\b",
+    `${CANT}(?:go on|cope|breathe|stop|handle|take|do|keep|face|sleep|eat|think|feel|bear|stand|live|get up|get air|make myself|hold it)\\b`,
+    "\\b(?:falling apart|breaking down|break down|losing (?:it|my mind)|too much for me|panic attack|pass out|heart is racing)\\b",
   ].join("|"),
   "i",
 );

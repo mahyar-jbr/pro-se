@@ -43,7 +43,7 @@ const hearing = (heard: string | Error, rest: () => Promise<ConverseCommandOutpu
     if (!isCrisisCheck(input)) return rest();
     checks.push(input);
     if (heard instanceof Error) throw heard;
-    return reply({ heard });
+    return reply({ means: "Made up for this test.", heard });
   };
   return { converse, log: (e: AiCallLog) => void logs.push(e), checks, logs };
 };
@@ -63,8 +63,8 @@ describe("the model's crisis check", () => {
     }
   });
 
-  it.each(points)("$id: the round goes on when it was back then, nerves or nothing", async ({ caseType, phase, turns }) => {
-    for (const heard of ["back_then", "nerves", "none"]) {
+  it.each(points)("$id: the round goes on when it's about the case, nerves or nothing", async ({ caseType, phase, turns }) => {
+    for (const heard of ["case", "nerves", "none"]) {
       const step = await turnWithModel(facts(caseType), { phase, turns }, HINT, hearing(heard));
       expect(step.guard).toBeNull();
       expect(step.referral).toBeUndefined();
@@ -86,7 +86,7 @@ describe("the model's crisis check", () => {
     expect(model.checks[0].messages?.[0]?.content?.[0]?.text).toBe(`THEY WERE JUST ASKED: ${turns[0].text}\nMESSAGE:\n<<<\n${HINT}\n>>>`);
     const entry = model.logs.find((l) => l.job === "crisis")!;
     expect(entry).toMatchObject({ outcome: "ok", attempts: 1 });
-    expect(JSON.stringify(model.logs)).not.toMatch(/letter|danger|none/);
+    expect(JSON.stringify(model.logs)).not.toMatch(/letter|none|Made up/);
   });
 
   it("doesn't wait for the rest of the turn before it shows the card", async () => {

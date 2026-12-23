@@ -197,7 +197,7 @@ describe("the model's prompts in a Small Claims round", () => {
     answer: { text: "I'd have to check my records for that." },
     screen: { flag: "none" },
     lineCheck: { allow: true },
-    crisis: { heard: "none" },
+    crisis: { means: "", heard: "none" },
   };
   const tool = (input: unknown): ConverseCommandOutput =>
     ({
@@ -248,7 +248,7 @@ describe("fair answers in a Small Claims round (SB-127)", () => {
     converse: async (input) => {
       const system = input.system?.[0]?.text ?? "";
       const value = system.includes("crisis lines")
-        ? { heard: "none" }
+        ? { means: "", heard: "none" }
         : system.includes("You screen one message")
         ? { flag: screen }
         : system.includes("You check one thing")
