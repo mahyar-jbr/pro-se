@@ -966,7 +966,7 @@ textarea.sb-field__input { min-height: 132px; resize: vertical; }
 }
 .sb-event__head { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--space-3); }
 .sb-event__date { font-weight: 680; font-variant-numeric: tabular-nums; line-height: 1.5rem; }
-/* The sticker is part of the link. Its tap area fills the row above and stops short of Edit below. */
+/* The sticker is part of the link. Its tap area fills the row above and stops where Edit begins. */
 .sb-event .sb-view { position: relative; display: inline-flex; align-items: center; gap: var(--space-2); line-height: 1.5rem; }
 .sb-event .sb-view::after { content: ""; position: absolute; inset: -14px -8px -6px; }
 .sb-event__what { grid-column: 1; margin: 0; overflow-wrap: anywhere; text-wrap: pretty; }
