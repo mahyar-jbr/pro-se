@@ -4,15 +4,9 @@
 // a question is left out only when the person's own words hold its answer (SB-126).
 import type { CaseType } from "../../api/contract.ts";
 import { DATE, dateSpans, MONTH } from "../../api/dates.ts";
+import { exhibitSpans } from "../../api/exhibits.ts";
 
 const WHEN_QUESTION = /\b(when|what date|which date|exact date|what is the date|how long)\b/i;
-// Speech-to-text often writes a small number as a word: "exhibit two", "exhibit number two".
-const NUMBER_WORDS = "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty".split(" ");
-const NUMBER = `(?:\\d+|(?:${NUMBER_WORDS.join("|")})\\b)`;
-const EXHIBIT_NUMBER = new RegExp(
-  `\\bexhibit\\s*(?:#|no\\.?\\s|number\\s)?\\s*(${NUMBER})|\\bexhibits\\s+(${NUMBER}(?:(?:\\s*,\\s*(?:and\\s+)?|\\s+and\\s+)${NUMBER})*)`,
-  "gi",
-);
 
 // A sentence doesn't end after a common abbreviation, so "Nov. 3" and "Ms. Rivera" stay whole.
 const ABBREVIATION = /\b(?:mr|mrs|ms|dr|st|ave|rd|blvd|apt|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)\.$/i;
@@ -52,10 +46,7 @@ export const asksNothing = (line: string): boolean => !sentences(line).some((s) 
 export const dateCount = (text: string): number => dateSpans(text).length;
 
 /** The exhibit numbers a text names, in digits or in words: "Exhibit 1", "exhibit number two", "Exhibits 3 and 4". */
-export const exhibitNumbers = (text: string): number[] =>
-  Array.from(text.matchAll(EXHIBIT_NUMBER), (match) => match[1] ?? match[2]).flatMap((named) =>
-    Array.from(named.matchAll(new RegExp(NUMBER, "gi")), ([n]) => Number(n) || NUMBER_WORDS.indexOf(n.toLowerCase()) + 1),
-  );
+export const exhibitNumbers = (text: string): number[] => exhibitSpans(text).map(({ number }) => number);
 
 /** Asked about one exhibit, answered about another: "What is the date on Exhibit 2?", "It's in Exhibit 4." */
 export function namesAnotherExhibit(question: string, answer: string): boolean {
