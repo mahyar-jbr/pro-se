@@ -10,8 +10,9 @@ import type { AiModule, AiStep, CaseFacts, GuardFlag, RoundState, Turn } from ".
 import { getBank, poolOf, type Bank, type BankItem } from "./bank.ts";
 import { cannedReadEvidence } from "./canned.ts";
 import { readEvidence } from "./reader.ts";
+import { inDistress } from "./distress.ts";
 import { scoreRound } from "./score.ts";
-import { checkInput, checkReply, isUnclear } from "./guard.ts";
+import { checkInput, checkReply, isPause, isUnclear } from "./guard.ts";
 import * as hearing from "./hearing.ts";
 import type { Logger } from "./log.ts";
 import { CANADIAN_SPELLING } from "./config.ts";
@@ -274,13 +275,23 @@ export async function answerTenantQuestion(
   return safe;
 }
 
-/** One turn with the model's three decisions, then the hearing logic and the guard as before. */
-export async function turnWithModel(
-  facts: CaseFacts,
-  round: RoundState,
-  userText: string,
-  deps: ModelDeps,
-): Promise<AiStep> {
+/** One turn with the model: the crisis card if they need it, else the hearing goes on. */
+export async function turnWithModel(facts: CaseFacts, round: RoundState, userText: string, deps: ModelDeps): Promise<AiStep> {
+  // The plain sentences get the crisis card at once, with no model call.
+  if (checkInput(userText).flag === "distress") return hearing.turn(facts, round, userText);
+  // The model reads every other message for distress while the rest of the turn is worked out
+  // beside it, so the check adds little wait (SB-140). If they need the card, the rest is dropped.
+  const hearingStep = nextStep(facts, round, userText, deps);
+  hearingStep.catch(() => {}); // its error, if any, is thrown when it's awaited below
+  const question = round.turns.findLast((t) => t.questionId)?.text ?? "";
+  if (await inDistress(userText, question, rolesFor(facts.caseType), deps, { cardShown: round.turns.some(isPause) })) {
+    return hearing.turn(facts, round, userText, { flag: "distress" });
+  }
+  return hearingStep;
+}
+
+/** The hearing's next step, with the model's three decisions, then the hearing logic and the guard as before. */
+async function nextStep(facts: CaseFacts, round: RoundState, userText: string, deps: ModelDeps): Promise<AiStep> {
   const bank = getBank(facts.caseType);
   const r = rolesFor(facts.caseType);
   // The rule guard answers first and needs no model. The model takes a second look only
