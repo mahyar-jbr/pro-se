@@ -5,6 +5,7 @@
  * Everything here is optional: typing works in every state.
  */
 import type { AiSpeaker } from "../../../api/contract";
+import { withExhibitNumbers } from "./exhibitNumbers";
 
 const LANG = "en-CA";
 
@@ -20,6 +21,7 @@ export interface RecognitionLike {
   lang: string;
   continuous: boolean;
   interimResults: boolean;
+  maxAlternatives: number;
   processLocally?: boolean;
   onresult: ((e: RecognitionEventLike) => void) | null;
   onerror: ((e: RecognitionErrorLike) => void) | null;
@@ -199,6 +201,7 @@ export class Listener {
     rec.lang = LANG;
     rec.continuous = true;
     rec.interimResults = true;
+    rec.maxAlternatives = 10; // its other guesses often have an exhibit's number
     if (this.opts.onDevice) rec.processLocally = true;
     this.sessionSettled = "";
     rec.onresult = (e) => {
@@ -207,8 +210,9 @@ export class Listener {
       const guessing: string[] = [];
       for (let i = 0; i < e.results.length; i++) {
         const r = e.results[i]!;
-        if (r.isFinal) settled.push(r[0]!.transcript);
-        else if (i >= e.resultIndex) guessing.push(r[0]!.transcript);
+        const words = withExhibitNumbers(Array.from(r, (guess) => guess.transcript));
+        if (r.isFinal) settled.push(words);
+        else if (i >= e.resultIndex) guessing.push(words);
       }
       this.sessionSettled = tidy(settled.join(" "));
       this.guessing = tidy(guessing.join(" "));

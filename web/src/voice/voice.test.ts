@@ -119,6 +119,19 @@ describe("Listener", () => {
     expect(await stopped).toEqual({ text: "The heat stopped on November 3. I texted the manager.", openMs: 6_000 });
   });
 
+  it("writes an exhibit's number as a number, in the record as it's heard and in the answer that's sent", async () => {
+    const heard: string[] = [];
+    const listener = new Listener({ onDevice: false, onText: (s, g) => heard.push(`${s}|${g}`), onProblem: () => {} });
+    listener.start();
+    const rec = FakeRecognition.latest;
+    expect(rec.maxAlternatives).toBe(10);
+    rec.hear(null, "that's exhibit one");
+    expect(heard.at(-1)).toBe("|that's Exhibit 1");
+    rec.hear("I texted them that's exhibit too", "", ["I texted them that's Exhibit 2"]);
+    expect(heard.at(-1)).toBe("I texted them that's Exhibit 2|");
+    expect((await listener.stop())?.text).toBe("I texted them that's Exhibit 2");
+  });
+
   it("gives back nothing when it heard nothing new", async () => {
     const quiet = new Listener({ onDevice: false, onText: () => {}, onProblem: () => {} });
     quiet.start();
