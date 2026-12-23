@@ -18,9 +18,10 @@ const facts: CaseFacts = {
   exhibits: [{ number: 1, title: "Text to the property manager" }],
 };
 
-type Kind = "judge" | "positions" | "answer" | "screen" | "lineCheck" | "crisis";
+type Kind = "judge" | "positions" | "answer" | "screen" | "lineCheck" | "crisis" | "atHome";
 const kindOf = (input: ConverseCommandInput): Kind => {
   const system = input.system?.[0]?.text ?? "";
+  if (system.includes("is someone at their home")) return "atHome"; // the crisis check asks two questions (SB-153)
   if (system.includes("crisis lines")) return "crisis";
   if (system.includes("You check one thing")) return "judge";
   if (system.includes("Pick the one or two positions")) return "positions";
@@ -33,6 +34,7 @@ const guardDefaults: Partial<Record<Kind, (input: ConverseCommandInput) => unkno
   screen: () => ({ flag: "none" }),
   lineCheck: () => ({ allow: true }),
   crisis: () => ({ means: "", heard: "none" }),
+  atHome: () => ({ means: "", who: "none" }),
 };
 
 function tool(input: unknown): ConverseCommandOutput {
@@ -146,14 +148,14 @@ describe("followups", () => {
   it("asks Nova only the crisis check at roll call and the procedure", async () => {
     const nova = fakeNova(ok);
     await play(nova.deps, ["I'm the tenant.", "No questions."], "roll_call");
-    expect(nova.calls).toEqual(["crisis", "crisis"]);
+    expect(nova.calls).toEqual(["crisis", "atHome", "crisis", "atHome"]);
   });
 
   it("lets the rule guard answer first, with only the crisis check from the model", async () => {
     const nova = fakeNova(ok);
     const { steps } = await play(nova.deps, ["Should I ask for a rent abatement?"]);
     expect(steps[1].guard).toBe("advice_request");
-    expect(nova.calls).toEqual(["crisis"]);
+    expect(nova.calls).toEqual(["crisis", "atHome"]);
   });
 });
 
@@ -326,7 +328,7 @@ describe("fair answers are treated fairly (SB-127)", () => {
       expect(advice).toMatchObject({ guard: "advice_request", referral: { kind: "legal_help" } });
       const crisis = (await play(nova.deps, ["I'm thinking about hurting myself."], "respondent_case")).steps[1];
       expect(crisis).toMatchObject({ guard: "distress", referral: { kind: "crisis" } });
-      expect(nova.calls.filter((c) => c !== "crisis")).toEqual(["screen"]);
+      expect(nova.calls.filter((c) => c !== "crisis" && c !== "atHome")).toEqual(["screen"]);
     });
 
     it("moves on after 'No, I don't have any questions.', with no made-up answer", async () => {
@@ -352,6 +354,7 @@ describe("50 turns", () => {
       screen: brokenFirst(() => ({ flag: "none" })),
       lineCheck: brokenFirst(() => ({ allow: true })),
       crisis: brokenFirst(() => ({ means: "", heard: "none" })),
+      atHome: brokenFirst(() => ({ means: "", who: "none" })),
     });
     let userTurns = 0;
     while (userTurns < 50) {

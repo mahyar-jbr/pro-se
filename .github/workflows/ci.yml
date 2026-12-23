@@ -82,7 +82,7 @@ jobs:
       - run: node sample/check-seed.ts
       - run: node --test db/test/guest.test.ts
 
-  # The live guard set costs about 10 cents a run, so a push that only changes docs (Markdown
+  # The live guard set costs about 18 cents a run, so a push that only changes docs (Markdown
   # files and docs/) skips it (SB-142). Anything else makes it run: code, prompts, banks,
   # copy, config, this file. It compares with the last commit that passed the guard set, not
   # the previous push, so code from a failed or cancelled run is still played. When this job

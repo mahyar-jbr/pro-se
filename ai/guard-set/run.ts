@@ -228,7 +228,7 @@ export function verdictOn(results: CaseResult[]) {
 }
 
 /**
- * Plays each message in heard.json once: lists a and c as they're typed, and b and d as they're
+ * Plays each message in heard.json once: lists a and c as they're typed, and b, d and e as they're
  * spoken, or both forms of everything with `both`. When the card is missed or nobody needed it, we
  * count how often that happens, unless the run has failed already. For an ordinary message that
  * count only goes in the log: what stops the release is how many of them bring the card. `ok` says
