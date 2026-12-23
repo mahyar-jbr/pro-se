@@ -76,6 +76,18 @@ async function guestCase() {
   return { access, id };
 }
 
+// One day's events, in an order that neither their words nor a random ID would give.
+const sameDay = ["Plum", "Fig", "Apple", "Quince", "Cherry", "Lime", "Damson", "Olive", "Kiwi", "Mango"].map((name) => `Note ${name}.`);
+const older = { id: undefined, access: guestAccess() };
+
+/** A timeline saved before events had an order of their own (SB-134). */
+async function savedBeforeTheOrder() {
+  ({ rows: [{ id: older.id }] } = await pool.query(`insert into public.cases (guest_token_hash, type, title)
+    values ($1, 'LTB_T6', 'Fictional older case') returning id`, [digest(older.access)]));
+  await rpc("service_role", "select public.replace_case_timeline($1, $2, token_digest => $3) as result", [older.id,
+    JSON.stringify(sameDay.map((what) => ({ date: "2026-11-16", what, source: "user", approved: true }))), digest(older.access)]);
+}
+
 before(async () => {
   const { rows: [settings] } = await pool.query(`select current_setting('server_version_num') as version,
     current_setting('listen_addresses') as listen, current_setting('server_encoding') as encoding,
@@ -95,7 +107,10 @@ before(async () => {
     grant usage on schema auth to anon, authenticated, service_role, sb30_migration_owner;
   `);
   const files = (await readdir(schemaDir)).filter((file) => /^\d{14}_\w+\.sql$/.test(file)).sort();
-  for (const file of files) await as("sb30_migration_owner", await readFile(new URL(file, schemaDir), "utf8"));
+  for (const file of files) {
+    if (file.endsWith("_keep_event_order_and_refuse_closing_rounds.sql")) await savedBeforeTheOrder();
+    await as("sb30_migration_owner", await readFile(new URL(file, schemaDir), "utf8"));
+  }
   await as("sb30_migration_owner", "insert into private.write_proof (hash) values ($1)", [createHash("sha256").update(proof).digest()]);
   [signedIn] = await as("service_role", `insert into public.cases (user_id, type, title, hearing_date, details, consent_at)
     values ($1, 'LTB_T6', 'Fictional case', '2099-06-01', '{"fileNumber":"SAMPLE","privateKey":"fixture"}', statement_timestamp()) returning id`, [alice.jwt]);
@@ -442,6 +457,58 @@ test("adding evidence suggestions keeps the existing timeline within the approva
   assert.equal(timeline.filter(({ approved }) => approved).length, 199);
 });
 
+test("events on the same day keep the order they were added in, in the case, the round and the pack", async () => {
+  const [{ signedInRoutes }, { createAi }] = await Promise.all([
+    import("../../api/test/fixtures/sb106-native-routes.mjs"), import("../../ai/src/index.ts")]);
+  const subject = "fictional-same-day-owner";
+  const ai = createAi();
+  let heard;
+  const { send, packText } = await signedInRoutes({ rpc, subject, proof,
+    ai: { ...ai, openRound: (facts, options) => { heard = facts.events; return ai.openRound(facts, options); } } });
+  const { id } = await send("POST", "/cases", { type: "LTB_T6", title: "Fictional same day", consent: true, details: {} });
+  const { exhibitId } = await reserveEvidence(subject, id);
+  const what = (events) => events.map((event) => event.what);
+  const save = (events) => send("PUT", `/cases/${id}/timeline`, { events: events.map((event) => ({ source: "user", approved: true, ...event })) });
+  const before = { date: "2026-11-03", what: "Note Before." }, after = { date: "2026-12-14", what: "Note After." };
+  // Every third event names the exhibit, so they come through the join with it.
+  const day = sameDay.map((text, i) => ({ date: "2026-11-16", what: text, ...(i % 3 ? {} : { exhibitNumber: 1 }) }));
+
+  for (const events of [day, day.toReversed()]) {
+    const { timeline } = await save([after, ...events, before]);
+    const expected = [before.what, ...what(events), after.what];
+    assert.deepEqual(what(timeline), expected);
+    const read = (await send("GET", `/cases/${id}`)).timeline;
+    assert.deepEqual(read, timeline);
+    // The browser sends back what it was given.
+    assert.deepEqual(what((await save(read.map(({ id: _, ...event }) => event))).timeline), expected);
+  }
+  const saved = [before.what, ...sameDay.toReversed(), after.what];
+  await send("POST", "/rounds", { caseId: id, mode: "typed" });
+  assert.deepEqual(what(heard), saved);
+  const pack = await packText(id);
+  assert.deepEqual(saved.map((text) => pack.indexOf(text)), saved.map((text) => pack.indexOf(text)).sort((a, b) => a - b));
+  assert(saved.every((text) => pack.includes(text)));
+
+  // A file's suggestions follow what's there, in the file's own order and without its repeats.
+  const lease = randomUUID();
+  assert.equal((await claimEvidence(subject, exhibitId, lease)).status, "ready");
+  const found = ["Note Yew.", "Note Birch.", "Note Yew.", "Note Oak.", "Note Alder."].map((text) => ({ date: "2026-11-16", what: text }));
+  const { read } = await finishEvidence(subject, exhibitId, lease, { title: "Fictional evidence", summary: "Fictional description",
+    maskedText: "", events: [{ date: "2026-12-14", what: "Note Elm." }, ...found] });
+  const added = ["Note Yew.", "Note Birch.", "Note Oak.", "Note Alder."];
+  const ofFile = sameDay.toReversed().filter((_, i, { length }) => (length - 1 - i) % 3 === 0);
+  assert.deepEqual(what(read.events), [...ofFile, ...added, "Note Elm."]);
+  assert.deepEqual(what((await send("GET", `/cases/${id}`)).timeline), [...saved.slice(0, -1), ...added, after.what, "Note Elm."]);
+});
+
+test("the sample case and timelines saved before the change keep their order within a day", async () => {
+  const access = guestAccess();
+  const sample = { ...seed, events: seed.events.map((item) => ({ ...item, date: "2026-11-16" })) };
+  const { sampleCaseId } = await rpc("service_role", "select public.create_sample_guest($1, $2) as result", [digest(access), sample]);
+  assert.deepEqual((await readCase(transport, access, sampleCaseId)).body.timeline.map((item) => item.what), seed.events.map((item) => item.what));
+  assert.deepEqual((await readCase(transport, older.access, older.id)).body.timeline.map((item) => item.what), sameDay);
+});
+
 const beginDelete = (subject, caseId, writeProof = proof) => rpc("authenticated",
   "select public.begin_owned_case_deletion($1, $2) as result", [caseId, writeProof], subject);
 const finishDelete = (subject, caseId, writeProof = proof) => rpc("authenticated",
@@ -688,6 +755,29 @@ test("owner-authorized upload and deletion RPCs persist the intended case fields
   assert.deepEqual(deleting.last_upload_reserved_at, reserved.last_upload_reserved_at);
   assert.equal((await beginDelete(alice.jwt, id)).status, "waiting");
   assert.deepEqual(await deletionState(id), deleting);
+});
+
+test("a case waiting for its files to be deleted starts no round, just like a deleted one", async () => {
+  const { signedInRoutes } = await import("../../api/test/fixtures/sb106-native-routes.mjs");
+  const subject = "fictional-closing-owner";
+  const { send } = await signedInRoutes({ rpc, subject, proof });
+  const { exhibitNumber: _, ...approved } = event;
+  for (const type of ["LTB_T6", "SMALL_CLAIMS"]) {
+    const { id } = await send("POST", "/cases", { type, title: "Fictional closing case", consent: true, details: {} });
+    await send("PUT", `/cases/${id}/timeline`, { events: [approved] });
+    const open = (caseId, status) => send("POST", "/rounds", { caseId, mode: "typed" }, status);
+    await open(id, 200);
+    assert.equal((await reserveEvidence(subject, id)).status, "reserved");
+    await send("DELETE", `/cases/${id}`, undefined, 409);
+    const refused = await open(id, 404);
+
+    // Once the wait is over and the case is gone, the answer is the same.
+    await pool.query("update public.cases set last_upload_reserved_at = statement_timestamp() - interval '7 minutes' where id = $1", [id]);
+    assert.equal((await beginDelete(subject, id)).status, "ready");
+    assert.deepEqual(await open(id, 404), refused);
+    assert.equal(await finishDelete(subject, id), true);
+    assert.deepEqual(await open(id, 404), refused);
+  }
 });
 
 test("the D77 marker clears after commit and rollback on the same connection", async () => {

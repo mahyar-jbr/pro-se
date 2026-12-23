@@ -41,10 +41,10 @@ const bob = { ...alice, userId: "fictional-bob" };
 const guest = (ipKey = hash("fictional-ip")) => ({ role: "service_role", digest: hash(randomUUID()), ipKey });
 const rpc = async (caller, sql, params) => (await as(caller.role, sql, params, caller.userId))[0].value;
 
-async function makeCase(caller, approved = true) {
+async function makeCase(caller, approved = true, type = "LTB_T6") {
   const { rows: [{ id }] } = await pool.query(`insert into public.cases (user_id, guest_token_hash, type, title, consent_at)
-    values ($1,$2,'LTB_T6','Fictional hearing',case when $1::text is not null then statement_timestamp() end) returning id`,
-  [caller.userId ?? null, caller.digest ?? null]);
+    values ($1,$2,$3,'Fictional hearing',case when $1::text is not null then statement_timestamp() end) returning id`,
+  [caller.userId ?? null, caller.digest ?? null, type]);
   await pool.query(`insert into public.events (case_id,event_date,what,source,approved)
     values ($1,'2026-12-02','Fictional approved fact','user',$2)`, [id, approved]);
   return id;
@@ -149,6 +149,35 @@ test("guest opens count atomically under concurrency and unapproved cases cannot
   assert.equal(await start(expired, expiredCase), null);
   assert.equal(await context(expired, expiredRound, randomUUID()), null);
   assert.equal(await save(expired, expiredRound, randomUUID(), 0, answerStep(2)), null);
+});
+
+test("a case waiting to be deleted opens no round and uses none of the day's rounds, even when both arrive at once", async () => {
+  const owner = { ...alice, userId: "fictional-closing-owner" };
+  for (const type of ["LTB_T6", "SMALL_CLAIMS"]) {
+    const caseId = await makeCase(owner, true, type);
+    assert.equal((await start(owner, caseId)).status, "saved");
+    const before = await quotas();
+    // The round waits for the deletion's lock on the case, then sees what it saved.
+    const deleting = await pool.connect();
+    let waiting;
+    try {
+      await deleting.query("begin");
+      await deleting.query("update public.cases set deletion_requested_at = clock_timestamp() where id = $1", [caseId]);
+      waiting = start(owner, caseId);
+      const blocked = async () => (await pool.query(`select 1 from pg_stat_activity
+        where wait_event_type = 'Lock' and query like '%start_hearing_round%'`)).rowCount;
+      for (let i = 0; i < 300 && !(await blocked()); i++) await new Promise((resolve) => setTimeout(resolve, 10));
+      assert.equal(await blocked(), 1);
+      await deleting.query("commit");
+    } finally {
+      deleting.release();
+    }
+    assert.equal(await waiting, null);
+    assert.equal(await start(owner, caseId), null);
+    assert.deepEqual(await quotas(), before);
+    const { rows: [{ count }] } = await pool.query("select count(*)::integer from public.rounds where case_id = $1", [caseId]);
+    assert.equal(count, 1);
+  }
 });
 
 test("signed-in reads and writes are owner scoped and missing or incorrect proofs fail", async () => {

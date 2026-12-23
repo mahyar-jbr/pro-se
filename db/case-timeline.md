@@ -1,8 +1,8 @@
 # Case reads and timeline saving (SB-30)
 
-`case-timeline.ts` backs the Hono routes `GET /cases/:id` and `PUT /cases/:id/timeline`. Reads return the case, exhibits by number, timeline by event date and rounds by start time. The snapshot exposes the fields in `CaseRes`. Guest exhibit URLs resolve through SB-29's static seed. Signed-in exhibit file URLs await the private storage signer.
+`case-timeline.ts` backs the Hono routes `GET /cases/:id` and `PUT /cases/:id/timeline`. Reads return the case, exhibits by number, timeline by event date and rounds by start time. Events on the same day come in the order they were added (SB-134): the order of the last save, then whatever a file's reading adds, in the file's own order. The snapshot exposes the fields in `CaseRes`. Guest exhibit URLs resolve through SB-29's static seed. Signed-in exhibit file URLs await the private storage signer.
 
-Timeline replacement validates the `TimelineReq` dates, sources, approvals and exhibit numbers and masks `what` through `maskNumbers` before sending it to PostgreSQL. Requests allow up to 256 KiB of JSON, 200 events, and 2,000 UTF-16 code units per event's text. Approval stays per event. An empty array clears the timeline. The database locks the authorized case to serialize replacements and resolves exhibit numbers only within that case. An invalid reference or insertion failure rolls back the whole replacement. Both routes send `Cache-Control: no-store`.
+Timeline replacement validates the `TimelineReq` dates, sources, approvals and exhibit numbers and masks `what` through `maskNumbers` before sending it to PostgreSQL. Requests allow up to 256 KiB of JSON, 200 events, and 2,000 UTF-16 code units per event's text. Approval stays per event. An empty array clears the timeline. The database locks the authorized case to serialize replacements and resolves exhibit numbers only within that case. It numbers events as they go in (`events.added_seq`), and nothing else can set that number. An invalid reference or insertion failure rolls back the whole replacement. Both routes send `Cache-Control: no-store`.
 
 ## Authentication and the Data API
 

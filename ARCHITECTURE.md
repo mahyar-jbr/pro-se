@@ -364,6 +364,7 @@ erDiagram
         uuid id PK
         uuid case_id FK
         date event_date
+        bigint added_seq "order added"
         text what
         uuid exhibit_id FK
         text source
