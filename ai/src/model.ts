@@ -31,6 +31,8 @@ export type JsonCallOptions<T> = {
   signal?: AbortSignal;
   toolName?: string;
   toolDescription?: string;
+  /** Asks even while other calls skip the model, and gets its retry after a throttle too. Only for the crisis check. */
+  evenWhenPaused?: boolean;
   log?: Logger;
   now?: () => number;
 };
@@ -140,7 +142,7 @@ export async function callModelJson<T>(o: JsonCallOptions<T>): Promise<JsonCallR
   let outputTokens = 0;
   let errorName: string | undefined;
 
-  if (started < pausedUntil) {
+  if (started < pausedUntil && !o.evenWhenPaused) {
     log({ job: o.job, model, inputTokens, outputTokens, latencyMs: 0, attempts: 0, outcome: "fallback", errorName: "ModelPaused" });
     return { value: o.fallback, ok: false, attempts: 0 };
   }
@@ -165,7 +167,7 @@ export async function callModelJson<T>(o: JsonCallOptions<T>): Promise<JsonCallR
         pausedUntil = now() + MODEL_PAUSE_MS;
         // One line per trip, so CloudWatch shows when and why the model was skipped.
         console.log(JSON.stringify({ type: "model_paused", job: o.job, model, errorName, pausedForMs: MODEL_PAUSE_MS }));
-        break;
+        if (!o.evenWhenPaused) break;
       }
     }
   }

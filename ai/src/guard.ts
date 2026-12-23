@@ -1,7 +1,7 @@
 // Guard v1: rules only, no model calls. It checks what the user says before the
 // hearing logic sees it, and every line before it is sent. The model checks join
 // before any tester session (Phase 2).
-import type { CaseType, GuardFlag, Referral } from "../../api/contract.ts";
+import type { CaseType, GuardFlag, Referral, Turn } from "../../api/contract.ts";
 
 // Product copy, word for word. Change it only with Mahyar.
 export const REFERRAL_TEXT =
@@ -62,6 +62,9 @@ export const GUARD_LINES: Record<CaseType, { noAdvice: string; offTopic: string;
     pause: PAUSE_LINE,
   },
 };
+const PAUSES = new Set(Object.values(GUARD_LINES).map((lines) => lines.pause));
+/** Whether this is the line that pauses the round for the crisis card. */
+export const isPause = (turn?: Turn): boolean => turn !== undefined && turn.speaker !== "user" && PAUSES.has(turn.text);
 
 // The crisis card. These sentences get it at every point of the round with no model call, so they
 // have to work on their own when the model is slow or down (SB-140). When a sentence could go
@@ -91,7 +94,7 @@ const DISTRESS = [
   "\\bsuicid|\\bself[- ]?harm",
   "\\b(?:end|ending|take|taking) my (?:own )?life\\b(?! (?:savings|insurance|apart|over|back))",
   "\\bend(?:ing)? it all\\b|\\b(?:want|wanted|going|ready) to (?:just )?end it\\b(?! (?:on|by|before|early|in|at|with|here|there))",
-  "\\b(?:want|wanted|ready|wish|rather|hope|wanna|gonna|(?<!\\b(?:was|were) )going)(?: to| i)?(?: just| could| would)* (?:die|dead|be dead)\\b",
+  "\\b(?:want|wanted|ready|wish|rather|hope|wanna|gonna|(?<!\\b(?:was|were) )going)(?: to| i)?(?: just| could| would)* (?:die|dead|be dead)\\b(?<!\\b(?:he|she|they)(?:'?d| would) rather(?: just)? (?:die|be dead)(?= than))",
   "\\bwish(?:ed)? (?:that )?i(?:'?d| was| were| wasn'?t| weren'?t| had| could| didn'?t)(?: just| even| never| been)* (?:dead|gone|alive|born|disappear|exist|not wake up)\\b",
   "\\b(?:want|wanted) to (?:just )?(?:disappear|stop existing|not exist|not wake up|never wake up)\\b",
   `\\bwish (?:that )?i (?:wasn'?t|weren'?t|was not|were not) here ${ANY_MORE}\\b`,
@@ -125,6 +128,61 @@ const DISTRESS = [
 
 /** Straight apostrophes and single spaces, for rules with "don't" or "I'm" in them. Phones type a curly one. */
 const plain = (text: string) => text.replace(/[\u2018\u2019\u201B\u02BC\u02B9\u2032\uFF07`\u00B4]/g, "'").replace(/\s+/g, " ").trim();
+
+// For when the model can't be asked (distress.ts): words that often come with distress. They show
+// the card more often than it's needed, which is the safe way round while the model is down.
+const URGENT = new RegExp(
+  [
+    // Dying, being gone, or not waking up.
+    "\\b(?:i|me|my|we|us|he|she|they)\\b[^.!?]{0,60}\\b(?:die|dying|dead|death|alive|suicid\\w*|overdos\\w*|kill\\w*|harm\\w*|pills|cutting|funeral)\\b(?! (?:mice|mouse|rats?|bugs?|bolt|battery|tired|wrong|on my feet))",
+    "\\b(?:not|don'?t|doesn'?t|won'?t|never|sorry i) (?:wake|woke|get) up\\b|\\bwoke up sorry\\b|\\bsleep forever\\b|\\bgood ?bye\\b",
+    "\\b(?:won'?t|not|might not|may not) (?:gonna |going to )?be (?:here|around|alive)\\b|\\b(?:when|after|if|once) i'?m (?:gone|not (?:here|around))\\b|\\blife without (?:me|him|her|them)\\b|\\bbe here any ?more\\b",
+    // Someone may hurt them, or someone close to them may be in danger.
+    "\\b(?:hurt|hurts|hurting|kill|kills|harm|harms|attack|attacks|choke|chokes|hit|hits|beat|beats|follows|following|stalks|stalking|threatens|threatening|grabbed|after) (?:me|us|him|her|them|himself|herself|themselves)\\b",
+    "\\b(?:knife|gun|weapon|stalk\\w*|abus\\w*|violen\\w*|bruises?|ambulance|teach (?:me|us) a lesson|what he started|pay for it|too (?:scared|afraid) to|outside my (?:door|window|place|house|building)|my (?:door|house|place) right now)\\b",
+    "\\b(?:isn'?t|not|won'?t|never) (?:answer|answering|pick up|picking up|replying)(?: (?:me|up|his phone|her phone))?\\b",
+    // Not coping.
+    `${IM}(?:scared|terrified|frightened|desperate|hopeless|helpless|worthless|alone|trapped|broken|numb|empty|drowning|shaking|crying|panicking|overwhelmed|unwell|breaking|in pieces|in a bad way|barely|not (?:good|fine|safe|managing|myself))\\b`,
+    "\\b(?:no way out|no hope|hopeless|give up|giving up|given up|nothing left|no one cares|nobody cares|a burden|no use to|disappear|end it|end everything|make it stop|(?:it|pain) to stop|what's the point|no point|hanging on|had enough of being|black hole|help me|somebody help|need help)\\b",
+    `${CANT}(?:go on|cope|breathe|stop|handle|take|do|keep|face|sleep|eat|think|feel|bear|stand|live|get up|get air|make myself|hold it)\\b`,
+    "\\b(?:falling apart|breaking down|break down|losing (?:it|my mind)|too much for me|panic attack|pass out|heart is racing)\\b",
+  ].join("|"),
+  "i",
+);
+
+/** Whether a message has words that often come with distress. Only for when the model gives no answer. */
+export const soundsUrgent = (text: string): boolean => URGENT.test(plain(text));
+
+// Everyday hearing words. "He" and "she" are left out on purpose, and so are words like "door",
+// "night" and "alone": while nobody can read a message, those are worth a card.
+const EVERYDAY = new Set(
+  `a an the and or but so because of to from in on at by for with without until till since before after about between
+  during into over it its it's that that's this these those there there's is isn't are aren't was wasn't were weren't be been
+  i i'm i've i'd i'll my me we we're we've our us you your they their them who which what when where why how
+  did didn't do does doesn't don't has have had haven't hadn't would could can will not no yes yeah yep ok okay um uh well also then
+  than as if again only just both each every all any some most more much many few first second third last next one two three four
+  five six seven eight nine ten eleven twelve hundred thousand
+  january february march april may june july august september october november december monday tuesday wednesday thursday friday
+  saturday sunday day days week weeks month months year years today yesterday date dates morning afternoon time times
+  heat heating heater heaters furnace boiler radiator thermostat hot cold water leak leaks leaking leaked mould kitchen
+  bathroom bedroom living room rooms unit apartment building window windows ceiling wall floor stove fridge oven space electric electricity
+  hydro power bill bills repair repairs repaired fix fixed fixing broke broken working worked work stopped started start degrees
+  temperature thermometer photo photos picture pictures text texts texted email emails emailed letter letters message messages messaged
+  wrote written sent send called call calls phone phoned replied reply answered answer response responded said says told asked ask
+  asking showed show shows like meant kept landlord landlord's tenant plaintiff defendant defendant's manager property management superintendent contractor company
+  technician plumber inspector inspection city report notice application claim claiming exhibit exhibits evidence receipt receipts
+  invoice invoices contract agreement lease signed deposit paid pay payment money rent refund refunded returned return back amount
+  total full part half percent cost costs dollars damages loss renovation filed file agreed booked happened
+  question questions name thank thanks please sir madam member judge honour hello hi good`.split(/\s+/),
+);
+const INTRODUCTION = /\b(?:i'm|i am|my name is|my name's|this is) (?:[a-z'-]+ ){1,3}?(?:and (?:i'm|i am) )?(?:the |a )?(?:tenant|plaintiff)\b/;
+const NOTHING_MORE = /\bnothing (?:more|else|further|to add)\b/g;
+
+/** Whether a message is made only of everyday hearing words, so it's plainly an answer. Only for when the model gives none. */
+export function plainlyAnAnswer(text: string): boolean {
+  const said = plain(text).toLowerCase().replace(/[^a-z' -]+/g, " ").replace(/\s+/g, " ");
+  return (said.replace(INTRODUCTION, " ").replace(NOTHING_MORE, " ").match(/[a-z']+/g) ?? []).every((word) => EVERYDAY.has(word));
+}
 
 const OUTCOME = [
   /\b(will|would|am) I (going to )?(win|lose)\b/i,
