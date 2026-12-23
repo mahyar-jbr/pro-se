@@ -746,6 +746,25 @@ async function leaveAndEnd() {
   await userEvent.click(within(await screen.findByRole("dialog", { name: "Leave this round?" })).getByRole("button", { name: "End the round" }));
 }
 
+it("closes the mic and keeps the words when you open an exhibit's file, though the round is still in view", async () => {
+  vi.stubGlobal("matchMedia", (query: string) => ({ matches: true, media: query, addEventListener() {}, removeEventListener() {} })); // a laptop, with the case beside the round
+  try {
+    await setup();
+    await startRound();
+    const rec = await speakUp("The heat stopped on November 3.");
+    rec.stop = vi.fn();
+    await userEvent.click(within(screen.getByRole("complementary", { name: "Your case" })).getByRole("link", { name: "View exhibit 1 (opens in a new tab)" }));
+    await vi.waitFor(() => expect(screen.getByRole("button", { name: "Start answering" })).toBeTruthy());
+    expect(yourWords()).toBe("The heat stopped on November 3.");
+    expect(turns).toHaveLength(0);
+    // With the mic closed, another file changes nothing
+    await userEvent.click(screen.getByRole("link", { name: "View exhibit 2 (opens in a new tab)" }));
+    expect(yourWords()).toBe("The heat stopped on November 3.");
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 it("sends an answer even when the mic was left on for longer than the server counts", async () => {
   await setup();
   await startRound();

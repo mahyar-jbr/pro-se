@@ -277,6 +277,7 @@ export function createMockFetch({ delayMs = 400, deleteWaitMs = 6 * 60_000 }: Mo
     const words = stored.fileName.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ").trim() || "File";
     found.exhibit.title = words.charAt(0).toUpperCase() + words.slice(1);
     found.exhibit.status = "read";
+    found.exhibit.fileUrl = URL.createObjectURL(stored.blob); // the API's is a signed link that lasts five minutes
     delete found.exhibit.failReason;
     const res: ReadRes = { exhibit: { ...found.exhibit }, summary: "A file you added.", events: [] };
     return json(200, res);

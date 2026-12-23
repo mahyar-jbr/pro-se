@@ -12,7 +12,7 @@ import { ApiRequestError, MESSAGES, api, uploadFile } from "../api/client";
 import { mediumDay } from "../lib/dates";
 import { FileProblem, fileKind, fileSha256, prepareFile } from "../lib/photos";
 import { Button, ButtonLink } from "./Button";
-import { ExhibitItem, ExhibitList, exhibitLook } from "./casebits";
+import { ExhibitItem, ExhibitList, ViewExhibit, exhibitLook } from "./casebits";
 import { EmptyState, Notice } from "./notices";
 import { ActionList, Sheet } from "./overlays";
 
@@ -35,6 +35,8 @@ type Item = {
   prepared?: Awaited<ReturnType<typeof prepareFile>> & { sha256: string };
   exhibitNumber?: number;
   title?: string;
+  /** The file's own link, once it's read, so View is there before the other files are done. */
+  fileUrl?: string;
   replace?: UploadUrlReq["replace"];
   /** Why the exhibit this file replaces failed, shown again if the server refuses the replacement. */
   replacing?: ExhibitFailReason;
@@ -149,7 +151,7 @@ export function EvidencePanel(props: {
         setAnnouncement(`${item.name} couldn't be read.`);
         return;
       }
-      patch(key, { step: "done", prepared: undefined, exhibitNumber: read.exhibit.number, title: read.exhibit.title });
+      patch(key, { step: "done", prepared: undefined, exhibitNumber: read.exhibit.number, title: read.exhibit.title, fileUrl: read.exhibit.fileUrl });
       setAnnouncement(`${item.name} added as Exhibit ${read.exhibit.number}.`);
     } catch (e) {
       const chooseAnotherFile = e instanceof FileProblem || Boolean(item.replace && !uploaded &&
@@ -300,7 +302,8 @@ export function EvidencePanel(props: {
     const reason = reading ? x.failReason : attempt?.reason ?? x.failReason;
     if (x.status === "read")
       return (
-        <ExhibitItem key={row} focusable number={x.number} {...exhibitLook(x)} title={x.title} meta={meta} status={{ tone: "done", text: "Read" }} />
+        <ExhibitItem key={row} focusable number={x.number} {...exhibitLook(x)} title={x.title} meta={meta} status={{ tone: "done", text: "Read" }}
+          view={<ViewExhibit caseId={caseId} exhibit={x} />} />
       );
     return (
       <ExhibitItem
@@ -334,6 +337,7 @@ export function EvidencePanel(props: {
         kind={fileKind(it.file)}
         title={it.title ?? it.name}
         status={it.step === "failed" && it.uploaded ? { tone: "alert", text: "Couldn't read" } : ITEM_STATUS[it.step]}
+        view={number !== undefined && <ViewExhibit caseId={caseId} exhibit={{ number, fileUrl: it.fileUrl }} />}
         state={it.step === "failed" ? "failed" : it.step === "reading" ? "reading" : it.step === "done" ? undefined : "uploading"}
         fresh
         failed={it.step === "failed" ? {

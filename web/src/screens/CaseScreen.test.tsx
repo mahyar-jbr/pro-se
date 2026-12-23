@@ -109,6 +109,37 @@ it("shows the sample timeline oldest first, with Toronto dates and exhibit numbe
   expect(screen.getByText("Rehearsal opens once your timeline looks right.")).toBeTruthy();
 });
 
+it("opens an exhibit from every row that names one, and from its card on the Evidence tab", async () => {
+  renderCase();
+  await screen.findByRole("heading", { name: "Check your timeline" });
+  const views = (rows: HTMLElement[]) => rows.map((row) => within(row).getByRole("link", { name: /^View exhibit \d \(opens in a new tab\)$/ }).getAttribute("href"));
+  const files = ["1.png", "2.png", "3.jpg", "4.pdf", "5.pdf", "6.pdf"].map((file) => `/sample/exhibit-${file}`);
+  expect(views(timelineItems())).toEqual(files);
+  await userEvent.click(screen.getByRole("tab", { name: /^Evidence/ }));
+  expect(views(within(await screen.findByRole("list", { name: "Your evidence" })).getAllByRole("listitem"))).toEqual(files);
+});
+
+it("has no View on a row whose file couldn't be read, or that names no exhibit", () => {
+  render(
+    <MemoryRouter>
+      <Timeline
+        caseId="case-1"
+        exhibits={[{ id: "ex-1", number: 1, title: "fail-pages.pdf", status: "failed", failReason: "too_many_pages" }]}
+        events={[
+          { id: "ev-1", date: "2026-11-03", what: "Texted the manager.", exhibitNumber: 1, source: "user", approved: true },
+          { id: "ev-2", date: "2026-11-04", what: "Called the office.", source: "user", approved: true },
+        ]}
+        onSaved={() => {}}
+      />
+    </MemoryRouter>,
+  );
+  expect(timelineItems().map((row) => row.textContent)).toEqual([
+    "Nov 3, 2026Exhibit 1Texted the manager.Added by you",
+    "Nov 4, 2026Called the office.Added by you",
+  ]);
+  expect(screen.queryByRole("link", { name: /^View/ })).toBeNull();
+});
+
 it("saves the timeline with Looks right, then opens Rehearse and offers practice", async () => {
   renderCase();
   await userEvent.click(await screen.findByRole("button", { name: "Looks right" }));
