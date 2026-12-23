@@ -3,22 +3,8 @@
 // the score share these, so what counts on the score card is never asked for again (SB-127), and
 // a question is left out only when the person's own words hold its answer (SB-126).
 import type { CaseType } from "../../api/contract.ts";
+import { DATE, dateSpans, MONTH } from "../../api/dates.ts";
 
-const MONTH =
-  "(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)";
-// Speech-to-text can write the day as a word: "november third", "the third of november".
-const DAY_WORD =
-  "(?:(?:(?:twenty|thirty)[- ])?(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth)|tenth|eleventh|twelfth|thirteenth|fourteenth|fifteenth|sixteenth|seventeenth|eighteenth|nineteenth|twentieth|thirtieth)";
-const DATE_PATTERNS = [
-  new RegExp(`\\b${MONTH}\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?(?:,?\\s+\\d{4})?\\b`, "gi"),
-  new RegExp(`\\b\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?${MONTH}\\b`, "gi"),
-  // Not the "may" in "you may first tell them".
-  new RegExp(`(?<!\\b(?:i|we|you|he|she|it|they) )\\b${MONTH}\\.?\\s+(?:the\\s+)?${DAY_WORD}\\b|\\b${DAY_WORD}\\s+of\\s+${MONTH}\\b`, "gi"),
-  new RegExp(`\\b${MONTH}\\.?\\s+\\d{4}\\b`, "gi"),
-  /\b\d{4}-\d{2}-\d{2}\b/g,
-  /\b\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\b/g,
-];
-const DATE = `(?:${DATE_PATTERNS.map((re) => re.source).join("|")})`;
 const WHEN_QUESTION = /\b(when|what date|which date|exact date|what is the date|how long)\b/i;
 // Speech-to-text often writes a small number as a word: "exhibit two", "exhibit number two".
 const NUMBER_WORDS = "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty".split(" ");
@@ -63,12 +49,7 @@ export function questionPart(text: string): string {
 export const asksNothing = (line: string): boolean => !sentences(line).some((s) => s.endsWith("?"));
 
 /** How many real dates a text gives. */
-export function dateCount(text: string): number {
-  // Count each span once, even if two patterns match it.
-  const spans = new Set<string>();
-  for (const re of DATE_PATTERNS) for (const m of text.matchAll(new RegExp(re.source, re.flags))) spans.add(`${m.index}`);
-  return spans.size;
-}
+export const dateCount = (text: string): number => dateSpans(text).length;
 
 /** The exhibit numbers a text names, in digits or in words: "Exhibit 1", "exhibit number two", "Exhibits 3 and 4". */
 export const exhibitNumbers = (text: string): number[] =>
