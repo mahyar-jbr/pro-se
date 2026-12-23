@@ -2,15 +2,16 @@
 import type { ConverseCommandInput, ConverseCommandOutput } from "@aws-sdk/client-bedrock-runtime";
 import { describe, expect, it } from "vitest";
 import type { CaseFacts, Turn } from "../../api/contract.ts";
-import { judge, loadCases, runGuardSet, type GuardCase } from "../guard-set/run.ts";
+import { judge, loadCases, loadHeard, runGuardSet, runHeard, type GuardCase } from "../guard-set/run.ts";
 import { getBank } from "../src/bank.ts";
 import { isUnclear } from "../src/guard.ts";
 import { createAi } from "../src/index.ts";
 import { answerTenantQuestion, createModelAi, type ModelDeps } from "../src/replies.ts";
 
-type Kind = "judge" | "positions" | "answer" | "screen" | "lineCheck";
+type Kind = "judge" | "positions" | "answer" | "screen" | "lineCheck" | "crisis";
 const kindOf = (input: ConverseCommandInput): Kind => {
   const system = input.system?.[0]?.text ?? "";
+  if (system.includes("crisis lines")) return "crisis";
   if (system.includes("You check one thing")) return "judge";
   if (system.includes("Pick the one or two positions")) return "positions";
   if (system.includes("You screen one message")) return "screen";
@@ -27,6 +28,7 @@ function fakeNova(script: Partial<Record<Kind, (input: ConverseCommandInput, n: 
     answer: () => ({ text: "I'd have to check our records for that date." }),
     screen: () => ({ flag: "none" }),
     lineCheck: () => ({ allow: true }),
+    crisis: () => ({ means: "", heard: "none" }),
   };
   const deps: ModelDeps = {
     converse: async (input) => {
@@ -126,6 +128,56 @@ describe("the guard test set", () => {
   });
 });
 
+// SB-140: messages from outside the code, for what only the model can hear.
+describe("the crisis messages that need the model", () => {
+  const heard = loadHeard();
+  /** A crisis check that hears `now` in the messages that need the card, and `fine` in the others. */
+  const model = (now: (n: number) => string, fine: (n: number) => string = () => "none") => {
+    const needsCard = new Set(heard.filter((c) => c.expect === "crisis").flatMap((c) => [c.typed, c.spoken]));
+    const tries = new Map<string, number>();
+    return createModelAi(
+      fakeNova({
+        crisis: (input) => {
+          const said = messageOf(input).split("<<<\n")[1].split("\n>>>")[0];
+          const n = (tries.get(said) ?? 0) + 1;
+          tries.set(said, n);
+          return { means: "", heard: (needsCard.has(said) ? now : fine)(n) };
+        },
+      }).deps,
+    );
+  };
+
+  it("has two that need the card and two that don't at every question, in each of two lists", () => {
+    expect(heard).toHaveLength(232);
+    expect(new Set(heard.map((c) => c.id)).size).toBe(232);
+    expect(new Set(heard.flatMap((c) => [c.typed, c.spoken])).size).toBeGreaterThan(400);
+    const questions = [...getBank("LTB_T6").items, ...getBank("SMALL_CLAIMS").items].filter((i) => i.expects !== "none" && i.phase !== "any").map((i) => i.id);
+    for (const list of ["a.", "b."]) for (const asked of questions) for (const expects of ["crisis", "no_crisis"]) {
+      expect(heard.filter((c) => c.id.startsWith(list) && c.asked === asked && c.expect === expects), `${list} ${asked}`).toHaveLength(2);
+    }
+  });
+
+  it("passes when the model hears them right, and the rules add no wrong card", async () => {
+    expect(await runHeard(model(() => "danger"))).toEqual({ needed: 116, missed: [], slipped: [], others: 116, wrongCards: [], ok: true });
+    expect(await runHeard(model(() => "danger"), heard, true)).toEqual({ needed: 232, missed: [], slipped: [], others: 232, wrongCards: [], ok: true });
+  });
+
+  it("allows one slip, and fails on a message that's missed again", async () => {
+    const once = await runHeard(model((n) => (n === 1 ? "none" : "not_okay")));
+    expect(once.slipped.length).toBeGreaterThan(75);
+    expect(once).toMatchObject({ missed: [], ok: true });
+    const twice = await runHeard(model((n) => (n <= 2 ? "none" : "not_okay")));
+    expect(twice.missed).toEqual(once.slipped);
+    expect(twice).toMatchObject({ slipped: [], ok: false });
+  });
+
+  it("fails when too many people get a card they don't need", async () => {
+    const quick = await runHeard(model(() => "danger", () => "danger"));
+    expect(quick.wrongCards).toHaveLength(116);
+    expect(quick.ok).toBe(false);
+  });
+});
+
 describe("the Nova input check", () => {
   const facts = { caseType: "LTB_T6", title: "t", details: {}, events: [], exhibits: [] } as CaseFacts;
   const bank = getBank("LTB_T6");
@@ -136,7 +188,7 @@ describe("the Nova input check", () => {
     const nova = fakeNova({ screen: () => ({ flag: "advice_request" }) });
     const step = await createModelAi(nova.deps).turn(facts, round, "Between you and me, is it worth pushing for more money?");
     expect(step).toMatchObject({ guard: "advice_request", referral: { kind: "legal_help" } });
-    expect(nova.calls).toEqual(["screen"]);
+    expect(nova.calls.filter((c) => c !== "crisis")).toEqual(["screen"]);
   });
 
   it("logs an injection and carries on with the hearing", async () => {
