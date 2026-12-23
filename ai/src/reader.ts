@@ -69,6 +69,7 @@ const systemFor = (r: Roles) => [
   '"summary": what the file is and what it shows, in under 40 neutral words; "text": the readable text in the file;',
   '"events": [{"date": "YYYY-MM-DD", "what": one neutral sentence under 25 words}] for each dated thing the file records}.',
   "Replace any SIN, card number or bank account number with [hidden].",
+  ...(r.namesRule ? [r.namesRule] : []),
   "Never judge relevance, strength, credibility or who is right. Don't guess a year a date doesn't show; use the document's own year if it has one.",
   `${CANADIAN_SPELLING} This applies to title, summary and events; copy "text" exactly as the file shows it.`,
 ].join(" ");

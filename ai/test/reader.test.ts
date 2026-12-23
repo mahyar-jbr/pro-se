@@ -91,7 +91,8 @@ describe("readEvidence", () => {
     const claim = await promptFor("SMALL_CLAIMS");
     expect(t6.system).toBe(T6_PROMPT);
     expect(claim.system).toBe(
-      T6_PROMPT.replace("a tenant uploaded for their own practice hearing.", "a plaintiff uploaded for their own practice trial."),
+      T6_PROMPT.replace("a tenant uploaded for their own practice hearing.", "a plaintiff uploaded for their own practice trial.")
+        .replace("Never judge", "Name people the way the file does. Never say who the plaintiff or the defendant is unless the file does. Never judge"),
     );
     expect(claim.system).not.toMatch(/tenant|landlord|hearing/i);
     expect(claim.rest).toBe(t6.rest);
