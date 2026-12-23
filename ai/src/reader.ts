@@ -46,14 +46,20 @@ const Shown = z.object({
   weekday: z.string().nullish().catch(null),
 });
 
+/**
+ * The most words we keep. It's more than the prompt asks for, because a whole day of messages can need it, and a
+ * sentence cut in the middle says something the file doesn't (SB-151).
+ */
+const MAX_WORDS = { title: 12, summary: 80, event: 60 };
+
 /** A longer file keeps its first dates, in its own order. Nobody picks the ones that matter: that would be judging evidence (SB-151). */
 const MAX_DATES = 20;
 
 const Read = z.object({
   title: z.string().min(1).max(200),
   date: z.union([Shown, z.string().transform((date) => ({ date }))]).nullish(),
-  summary: z.string().min(1).max(600),
-  events: z.array(Shown.extend({ what: z.string().min(1).max(400) })).default([]),
+  summary: z.string().min(1).max(1200),
+  events: z.array(Shown.extend({ what: z.string().min(1).max(1000) })).default([]),
 });
 
 /**
@@ -63,15 +69,16 @@ const Read = z.object({
  */
 function datesIn(read: z.infer<typeof Read>, today: string) {
   const { own, others } = withYears(read.date, read.events, today);
-  const events = read.events.flatMap((e, i) => (others[i] ? [{ date: others[i], what: maskNumbers(cut(e.what, 24)) }] : []));
+  const events = read.events.flatMap((e, i) => (others[i] ? [{ date: others[i], what: maskNumbers(cut(e.what, MAX_WORDS.event)) }] : []));
   const different = new Map(events.map((e) => [`${e.date} ${e.what}`, e]));
   return { own, events: [...different.values()].slice(0, MAX_DATES) };
 }
 
 const words = (s: string) => s.trim().split(/\s+/);
+/** The first `max` words. What's cut ends in "…", so it never looks like a whole sentence. */
 const cut = (s: string, max: number) => {
   const w = words(s);
-  return w.length <= max ? s.trim() : `${w.slice(0, max).join(" ").replace(/[,;:]$/, "")}.`;
+  return w.length <= max ? s.trim() : `${w.slice(0, max).join(" ").replace(/[.,;:]+$/, "")}…`;
 };
 
 /** HEIC files start with an "ftyp" box naming a HEIF brand, whatever their declared type. */
@@ -89,10 +96,11 @@ const systemFor = (r: Roles) => [
   '{"title": a short neutral title, under 8 words; "date": the document\'s own date as {"date": "MM-DD", "year": the year written in it, or null, "weekday": the weekday written beside it, or null}, or null if it shows none;',
   '"summary": what the file is and what it shows, in under 40 neutral words;',
   '"kind": "list" if it\'s rows that each show their own date, like a bank statement, a rent ledger or a log, "chat" if it\'s messages between people, or "other", like a letter, a lease, a bill or a photo; "one event for": "each row" for a list, "each day" for a chat, "each dated thing" for other;',
-  '"events": [{"date": "MM-DD", "year": the year written in that date, or null if that date shows none, "weekday": the weekday written beside it, or null, "what": one neutral sentence under 25 words}] for each of those, in turn from the top of the file}.',
+  '"events": [{"date": "MM-DD", "year": the year written in that date, or null if that date shows none, "weekday": the weekday written beside it, or null, "what": one neutral sentence under 25 words that says "they" for a person, never "he" or "she"}] for each of those, in turn from the top of the file}.',
   "Skip none, and stop after 25 events. Rows of a list that share a date are still separate events.",
   "Replace any SIN, card number or bank account number with [hidden].",
   ...(r.namesRule ? [r.namesRule] : []),
+  `A name doesn't show whether someone is a man or a woman, so in the title, the summary and the events write "they", "them" and "their" for one person, never "he", "she", "him", "his" or "her". Give each date its own event, even when one sentence names two.`,
   'Never judge relevance, strength, credibility or who is right. Never guess a year. A rule like "due on the 1st of each month" has no date.',
   CANADIAN_SPELLING,
 ].join(" ");
@@ -134,9 +142,9 @@ export async function readEvidence(input: ReadEvidenceInput, deps: ReaderDeps): 
 
   const { own, events } = datesIn(value, today);
   return {
-    title: maskNumbers(cut(value.title, 8).replace(/\.$/, "")),
+    title: maskNumbers(cut(value.title, MAX_WORDS.title).replace(/\.$/, "")),
     ...(own ? { date: own } : {}),
-    summary: maskNumbers(cut(value.summary, 39)),
+    summary: maskNumbers(cut(value.summary, MAX_WORDS.summary)),
     // Nothing in the app used the file's own text, so nobody copies it out of the file any more (SB-151).
     maskedText: "",
     events: events.sort((a, b) => a.date.localeCompare(b.date)),

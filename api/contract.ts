@@ -143,7 +143,7 @@ export type Exhibit = {
 export type TimelineEvent = {
   id: string;
   date: string;
-  /** Neutral, under 25 words. */
+  /** Neutral and short. The reader aims for under 25 words and keeps up to 60, so a sentence isn't cut in half (SB-151). */
   what: string;
   exhibitNumber?: number;
   source: "ai" | "user";
