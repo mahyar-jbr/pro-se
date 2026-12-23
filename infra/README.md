@@ -39,7 +39,7 @@ Needs the AWS CLI, the AWS SAM CLI and Pro Se's AWS account. Bundle from the rep
 
 ```bash
 # 1. Bundle the Lambda code into api/dist
-npm ci --prefix api && npm run bundle --prefix api
+npm ci --prefix ai && npm ci --prefix api && npm run bundle --prefix api
 
 # 2. Read the backend's URL and publishable key for the app
 aws amplifygen3 backend info -e production --app shadowbox --output json
