@@ -1448,8 +1448,9 @@ textarea.sb-field__input { min-height: 132px; resize: vertical; }
 
 /* ---------- The calendar ribbon: tear-off days with the exhibits pinned to theirs ---------- */
 
-/* It sizes itself from its column's width, so it always takes all of it */
-.sb-ribbon { position: relative; width: 100%; overflow-x: auto; padding: 0 0 6px; }
+/* It sizes itself from its column's width, so it always takes all of it. Its rows of stickers sit a
+   sticker and 5px apart (--sb-rise): 26px, and more with larger text */
+.sb-ribbon { --sb-rise: calc(0.75rem + 14px); position: relative; isolation: isolate; width: 100%; overflow-x: auto; padding: 0 0 6px; }
 .sb-ribbon__track { display: flex; align-items: flex-start; min-width: max-content; padding: 80px 4px 0 34px; }
 /* Stacked rows start 16px in: room for a sticker on a month's first days beside its neighbour */
 .sb-ribbon--narrow .sb-ribbon__track { padding-left: 16px; }
@@ -1475,10 +1476,28 @@ textarea.sb-field__input { min-height: 132px; resize: vertical; }
 .sb-ribbon__day--event.sb-ribbon__day--span { box-shadow: inset 0 -4px 0 var(--highlight); }
 /* The hearing day, when its month's row ends with it */
 .sb-ribbon__day--hearing { background: var(--paper); box-shadow: inset 0 0 0 2.5px var(--ink); }
+/* An exhibit's sticker on a pin whose stem drops straight to the middle of its own day, while the
+   sticker slides (--sb-dx). Each row (--sb-row) lies behind the ones below it, so a stem that has to
+   pass a lower sticker passes behind it. */
 .sb-ribbon__pin {
   position: absolute;
+  z-index: calc(-1 * var(--sb-row, 0));
   left: 50%;
-  bottom: calc(100% + 6px);
+  bottom: calc(100% + 6px + var(--sb-row, 0) * var(--sb-rise));
+  transform: translateX(calc(-50% + var(--sb-dx, 0px)));
+}
+.sb-ribbon__pin::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  top: 50%;
+  bottom: calc(-6px - var(--sb-row, 0) * var(--sb-rise));
+  left: calc(50% - var(--sb-dx, 0px) - 0.75px);
+  width: 1.5px;
+  background: var(--ink);
+}
+.sb-ribbon__sticker {
+  display: block;
   padding: 3px 5px;
   border: 1.5px solid var(--sticker-edge);
   border-radius: 2px;
@@ -1489,23 +1508,17 @@ textarea.sb-field__input { min-height: 132px; resize: vertical; }
   line-height: 1;
   font-weight: 700;
   white-space: nowrap;
-  transform: translateX(calc(-50% + var(--sb-dx, 0px))) rotate(-4deg);
+  transform: rotate(-4deg);
 }
-/* The stem stays on its day while the sticker slides (--sb-dx); rows sit 26px apart */
-.sb-ribbon__pin::after { content: ""; position: absolute; left: calc(50% - var(--sb-dx, 0px)); top: 100%; width: 1.5px; height: 6px; background: var(--ink); }
 /* A day still to check is sketched in pencil: an outline, and its pin outlined too, 1.5px ink-soft
    on paper (7.9:1). It inks with its row and never moves as it does. */
 .sb-ribbon__day { transition: background-color var(--duration-mark) var(--ease-move), box-shadow var(--duration-mark) var(--ease-move); }
 .sb-ribbon__day--event.sb-ribbon__day--check { background: var(--paper); box-shadow: inset 0 0 0 1.5px var(--ink-soft); }
 .sb-ribbon__day--event.sb-ribbon__day--check.sb-ribbon__day--span { box-shadow: inset 0 0 0 1.5px var(--ink-soft), inset 0 -4px 0 var(--highlight); }
-.sb-ribbon__pin { transition: color var(--duration-mark) var(--ease-move), border-color var(--duration-mark) var(--ease-move), box-shadow var(--duration-mark) var(--ease-move); }
+.sb-ribbon__sticker { transition: color var(--duration-mark) var(--ease-move), border-color var(--duration-mark) var(--ease-move), box-shadow var(--duration-mark) var(--ease-move); }
 .sb-ribbon__pin::after { transition: background-color var(--duration-mark) var(--ease-move); }
-.sb-ribbon__pin--check { border-style: dashed; border-color: var(--ink-soft); box-shadow: none; color: var(--ink-soft); }
+.sb-ribbon__pin--check .sb-ribbon__sticker { border-style: dashed; border-color: var(--ink-soft); box-shadow: none; color: var(--ink-soft); }
 .sb-ribbon__pin--check::after { background: var(--ink-soft); }
-.sb-ribbon__pin--1 { bottom: calc(100% + 32px); }
-.sb-ribbon__pin--1::after { height: 32px; }
-.sb-ribbon__pin--2 { bottom: calc(100% + 58px); }
-.sb-ribbon__pin--2::after { height: 58px; }
 /* Under its day, or under the middle of a run's days, slid (--sb-dx) only to stay clear of the next number */
 .sb-ribbon__num {
   position: absolute;
