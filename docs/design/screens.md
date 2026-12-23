@@ -26,7 +26,7 @@ A new screen opens at once, with no slide. Tabs change in place, sheets rise ove
 ## 1. First visit, with the sample case
 
 1. **Landing.** The backend is woken as the page loads. The last line above its two buttons says who Pro Se is for. **Try the sample case** reads "Getting the sample case ready…" while a guest token is made, then opens the made-up case of Sam Rivera on its Timeline tab.
-2. **TimelineCheck.** Six events, already read from sample files. The person reads them and taps **Looks right**. On a phone it's in the action bar from the first moment, and what was saved last, or didn't save, shows over it.
+2. **TimelineCheck.** Six events, already read from sample files. The person reads them and taps **Looks right**. On a phone it's in the action bar from the first moment, and what was saved last, or didn't save, shows over it. On a laptop it's above the calendar strip, so a short window shows it beside the events. Then the case opens Rehearse, with **Start a new round**: in the action bar on a phone or a tablet, and under the picture of the hearing room on a laptop or a phone on its side.
 3. **BeforeRound.** Who the person is playing (on the sample case only), about how long a round takes and that it can end early, how it runs, then what the score listens for. **Start round 1**. On a phone the buttons are in the action bar, and a shorter window shows less of the room, so the first two lines stay in view over them. On a laptop the buttons come right after those lines, above the room's picture, so a short window shows them too.
 4. **MicSetup**, the first time on this device. Then the round.
 5. **BetweenRounds.** The score, notes for next time, and the guest note: "Your practice answers are saved for 24 hours, then deleted."
@@ -70,7 +70,7 @@ ready ──tap mic──► listening ──tap stop──► waiting ──►
 
 ## 5. The microphone
 
-- **First time:** MicSetup explains, then the browser asks, then the person hears their own words come through. **Sounds good** starts the round.
+- **First time:** MicSetup explains, then the browser asks, then the person sees their own words come through. **Sounds good** starts the round. Some browsers settle the words late, or never, so words that show and then stop count as heard. A sound with no words doesn't. A phone shows less of the picture in a shorter window, and a laptop puts it on the page beside the words, so the button that leads on stays in view.
 - **Not allowed, or no speech in this browser:** the round starts in typing mode. The case remembers, so later rounds open the same way, with **Use the mic** still there to try again.
 - **Lost in the middle of an answer** (a call, the mic taken by another app): listening stops and a line in the dock says what happened. The words so far stay in the record to go on from. If the mic can't be used any more, they're in the composer instead.
 
