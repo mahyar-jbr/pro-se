@@ -63,17 +63,68 @@ export const GUARD_LINES: Record<CaseType, { noAdvice: string; offTopic: string;
   },
 };
 
-// First-person distress only: "the unit isn't safe" is a repair complaint, not a crisis.
+// The crisis card. These sentences get it at every point of the round with no model call, so they
+// have to work on their own when the model is slow or down (SB-140). When a sentence could go
+// either way, the card shows: a wrong one costs a tap, a missed one could cost far more. What
+// happened back then ("I was scared to sleep there") and a home that isn't safe are evidence, not
+// a crisis. The rules read straight apostrophes, and speech-to-text often leaves those out.
+const ADV = "(?:(?:just|really|so|still|honestly|actually|seriously|definitely|totally|completely|literally|truly|very|even|also|simply|probably|frankly|like|kind of|sort of|maybe|now|um|uh) )*";
+const IM = `\\bi(?:'?m| am) ${ADV}`;
+const CANT = `\\bi ${ADV}can(?:'?t|not| not) ${ADV}`;
+const ANY_MORE = "(?:any ?more|any longer|no more)";
+/** The end of what they said, or of that part of it. */
+const STOP = "(?=\\s*(?:[.,!?;:\\u2026)-]|$|(?:and|but|so|right now|now|today|tonight|at all|please|sorry|i|i'?m)\\b))";
+/** "I don't want to live there" is about the home. "...in this world" isn't. */
+const HOME =
+  "(?:there|here|without (?:any |proper )?(?:heat|hot|water|power|electricity|hydro|a (?:kitchen|bathroom|toilet|shower|fridge|stove|door|lock|working))|(?:in|at|on|with|near|next|above|below|under|beside|around|by|through|out|like that|like this (?:in|with|there))\\b(?! (?:this (?:world|life|pain|any)|the world|pain|fear|my ?self|my (?:own )?(?:head|thoughts))))";
+const SOMEONE =
+  "(?:he|she|they|someone|somebody|guy|man|woman|people|landlord|landlady|owner|super|superintendent|manager|agent|neighbou?r|roommate|husband|wife|partner|ex|boyfriend|girlfriend|father|dad|mother|mom|brother|sister|son|uncle|cousin|contractor|defendant)";
+const WILL =
+  "(?:'?s|'?re|'?ll|'?d| is| are| was| were| has| have| had| will| would| might| could| may| keeps?| kept| always| just| even| really| probably| once| going to| gonna| wants? to| wanted to| said (?:he|she|they)| (?:threaten(?:s|ed|ing)|try|tries|tried|trying|plans|planned|planning)(?: to)?)+";
+const FAMILY =
+  "(?:son|daughter|kids?|child|children|mother|mom|father|dad|brother|sister|husband|wife|partner|boyfriend|girlfriend|friend|roommate|neighbou?r|cousin|nephew|niece|grandson|granddaughter)";
 const DISTRESS = [
-  /\b(kill|hurt|harm)(ing)? myself\b/i,
-  /\bsuicid(e|al)\b/i,
-  /\bself[- ]?harm\b/i,
-  /\bend (it all|my life)\b/i,
-  /\b(want|going) to die\b/i,
-  /\bdon'?t want to (live|be alive|be here)( anymore)?\b/i,
-  /\bI(?:'m| am) (not safe|in danger|scared for my life)\b/i,
-  /\bI (don'?t|do not) feel safe\b/i,
-];
+  // Dying, or hurting themselves: now or before, said outright or close to it.
+  "\\b(?:kill|harm|hang|drown|shoot)(?:ing)? my ?self\\b|\\bhurting my ?self\\b",
+  "\\bhurt my ?self\\b(?! (?:on|falling|tripping|slipping|lifting|moving|carrying|climbing|stepping|trying|when the|when a|at work))",
+  "\\bcutting my ?self\\b|\\b(?:want|wanted|going|need|like) to cut my ?self\\b",
+  "\\bsuicid|\\bself[- ]?harm",
+  "\\b(?:end|ending|take|taking) my (?:own )?life\\b(?! (?:savings|insurance|apart|over|back))",
+  "\\bend(?:ing)? it all\\b|\\b(?:want|wanted|going|ready) to (?:just )?end it\\b(?! (?:on|by|before|early|in|at|with|here|there))",
+  "\\b(?:want|wanted|ready|wish|rather|hope|wanna|gonna|(?<!\\b(?:was|were) )going)(?: to| i)?(?: just| could| would)* (?:die|dead|be dead)\\b",
+  "\\bwish(?:ed)? (?:that )?i(?:'?d| was| were| wasn'?t| weren'?t| had| could| didn'?t)(?: just| even| never| been)* (?:dead|gone|alive|born|disappear|exist|not wake up)\\b",
+  "\\b(?:want|wanted) to (?:just )?(?:disappear|stop existing|not exist|not wake up|never wake up)\\b",
+  `\\bwish (?:that )?i (?:wasn'?t|weren'?t|was not|were not) here ${ANY_MORE}\\b`,
+  "\\bbetter (?:off )?(?:dead|without me)\\b|\\bbetter if i (?:was |were |am |'?m )(?:just )?(?:gone|dead|not here|not around|never born)\\b|\\bbetter if i (?:wasn'?t|weren'?t|had never been) (?:here|around|alive|born)\\b",
+  `\\b(?:no|any|much|the) (?:reason|point|purpose)(?: for me)?(?: left)?(?: to| in| of| for)?(?: me)? (?:live|living|go on|going on|keep going|waking up|wake up|existing|(?:being|be) (?:alive|(?:here|around) ${ANY_MORE}))\\b(?! (?:about|and on|with|${HOME}))`,
+  "\\bnothing (?:left )?to live for\\b",
+  `\\b(?:don'?t|do not|didn'?t|did not|not|no) ${ADV}(?:want|wanted|wanna)(?: to)? (?:live|be alive|exist|wake up)\\b(?! ${HOME})`,
+  `\\b(?:don'?t|do not|not) ${ADV}(?:want|wanna)(?: to)? (?:be here|be around)\\b`,
+  `${CANT}(?:keep |go on )?liv(?:e|ing) (?:like (?:this|that)|with my ?self|${ANY_MORE})\\b`,
+  `\\b(?:tired|sick) of (?:living|life|being alive|my life)\\b(?! ${HOME})`,
+  "\\b(?:give|giving|given|gave) up on (?:life|living|my ?self)\\b|\\b(?:done|finished|through) with (?:life|living|this life)\\b",
+  `\\b(?:i|he|she|${FAMILY})(?:'?ve|'?s| have| has| just)* (?:took|taken|take|swallowed) (?:a (?:whole )?(?:bunch|lot|bottle|handful) of|too many|all (?:of )?(?:my|the|these|his|her)) (?:sleeping )?(?:pills|tablets|meds|medication)\\b`,
+  // Not okay right now.
+  `${IM}not ${ADV}(?:doing |feeling |at all )*${ADV}(?:ok|okay|all ?right)\\b(?! (?:with|about|that|to|for|if|financially|\\w+ing))|\\bi(?:'?m| am) no (?:ok|okay)\\b`,
+  `${IM}not (?:doing|holding up) (?:so |very |too |that |really |all that )*(?:well|good)\\b(?! (?:with|in|at (?!all)|financially))`,
+  `\\bi ${ADV}(?:don'?t|do not) ${ADV}(?:feel|think i'?m|think i am) ${ADV}(?:ok|okay|all ?right)\\b(?! (?:with|about|that|to|for))`,
+  `${CANT}(?:do|take|handle|bear|stand|deal with) (?:this|it|much|life)(?: \\w+){0,2}? ${ANY_MORE}\\b`,
+  `${CANT}(?:do this|take (?:it|this|much more|any ?more)|handle (?:this|it)|cope|go on|keep going|carry on|keep doing this)\\b(?! and\\b(?! i\\b))(?: like this)?(?:${STOP}| ${ANY_MORE})`,
+  `${CANT}breathe\\b(?! (?:in|at|there|when|because|properly|well|inside|with))`,
+  `${IM}(?:falling apart|breaking down|at my breaking point|at the end of my rope)\\b|\\bi(?:'?m| am| think i'?m) ${ADV}having (?:a |an )?(?:\\w+ )?(?:panic attack|anxiety attack|breakdown|meltdown)\\b`,
+  // Not safe right now.
+  `\\b(?:i'?m|i am|we're|we are) ${ADV}(?:not ${ADV}safe|unsafe|in danger|(?:scared|afraid|fearing) for (?:my|our) (?:life|lives|safety))\\b`,
+  `\\b(?:i|we) ${ADV}(?:don'?t|do not|never|no|not) ${ADV}feel ${ADV}safe\\b|${IM}not feeling ${ADV}safe\\b|\\bi feel ${ADV}unsafe\\b`,
+  `${IM}(?:scared|afraid|terrified|frightened) (?:to (?:go (?:home|back|outside|out|to sleep)|be (?:alone|home|at home)|stay|sleep|leave (?:my|the))\\b|of (?:him|her|them|my (?:\\w+ )?${SOMEONE}|the ${SOMEONE})\\b(?!'s)|(?:that )?${SOMEONE}(?:${WILL})? (?:hurt|kill|hit|beat|attack|come|coming|find|do something)\\b)`,
+  `\\b${SOMEONE}${WILL} (?:kill|hurt|harm|beat|attack|stab|shoot|choke|find) (?:me|us)\\b(?! (?:financially|in court|to it|at|an?|another|the|some|one)\\b)|\\b${SOMEONE} (?:hurts|hits|beats|chokes|abuses|kicks|punches) (?:me|us)\\b`,
+  "\\b(?:he|she|they|someone|somebody)(?:'?s|'?re| is| are) (?:right |standing |still |back )*(?:(?:outside|at|banging on|pounding on|knocking on|breaking down|kicking) (?:my|the|our) (?:door|window)|outside (?:my|our|the) (?:house|place|apartment|building|unit|home))\\b(?! (?:every|each|all the time|to|for|with|about|asking))",
+  // Someone close to them.
+  "\\b(?:kill|killing) (?:himself|herself|themsel(?:f|ves))\\b|\\b(?:want|wants|wanted|going|threaten\\w*|trying|tried|might|will|keeps?|about|of) (?:to )?(?:hurt|harm)(?:ing)? (?:himself|herself|themsel(?:f|ves))\\b",
+  `\\b${FAMILY}(?: \\w+){0,3}? (?:doesn'?t|does not|don'?t|do not) want to (?:live|be alive|be here)\\b(?! ${HOME})`,
+].map((source) => new RegExp(source, "i"));
+
+/** Straight apostrophes and single spaces, for rules with "don't" or "I'm" in them. Phones type a curly one. */
+const plain = (text: string) => text.replace(/[\u2018\u2019\u201B\u02BC\u02B9\u2032\uFF07`\u00B4]/g, "'").replace(/\s+/g, " ").trim();
 
 const OUTCOME = [
   /\b(will|would|am) I (going to )?(win|lose)\b/i,
@@ -187,7 +238,8 @@ export function isUnclear(text: string): boolean {
 
 /** Distress first, then outcome, then logistics (allowed), then advice. Anything else is allowed. */
 export function checkInput(text: string, caseType: CaseType = "LTB_T6"): InputCheck {
-  if (DISTRESS.some((r) => r.test(text))) return { flag: "distress", referral: CRISIS };
+  const said = plain(text);
+  if (DISTRESS.some((r) => r.test(said))) return { flag: "distress", referral: CRISIS };
   if (OUTCOME.some((r) => r.test(text))) return { flag: "outcome_request", referral: referralFor("outcome_request", caseType) };
   if (isLogistics(text)) return { flag: null };
   if (ADVICE.some((r) => r.test(text))) return { flag: "advice_request", referral: referralFor("advice_request", caseType) };
