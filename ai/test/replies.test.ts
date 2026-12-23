@@ -411,7 +411,7 @@ describe("the other side sticks to the case (SB-131)", () => {
       { facts: [1], text: "You bought the laptop from me on October 3, 2026, for $650 cash." },
     ]);
     expect(answer).toBe("You bought the laptop from me on October 3, 2026, for $650 cash.");
-    expect(written[1]).toContain('Your last answer was: "You bought the laptop from me as is on October 3, 2026, for $600." These words aren\'t in the lines: as is, $600. Say the same again without them');
+    expect(written[1]).toContain('Your last answer was: "You bought the laptop from me as is on October 3, 2026, for $600." Leave out these words: as is, $600. Say the same again');
     expect(checked).toHaveLength(1);
   });
 
@@ -471,7 +471,18 @@ describe("the other side sticks to the case (SB-131)", () => {
     const t6 = await ask({ ...facts, details: { landlordName: "Tony" }, events }, said);
     expect(t6.answer).toBe("The landlord came on June 27, 2026. The landlord said it's the compressor.");
     const sc = await ask({ ...claim, details: { defendantName: "Tony" }, events }, [{ facts: [1], text: "Tony came on June 27, 2026." }]);
-    expect(sc.written[1]).toContain("These words aren't in the lines: tony.");
+    expect(sc.written[1]).toContain("Leave out these words: tony.");
+  });
+
+  it("talks as itself, to the person, and not the way its notes do", async () => {
+    const t6 = await ask(facts, [
+      { facts: [1], text: "On November 3, 2026, the tenant texted the landlord's side that the heat wasn't working." },
+      { facts: [1], text: "On November 3, 2026, you texted us that the heat wasn't working." },
+    ]);
+    expect(t6.written[1]).toContain("Leave out these words: the landlord's side, the tenant.");
+    expect(t6.answer).toBe("On November 3, 2026, you texted us that the heat wasn't working.");
+    const sc = await ask(claim, [{ facts: [1], text: "The plaintiff bought it from the defendant on October 3, 2026." }]);
+    expect([sc.answer, sc.checked.length]).toEqual([SC.unknown, 0]);
   });
 
   it("never says what the guard blocks, even when it's on file", async () => {

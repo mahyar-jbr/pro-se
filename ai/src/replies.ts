@@ -359,12 +359,14 @@ export async function answerTenantQuestion(
     const rest = value.whole ? "" : `I'd have to check ${r.records} for the rest.`;
     const text = cutToWords(landlordNamed(value.text, facts), MAX_REPLY_WORDS - (rest ? rest.split(" ").length : 0));
     const known = factsBehind(text, file, value.facts);
-    const added = [...new Set(answerSentences(text).flatMap((s) => addedTo(s, known, facts.title)))];
+    // "The landlord's side were told" is how the lines say it, not how the landlord's side talks.
+    const roles = [r.side.name, `the ${r.user}`].filter((name) => new RegExp(`\\b${name}\\b`, "i").test(text));
+    const added = [...new Set([...answerSentences(text).flatMap((s) => addedTo(s, known, facts.title)), ...roles])];
     const checked = added.length ? undefined : await checkAnswer(text, known, facts, r, deps);
     if (checked?.allow) return rest ? `${text} ${rest}` : text;
     const again = checked
       ? `That's wrong: ${checked.why} Answer again, closer to the lines, and get who did it right.`
-      : `These words aren't in the lines: ${added.join(", ")}. Say the same again without them, in the lines' own words, and keep who did what.`;
+      : `Leave out these words: ${added.join(", ")}. Say the same again in the lines' own words, and keep who did what.`;
     note = `\n\nYour last answer was: "${text}" ${again} Say ${r.self} and you for the ${r.user}, in the past tense.`;
   }
   return safe;
