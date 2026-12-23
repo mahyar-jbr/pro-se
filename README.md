@@ -270,7 +270,7 @@ In comments, `SB-12` is a ticket in [BACKLOG.md](BACKLOG.md), and `D12` is an en
 ## Free legal help
 
 - Tenant Duty Counsel at LTB hearings (Legal Aid Ontario): [legalaid.on.ca](https://www.legalaid.on.ca)
-- Community legal clinics (Legal Aid Ontario directory): [legalaid.on.ca](https://www.legalaid.on.ca)
+- Community legal clinics (Legal Aid Ontario directory): [legalaid.on.ca/legal-clinics](https://www.legalaid.on.ca/legal-clinics/)
 - Law Society Referral Service: [lso.ca](https://lso.ca)
 - Steps to Justice (CLEO): [stepstojustice.ca](https://stepstojustice.ca)
 - Landlord and Tenant Board: [tribunalsontario.ca/ltb](https://tribunalsontario.ca/ltb)
