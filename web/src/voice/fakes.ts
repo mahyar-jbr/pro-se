@@ -1,4 +1,5 @@
 /** Fake speech engines for tests. jsdom has neither speech recognition nor speech synthesis. */
+import type { openMic } from "./pauses";
 import type { RecognitionCtor, RecognitionLike, SynthLike } from "./voice";
 
 type Result = ArrayLike<{ transcript: string }> & { isFinal: boolean };
@@ -24,18 +25,22 @@ export class FakeRecognition implements RecognitionLike {
   onerror: RecognitionLike["onerror"] = null;
   onend: RecognitionLike["onend"] = null;
   onaudiostart: RecognitionLike["onaudiostart"] = null;
+  onaudioend: RecognitionLike["onaudioend"] = null;
   onsoundstart: RecognitionLike["onsoundstart"] = null;
   onspeechstart: RecognitionLike["onspeechstart"] = null;
   onspeechend: RecognitionLike["onspeechend"] = null;
   onsoundend: RecognitionLike["onsoundend"] = null;
   started = false;
+  /** The page's own mic, when it was lent one. */
+  track?: MediaStreamTrack;
   private results: Result[] = [];
 
   constructor() {
     FakeRecognition.instances.push(this);
   }
-  start() {
+  start(track?: MediaStreamTrack) {
     this.started = true;
+    this.track = track;
   }
   stop() {
     queueMicrotask(() => this.onend?.());
@@ -61,9 +66,10 @@ export class FakeRecognition implements RecognitionLike {
   fail(error: string) {
     this.onerror?.({ error });
   }
-  /** The browser's sound events: the mic opened, speech began, or it stopped. */
-  sound(event: "audiostart" | "speechstart" | "speechend") {
+  /** The browser's sound events: the mic opened or closed, speech began, or it stopped. */
+  sound(event: "audiostart" | "audioend" | "speechstart" | "speechend") {
     if (event === "audiostart") this.onaudiostart?.();
+    else if (event === "audioend") this.onaudioend?.();
     else if (event === "speechstart") this.onspeechstart?.();
     else this.onspeechend?.();
   }
@@ -117,3 +123,14 @@ export function fakeSynth(voices: Partial<SpeechSynthesisVoice>[] = [], manual =
 }
 
 export const fakeRecognitionCtor = FakeRecognition as unknown as RecognitionCtor;
+
+/** The page's own mic. The test says how long the speaker has been quiet, or that the mic gives nothing. */
+export function fakeMic() {
+  const mic = { track: { readyState: "live" } as MediaStreamTrack, opened: 0, closed: 0, quiet: (_ms: number | null): void => {} };
+  const open: typeof openMic = async (onQuiet) => {
+    mic.opened++;
+    mic.quiet = onQuiet;
+    return { track: mic.track, close: () => mic.closed++ };
+  };
+  return Object.assign(mic, { open });
+}
