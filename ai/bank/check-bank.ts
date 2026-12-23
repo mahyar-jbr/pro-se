@@ -15,6 +15,7 @@ type Item = {
   expects: Expects;
   answeredBy?: string;
   insteadOf?: string;
+  repliesTo?: string;
   text: string;
   slots: Record<string, string>;
   fallback?: string;
@@ -131,9 +132,20 @@ for (const item of bank.items) {
   if (!isAskedInUsersSide(item) || !replaced?.answeredBy) fail(`${item.id}: insteadOf must name a question that can be left out`);
   if (bank.items.some((i) => i !== item && i.insteadOf === item.insteadOf)) fail(`${item.id}: another line is already asked instead of ${item.insteadOf}`);
 }
-const asides = bank.items.filter((i) => i.kind === "aside");
+const asides = bank.items.filter((i) => i.kind === "aside" && !i.repliesTo);
 if (asides.some((i) => i.speaker !== "adjudicator" || i.phase !== "applicant_case")) fail("an aside is the adjudicator's, in the user's side");
 if (asides.length !== (bank.items.some((i) => i.answeredBy) ? 1 : 0)) fail("a bank with questions that can be left out needs exactly one aside");
+
+// SB-133: "Do you have any questions before we start?" has one line for when they do, in the same part.
+for (const item of bank.items) {
+  if (item.repliesTo === undefined) continue;
+  const to = bank.items.find((i) => i.id === item.repliesTo);
+  if (item.kind !== "aside" || item.speaker !== "adjudicator" || to?.kind !== "question" || to.speaker !== "adjudicator" || to.phase !== item.phase)
+    fail(`${item.id}: repliesTo must name the adjudicator's question it follows, in the same part`);
+}
+for (const item of sequence)
+  if (item.phase === "procedure" && item.expects === "answer" && bank.items.filter((i) => i.repliesTo === item.id).length !== 1)
+    fail(`${item.id}: needs exactly one line for when they do have a question (repliesTo)`);
 
 if (problems.length) {
   console.error(`${file}: ${problems.length} problem(s)\n- ${problems.join("\n- ")}`);

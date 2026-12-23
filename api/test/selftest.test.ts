@@ -24,7 +24,7 @@ const converse: ConverseFn = async (input) => {
       : system.includes("Pick the one or two positions")
         ? { ids: [] }
         : system.includes("You screen one message")
-          ? { flag: "none" }
+          ? { flag: "none", asks: false }
           : system.includes("You check one line")
             ? { why: "", allow: true }
             : { facts: [2], text: "On November 10, 2026, we replied that a technician was booked for next week.", whole: true };

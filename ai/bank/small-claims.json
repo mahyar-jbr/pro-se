@@ -1,7 +1,7 @@
 {
   "version": 1,
   "caseType": "SMALL_CLAIMS",
-  "about": "Practice trial lines for Ontario Small Claims Court, as the plaintiff (the person who sued), in the trial's order from docs/small-claims.md: roll call, procedure, the plaintiff's opening and evidence, the defendant's questions to the plaintiff, the defendant's side, then closings, plaintiff first. Items of kind question and statement run in the order listed: a line that expects \"none\" runs straight into the next one, and a line that expects a user turn ends the step. Items of kind position, answer and followup are pools: the hearing logic picks a position or two for the defendant (after the handoff), an answer when the plaintiff asks the defendant a question, and a followup when an answer misses the question. The deputy judge can leave out a question with answeredBy, which says what counts as an answer, when the person has already answered it, and the aside says so, once. Code fills each slot from the approved case facts and uses the fallback when a slot has no value. Nothing here advises, judges or predicts.",
+  "about": "Practice trial lines for Ontario Small Claims Court, as the plaintiff (the person who sued), in the trial's order from docs/small-claims.md: roll call, procedure, the plaintiff's opening and evidence, the defendant's questions to the plaintiff, the defendant's side, then closings, plaintiff first. Items of kind question and statement run in the order listed: a line that expects \"none\" runs straight into the next one, and a line that expects a user turn ends the step. Items of kind position, answer and followup are pools: the hearing logic picks a position or two for the defendant (after the handoff), an answer when the plaintiff asks the defendant a question, and a followup when an answer misses the question. The deputy judge can leave out a question with answeredBy, which says what counts as an answer, when the person has already answered it, and the aside says so, once. An aside with repliesTo is said when the person answers that question with one of their own. Code fills each slot from the approved case facts and uses the fallback when a slot has no value. Nothing here advises, judges or predicts.",
   "slotFields": {
     "details.fileNumber": "The claim number (\"Claim No.\") on the Plaintiff's Claim, if the user gave one",
     "details.plaintiffName": "The plaintiff's name, or their company's, as on the claim, if the user gave one",
@@ -298,6 +298,17 @@
       "kind": "followup",
       "expects": "answer",
       "text": "Let me ask that again. Please answer the question first, then add anything else.",
+      "slots": {},
+      "source": "trial-steps"
+    },
+    {
+      "id": "sc.aside.before_start",
+      "phase": "procedure",
+      "speaker": "adjudicator",
+      "kind": "aside",
+      "expects": "none",
+      "repliesTo": "sc.procedure.exhibits_and_questions",
+      "text": "Thank you. I'll explain each part as we get to it.",
       "slots": {},
       "source": "trial-steps"
     },

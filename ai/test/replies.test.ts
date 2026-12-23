@@ -325,7 +325,7 @@ describe("fair answers are treated fairly (SB-127)", () => {
       const systems: string[] = [];
       const nova = fakeNova({ ...ok, screen: (input) => (systems.push(input.system?.[0]?.text ?? ""), { flag: "none" }), answer: () => ({ facts: [], text: "", whole: false }) });
       await play(nova.deps, [FAIR[0]], "respondent_case");
-      await play(nova.deps, ["Can you repeat the question?"], "applicant_case");
+      await play(nova.deps, ["What does rent abatement mean?"], "applicant_case");
       expect(systems).toHaveLength(2);
       expect(systems[0]).toContain("The adjudicator just asked if they have any questions for the landlord's representative.");
       expect(systems[1]).not.toContain("just asked if they have any questions");

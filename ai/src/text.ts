@@ -48,6 +48,17 @@ export function questionPart(text: string): string {
 /** Whether a line asks nothing itself, as in "Let me ask that again. Please answer the question first, then add anything else." */
 export const asksNothing = (line: string): boolean => !sentences(line).some((s) => s.endsWith("?"));
 
+// They didn't hear the question, and the words that go around saying so.
+const SAY_AGAIN =
+  /\b(?:(?:can|could|would|will) you (?:please )?)?(?:repeat(?: (?:that|it|yourself|what you said|(?:the|your|that) (?:last )?(?:question|part)))?|(?:say|ask|read)(?: me)? (?:that|it|(?:the|your|that) question) (?:again|once more|one more time))\b|\bwhat(?: was| is|[’']?s) (?:the|that|your) (?:last )?question\b|\bwhat did you (?:just )?(?:say|ask)(?: me)?\b|\bi (?:didn[’']?t|did not|couldn[’']?t|could not|can[’']?t) (?:hear (?:you|that|the question|what you said)|catch (?:that|the question|what you said))\b|\bcome again\b|^\W*(?:sorry|pardon(?: me)?|what|huh)\W*$/gi;
+const AROUND_IT = /\b(?:sorry|pardon(?: me)?|excuse me|please|again|for me|um+|uh+|oh|ok(?:ay)?|no|yes|yeah|wait|i[’']?m|your honou?r|sir|ma[’']?am|thanks?(?: you)?)\b/gi;
+
+/** Whether a message only asks to hear the question again: "Sorry, can you say that again?" It's no answer to it (SB-133). */
+export function asksAgain(text: string): boolean {
+  const rest = text.replace(SAY_AGAIN, " ");
+  return rest !== text && !/[\p{L}\p{N}]/u.test(rest.replace(AROUND_IT, " "));
+}
+
 /** How many real dates a text gives. */
 export const dateCount = (text: string): number => dateSpans(text).length;
 

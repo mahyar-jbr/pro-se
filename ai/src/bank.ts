@@ -20,6 +20,8 @@ export type BankItem = {
   answeredBy?: string;
   /** Asked in that question's place when all its answer leaves out is the exhibit number (SB-126). */
   insteadOf?: string;
+  /** Said back when the person answers that question with one of their own (SB-133). */
+  repliesTo?: string;
   text: string;
   /** Placeholder name to the case or timeline field that fills it. */
   slots: Record<string, string>;

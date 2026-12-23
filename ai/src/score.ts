@@ -24,6 +24,7 @@ import { checkReply } from "./guard.ts";
 import { callModelJson, type ConverseFn } from "./model.ts";
 import type { Logger } from "./log.ts";
 import {
+  asksAgain,
   asksNothing,
   clauses,
   dateCount,
@@ -99,12 +100,12 @@ const isQuestionItem = (item?: BankItem) => item?.kind === "question" || item?.k
 const repeatsQuestion = (line: Turn, item?: BankItem) =>
   line.speaker === "adjudicator" && item?.kind === "followup" && asksNothing(line.text);
 
-/** The user's turns to score. One the guard stopped (a request for advice, distress) is no part of the practice. */
+/** The user's turns to score. One the guard stopped (a request for advice, distress) is no part of the practice, and "Can you say that again?" is no answer. */
 function pairs(transcript: Turn[], items: Map<string, BankItem>): Pair[] {
   const itemOf = (t?: Turn) => (t?.questionId ? items.get(t.questionId) : undefined);
   const out: Pair[] = [];
   transcript.forEach((t, index) => {
-    if (t.speaker !== "user" || stopped(transcript, index)) return;
+    if (t.speaker !== "user" || stopped(transcript, index) || asksAgain(t.text)) return;
     let at = index - 1;
     while (at >= 0 && transcript[at].speaker === "user") at--;
     const asked = at >= 0 ? transcript[at] : undefined;
