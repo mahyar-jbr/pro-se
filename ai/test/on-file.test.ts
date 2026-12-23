@@ -76,6 +76,8 @@ describe("what's on file", () => {
       ["Sam Rivera emailed Example Property Management Ltd. about it", "the tenant emailed the landlord about it"],
       ["Example Property Management replied to Ms. Rivera", "the landlord replied to the tenant"],
       ["Mr. Rivera's unit had no heat", "the tenant's unit had no heat"],
+      // the evidence reader's sentences, where "they" can be the tenant
+      ["Sam emails the landlord, and they ask for heat", "the tenant emails the landlord, and they ask for heat"],
       // someone else, a longer name, and a day of the month
       ["Sam Lee and Samantha came by", "Sam Lee and Samantha came by"],
     ]],
@@ -99,16 +101,25 @@ describe("what's on file", () => {
   });
 
   it.each([
-    ["called sitter. she said Bella jumped the fence", "the plaintiff called sitter. she said Bella jumped the fence"],
     ["No tickets. Messaged 4 times", "No tickets. the plaintiff messaged 4 times"],
     ["Txted them to finish", "the plaintiff txted them to finish"],
     ["Wrote to the owner", "the plaintiff wrote to the owner"],
+    ["Paid $300", "the plaintiff paid $300"],
+    ["got the tattoo, paid 350 cash", "the plaintiff got the tattoo, paid 350 cash"],
+    ["Sent him the bill", "the plaintiff sent him the bill"],
+    ["sent a text to finish", "the plaintiff sent a text to finish"],
+    // "he" in a note like that is someone else
+    ["called sitter. she said Bella jumped the fence", "the plaintiff called sitter. she (not the plaintiff) said Bella jumped the fence"],
+    ["txted again, he said part is 900 and hes not paying", "the plaintiff txted again, he (not the plaintiff) said part is 900 and hes not paying"],
+    ["I asked and they're away", "the plaintiff asked and they're (not the plaintiff) away"],
     // someone else's doing, or it doesn't say whose
     ["Told to wait two weeks", "Told to wait two weeks"],
     ["Called by the office", "Called by the office"],
     ["Emailed me back", "Emailed the plaintiff back"],
     ["They called about it", "They called about it"],
-    ["Paid $300", "Paid $300"],
+    ["Got worse", "Got worse"],
+    ["Sent a plumber", "Sent a plumber"],
+    ["Picked up by a tow truck", "Picked up by a tow truck"],
   ])("knows who called, texted or told when the note names nobody: %j", (what, text) => {
     expect(factsOnFile(facts("SMALL_CLAIMS", [["2026-09-08", what]]))).toEqual([{ date: "2026-09-08", text }]);
   });
@@ -192,6 +203,11 @@ describe("a line that says only what's on file", () => {
     expect(addedTo(line, factsOnFile(mice))).toContain("We were first told");
   });
 
+  it("never takes a word from the note that \"he\" is someone else", () => {
+    const sitter = facts("SMALL_CLAIMS", [["2026-09-08", "called sitter. she said Bella jumped the fence"]]);
+    expect(added("On September 8, 2026, she said Bella did not jump the fence.", sitter)).toEqual(["not"]);
+  });
+
   it("doesn't let one day's event lend its words to another day", () => {
     expect(added("On September 3, 2026, the superintendent put down two traps.", mice)).toEqual(["put", "down", "2", "traps"]);
     expect(added("I signed your quote of $4,850 on August 21, 2026.", trim)).toEqual(["$4850"]);
@@ -238,6 +254,10 @@ describe("the dates the other side's positions name", () => {
     "doesn't hear %j as fixed",
     (what) => expect(datesOnFile(t6(what), { told: 0, fixed: 1 })).toEqual({}),
   );
+
+  it("hears a fix in a note about what its writer did", () => {
+    expect(datesOnFile(t6("Called him, he fixed the tap"), { told: 0, fixed: 1 })).toEqual({ fixed: "2026-06-01" });
+  });
 
   it("takes the last fix, when a problem came back and was fixed again", () => {
     const c = t6("The elevator stops working.", "The elevator is repaired.", "The elevator stops working a second time.", "The elevator is working again.");

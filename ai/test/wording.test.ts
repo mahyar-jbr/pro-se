@@ -43,10 +43,22 @@ describe("the same thing, written another way", () => {
     ["You e-mailed photos", "emailed pics"],
     ["You sent an e-transfer of $300", "Etransferred $300"],
     ["You sent us an email", "E-mailed the landlord"],
+    ["He said he will call someone", "he said ill call someone"],
+    ["He said he's busy", "he said hes busy"],
+    ["You said you'd call back", "said id call back"],
+    ["He said he would come on Friday", "said hed come fri"],
+    ["He said he'd look at it on Saturday", "said hed look at it sat"],
+    ["You came without a key", "came w/o a key"],
+    ["The air conditioner died", "a/c died"],
+    ["Your air conditioning was off", "ac off"],
     // more words for the same thing
     ["You paid me a $4,000 deposit", "gave him 4000 deposit"],
     ["I paid you $300", "Defendant sent an e-transfer of $300"],
     ["You paid $650 for the laptop", "Bought the laptop for $650"],
+    ["I sold you the laptop", "Bought the laptop"],
+    ["We attended", "he came"],
+    ["We said we would not pay for it", "he said hes not paying for it"],
+    ["He said he would look at it", "Landlord said he is going to look at it"],
     ["The power came back on", "Power back on"],
     ["We said it would take two weeks", "Said 2 weeks"],
     ["We said it'd be two weeks", "Said 2 weeks"],
@@ -74,7 +86,8 @@ describe("the same thing, written another way", () => {
     ["You paid me $900", "Gave him a quote for $900", ["paid"]],
     ["You paid me $1,100", "Sent a letter asking for $1,100", ["paid"]],
     ["You came home", "Stayed home", ["came"]],
-    ["We would fix it", "Asked them to fix it", ["would"]],
+    ["We would fix it", "Asked them to fix it, heat not working", ["would"]],
+    ["He came on Saturday", "sat on the stairs, he came", ["saturday"]],
     ["We posted a notice on the door", "Notice on the door", ["posted"]],
     ["You called him", "Called the office", ["him"]],
   ])("%j adds to %j", (answer, note, more) => expect(added(answer, note)).toEqual(more));
@@ -86,10 +99,13 @@ describe("the same thing, written another way", () => {
 });
 
 describe("a word in any form", () => {
-  it.each(["add adds added adding", "stop stops stopped stopping", "call calls called calling", "die dies died dying", "use uses used using", "replace replaces replaced replacing", "reply replies replied replying", "miss misses missed missing", "sue sues sued suing"])(
-    "%s",
-    (forms) => expect(new Set(forms.split(" ").map(stem)).size).toBe(1),
-  );
+  it.each([
+    ..."add adds added adding|stop stops stopped stopping|call calls called calling|die dies died dying|use uses used using|replace replaces replaced replacing".split("|"),
+    ..."reply replies replied replying|miss misses missed missing|sue sues sued suing|come comes came coming attend attends attended attending".split("|"),
+    // as people type it on a phone
+    ..."people ppl|building bldg|basement bsmt|room rooms rm|bedroom bdrm|bathroom bthrm|maintenance maint|technician tech|because bc cuz".split("|"),
+    ..."month mth|year years yr yrs|weekend wknd|tomorrow tmrw|monday mon|tuesday tue tues|wednesday wed|thursday thu thur thurs|friday fri|sunday sun".split("|"),
+  ])("%s", (forms) => expect(new Set(forms.split(" ").map(stem)).size).toBe(1));
 
   it("keeps different words apart", () => {
     const words = "paid sent told bought broke fixed fell filed left lost off of on in".split(" ");

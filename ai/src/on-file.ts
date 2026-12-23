@@ -52,10 +52,25 @@ function waysToWrite(name = "", others = ""): RegExp[] {
 /** The other side's name in the case's details. */
 export const otherSideName = ({ caseType, details }: CaseFacts): string => (caseType === "SMALL_CLAIMS" ? details.defendantName : details.landlordName)?.trim() ?? "";
 
-// "Called the office. No answer": a note that names nobody is the doing of whoever wrote the timeline. "Told
-// to wait", "called by the office" and "emailed me back" are someone else's.
-const OWN_DOING =
-  /(^|[.!?]\s+)((?:(?:wrote|spoke|talked|complained|reported) (?:to|with)|(?:called|phoned|rang|te?xte?d|messaged|msge?d|e-?mailed|wrote|told|asked|contacted|notified)(?! (?:by|to|that|of|me|us|back)\b))\b)/gi;
+// A note that names nobody is the doing of whoever wrote the timeline: "called the office", "paid $300", "got
+// the letter". Some are left open, since they may be someone else's: "told to wait", "called by the office",
+// "emailed me back", "got worse", "sent a plumber", "sprayed my room".
+const OWN_DOING = new RegExp(
+  `(^|[.!?]\\s+)((?:${[
+    "(?:wrote|spoke|talked|complained|reported) (?:to|with)",
+    "(?:called|phoned|rang|te?xte?d|messaged|msge?d|e-?mailed|wrote|told|asked|contacted|notified)(?! (?:by|to|that|of|me|us|back)\\b)",
+    "(?:paid|bought|saw|noticed|woke|picked|dropped off)(?! (?:up |off )?(?:by (?:an?|the)|me|us)\\b)",
+    "got(?= (?:an?|the|my|no|half|\\$?\\d+)\\b)",
+    "(?:gave|sent)(?= (?:him|her|them|the (?:landlord|defendant))\\b)",
+    "sent(?= (?:an?|the|my|another) (?:e-?mail|text|letter|message|msg|bill|invoice|photo|pic|video))",
+  ].join("|")})\\b)`,
+  "gi",
+);
+
+// In a note about what its writer did, "he" is someone else, and the model has to be told: "texted again, he
+// said the part is $900". The mark says nothing about the case, so the rules below read the text without it.
+const SOMEONE_ELSE = /(?<=^|[,.;!?]\s+|\b(?:and|but|then|so)\s+)(?:he|she|they)(?:['’](?:s|d|ll|re|ve)|s)?\b/i;
+const unmarked = (text: string) => text.replace(/ \(not the (?:tenant|plaintiff)\)/g, "");
 
 /**
  * Puts a timeline's words in the third person. People write their own timeline, so its "I" is the person
@@ -70,9 +85,12 @@ function inOneVoice(facts: CaseFacts): (text: string) => string {
     ...waysToWrite(mine, theirs).map((name) => ({ name, is: `the ${user}` })),
     ...waysToWrite(theirs, mine).map((name) => ({ name, is: smallClaims ? "the defendant" : "the landlord" })),
   ];
-  const named = (text: string) =>
-    names.reduce((t, { name, is }) => t.replace(name, is), text).replace(OWN_DOING, (_match, before: string, did: string) => `${before}the ${user} ${did.toLowerCase()}`);
-  return (text) => withNames(named(text), { name: `the ${user}`, own: `the ${user}'s` });
+  const self = { name: `the ${user}`, own: `the ${user}'s` };
+  return (text) => {
+    const named = names.reduce((t, { name, is }) => t.replace(name, is), text);
+    const told = withNames(named.replace(OWN_DOING, (_match, before: string, did: string) => `${before}${self.name} ${did.toLowerCase()}`), self);
+    return told === named ? told : told.replace(SOMEONE_ELSE, `$& (not ${self.name})`);
+  };
 }
 
 /**
@@ -175,9 +193,11 @@ const SAYS_NO_MORE = new RegExp(
   "giu",
 );
 
-// Money handed over was paid: "gave him 4000 deposit", "e-transferred the plaintiff $300", "bought it for $650".
-const PAID =
-  /\b(?:gave|given|e-?transf\w*(?: of)?)(?: (?:him|her|them|the \w+))?(?: (?:an?|the))?(?: (?:cash|deposit|down payment)(?: of)?)? \$?\d|\bb(?:uys?|ought)\b[^.;]* for \$?\d/i;
+// "He's not paying" and "he's going to look at it" are what he would do.
+const PLANS = /\b(?:he|she|they|tenant|landlord|plaintiff|defendant) (?:is |are )?(?:not \w+ing|going to)\b/;
+
+// Money handed over was paid: "gave him 4000 deposit", "e-transferred the plaintiff $300".
+const PAID = /\b(?:gave|given|e-?transf\w*(?: of)?)(?: (?:him|her|them|the \w+))?(?: (?:an?|the))?(?: (?:cash|deposit|down payment)(?: of)?)? \$?\d/i;
 
 /** What an answer rests on: the facts it points at, by number, and what's on file for the dates it names. */
 export function factsBehind(answer: string, file: Fact[], pointedAt: number[]): Fact[] {
@@ -196,19 +216,24 @@ export const answerSentences = (text: string): string[] => sentences(text).flatM
  */
 export function addedTo(sentence: string, known: Fact[], title = ""): string[] {
   const { dates, rest } = takeDates(sentence);
-  const facts = known.map((f) => ({ ...f, dates: [...(f.date ? [f.date] : []), ...takeDates(f.text).dates] }));
+  const facts = known.map((f) => ({ ...f, text: unmarked(f.text), dates: [...(f.date ? [f.date] : []), ...takeDates(f.text).dates] }));
   const on = (date: string) => facts.filter((f) => f.dates.some((d) => sameDate(d, date)));
   const about = dates.length ? facts.filter((f) => !f.date || dates.some((d) => on(d).includes(f))) : facts;
   const exhibits = new Set(about.flatMap((f) => exhibitNumbers(f.text)));
   const theirs = [title, ...about.map((f) => f.text)].flatMap(wordsOf);
-  const words = new Set([
-    ...theirs.map(stem),
-    // "paid 1500" leaves out the dollar sign
-    ...theirs.filter((w) => /^\d{3,}(?:\.\d+)?$/.test(w)).map((w) => `$${w}`),
-    ...(about.some((f) => PAID.test(f.text)) ? ["pay"] : []),
-    // "in October 2026"
-    ...about.flatMap((f) => f.dates.flatMap((d) => [d.slice(0, 4), stem(MONTHS[Number(d.split("-").at(-2)) - 1])])),
-  ]);
+  const words = new Set(
+    [
+      ...theirs,
+      // "paid 1500" leaves out the dollar sign
+      ...theirs.filter((w) => /^\d{3,}(?:\.\d+)?$/.test(w)).map((w) => `$${w}`),
+      // what one side bought, the other sold
+      ...(theirs.some((w) => stem(w) === "buy") ? ["sell", "pay"] : []),
+      ...(about.some((f) => PAID.test(f.text)) ? ["pay"] : []),
+      ...(about.some((f) => PLANS.test(wordsOf(f.text).join(" "))) ? ["will"] : []),
+      // "in October 2026"
+      ...about.flatMap((f) => f.dates.flatMap((d) => [d.slice(0, 4), MONTHS[Number(d.split("-").at(-2)) - 1]])),
+    ].map(stem),
+  );
   const told = toldAdded(sentence, about);
   return [
     ...dates.filter((d) => !on(d).length),
@@ -246,7 +271,7 @@ export const canSayFixed = ({ events }: CaseFacts): boolean => events.some((e) =
 export function datesOnFile(facts: CaseFacts, picked?: { told: number; fixed: number }): DatesOnFile {
   const other = OTHER_SIDE[facts.caseType] ?? OTHER_SIDE.LTB_T6;
   const theirs = inOneVoice(facts);
-  const inOrder = [...facts.events].sort((a, b) => a.date.localeCompare(b.date)).map((e) => ({ date: e.date, what: theirs(e.what) }));
+  const inOrder = [...facts.events].sort((a, b) => a.date.localeCompare(b.date)).map((e) => ({ date: e.date, what: unmarked(theirs(e.what)) }));
   const clearly = inOrder.find(
     ({ what }) => /^the (?:tenant|plaintiff)\b/i.test(what) && tellsOtherSide(what, other) && other.test(what) && /\b(?:that|about)\b/i.test(what),
   );

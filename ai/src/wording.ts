@@ -4,7 +4,7 @@
 // Verbs whose past isn't "-ed", so "you bought it" is the timeline's "The plaintiff buys it", and other words
 // for the same thing. The first of each group stands for all of them.
 const SAME =
-  "pay paid|send sent|tell told|say said|buy bought|write wrote written|come came|go goes went gone|take took taken|give gave given|get got gotten|" +
+  "pay paid|send sent|tell told|say said|buy bought|write wrote written|come came attend attended attending|go goes went gone|take took taken|give gave given|get got gotten|" +
   "make made|find found|leave left|hold held|keep kept|break broke broken|steal stole stolen|begin began begun|see saw seen|speak spoke spoken|" +
   "meet met|lend lent|sell sold|bring brought|lose lost|build built|fall fell fallen|run ran|drive drove driven|sit sat|feel felt|ring rang rung|" +
   "show shown|forget forgot forgotten|choose chose chosen|tear tore torn|throw threw thrown|freeze froze frozen|hide hid hidden|deal dealt|" +
@@ -15,7 +15,9 @@ const SAME =
   "be am is are was were been|do does did done|have has had|will would|can could|not no|he him his|she her hers|" +
   "reply replies replied replying answer answers answered answering respond responds responded responding|" +
   "ad advert advertisement advertise|photo photograph photographed photographing picture pic|super superintendent|fridge refrigerator|tv television|" +
-  "man guy|apartment apt unit|appointment appt|manager mgr|management mgmt|message msg|hour hr|week wk|minute min";
+  "man guy|people ppl|apartment apt unit|building bldg|basement bsmt|room rm|bedroom bdrm|bathroom bthrm|appointment appt|manager mgr|management mgmt|" +
+  "maintenance maint|technician tech|message msg|because cuz bc|minute min|hour hr|week wk|weekend wknd|month mth|year yr|tomorrow tmrw|" +
+  "monday mon|tuesday tue tues|wednesday wed|thursday thu thur thurs|friday fri|sunday sun";
 const BASE = new Map(SAME.split("|").flatMap((forms) => forms.split(" ").map((form, _i, [base]) => [form, base] as const)));
 
 /** A word without its ending: "replaces", "replaced" and "replacing" all give "replac". */
@@ -39,9 +41,10 @@ const inDigits = (_match: string, ten?: string, one?: string, small?: string): s
 // The many ways to write one thing, and the one way it's compared in.
 const ONE_WAY: [RegExp, string][] = [
   [/[’‘]/g, "'"],
-  // "didnt", "cant", "theyd", then "did not", "can not", "I will"
+  // "didnt", "cant", "ill call", "hes waiting", "theyd", then "did not", "can not", "I will"
   [/\b((?:did|does|do|is|are|was|were|has|have|had|could|would|should|ca|wo)n)t\b/g, "$1't"],
-  [/\b(they|you|it)(d|ll)\b/g, "$1'$2"],
+  [/\b(i|they|you|it|he(?=d))(d|ll)\b/g, "$1'$2"],
+  [/\b(he|she)s\b/g, "$1's"],
   [/\bwon't\b/g, "will not"],
   [/\bcan(?:'t|not)\b/g, "can not"],
   [/n't\b/g, " not"],
@@ -61,6 +64,10 @@ const ONE_WAY: [RegExp, string][] = [
   [/(\d)\s*(?:°\s*c\b|degrees?\b(?:\s+c(?:elsius)?\b)?|c\b)/g, "$1°"],
   [/(\d)\s*a\.?m\b\.?/g, "$1 morning"],
   [/(\d)\s*p\.?m\b\.?/g, "$1 pm"],
+  // "look at it sat", but not "sat on the stairs"
+  [/\bsat(?=$|[.,;!?)]| (?:at|morning|afternoon|evening|night)\b)/g, "saturday"],
+  [/\bw\/o\b/g, "without"],
+  [/\ba\/c\b|\bair[- ]?condition(?:er|ing)s?\b/g, "ac"],
   // the Canadian and the American spelling
   [/(\p{L}{2})our(?=\p{L}|\b)/gu, "$1or"],
   [/\b(cent|met|lit|theat)re/g, "$1er"],
