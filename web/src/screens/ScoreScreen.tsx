@@ -12,7 +12,7 @@
  * complete in the page from the first frame, and one polite line says the score and its caption.
  */
 import { useEffect, useId, useRef, useState } from "react";
-import { useLocation, useNavigate, useParams } from "react-router";
+import { useLocation, useNavigate, useNavigationType, useParams } from "react-router";
 import { Download, Mic } from "lucide-react";
 import type { Phase, ScoreRes } from "../../../api/contract";
 import { GUEST_NOTE } from "../../../api/contract";
@@ -31,7 +31,7 @@ import { partsFor } from "../lib/hearing";
 import { markMove } from "../lib/nav";
 import { canSpeak, unlockSpeech } from "../voice/voice";
 import { unlockAudio } from "../voice/player";
-import { usePageTitle } from "../components/newPage";
+import { usePageTitle, useReturnPlace } from "../components/newPage";
 
 const reducedMotion = () => typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -41,6 +41,7 @@ export function ScoreScreen() {
   const { id: caseId = "", roundId = "" } = useParams();
   const navigate = useNavigate();
   const ended = (useLocation().state as { endedAt?: Phase; fresh?: boolean } | null) ?? {};
+  const byHistory = useNavigationType() === "POP";
   const { state: caseState, reload: reloadCase } = useCase(caseId);
   const isGuest = loadGuest()?.sampleCaseId === caseId;
   const [score, setScore] = useState<{ status: "loading" } | { status: "ready"; data: ScoreRes } | { status: "error"; message: string }>({
@@ -92,8 +93,10 @@ export function ScoreScreen() {
   }
 
   const ready = score.status === "ready" ? score.data : null;
-  // The reveal plays once, just after a round, and never holds back a score that didn't load
-  const reveal = ended.fresh === true && score.status !== "error";
+  useReturnPlace(score.status !== "loading" && caseState.status !== "loading");
+  // The reveal plays once, just after a round, not when you come back to the page or reload it,
+  // and never holds back a score that didn't load
+  const reveal = ended.fresh === true && !byHistory && score.status !== "error";
   const hasScore = ready !== null;
 
   useEffect(() => {

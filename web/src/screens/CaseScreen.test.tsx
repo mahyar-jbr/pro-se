@@ -1,7 +1,7 @@
 /** Tests for the case page and its timeline. */
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, Route, Routes, useLocation } from "react-router";
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router";
 import { api, configureApi, ensureGuest } from "../api/client";
 import { createMockFetch } from "../api/mock";
 import type { Exhibit, TimelineEvent } from "../../../api/contract";
@@ -21,7 +21,13 @@ beforeEach(async () => {
 
 /** Before you start, with the kind of case it was told. */
 function Before() {
-  return <p>{`Before you start: ${(useLocation().state as { caseType?: string } | null)?.caseType}`}</p>;
+  const navigate = useNavigate();
+  return (
+    <>
+      <p>{`Before you start: ${(useLocation().state as { caseType?: string } | null)?.caseType}`}</p>
+      <button onClick={() => navigate(-1)}>The browser's Back</button>
+    </>
+  );
 }
 
 function renderCase(path = `/cases/${sampleId}`) {
@@ -117,6 +123,19 @@ it("saves the timeline with Looks right, then opens Rehearse and offers practice
   await userEvent.click(screen.getByRole("tab", { name: "Rehearse" }));
   const start = await screen.findByRole("link", { name: "Start a new round" });
   expect(start.getAttribute("href")).toBe(`/cases/${sampleId}/before`); // Before you start, every round
+});
+
+it("says Timeline saved as you arrive, and leaves focus alone when you come back", async () => {
+  renderCase();
+  await userEvent.click(await screen.findByRole("button", { name: "Looks right" }));
+  await rehearseOpens();
+  const saved = () => screen.getByText("Timeline saved. You can start practising.").closest(".sb-notice");
+  await vi.waitFor(() => expect(document.activeElement).toBe(saved()));
+  await userEvent.click(screen.getByRole("link", { name: "Start a new round" }));
+  await userEvent.click(await screen.findByRole("button", { name: "The browser's Back" }));
+  await screen.findByRole("link", { name: "Start a new round" });
+  await act(() => new Promise((done) => setTimeout(done, 50)));
+  expect(document.activeElement).not.toBe(saved());
 });
 
 it("edits an event in a sheet, which then needs checking again", async () => {
