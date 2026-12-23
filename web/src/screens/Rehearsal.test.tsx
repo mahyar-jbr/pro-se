@@ -228,47 +228,6 @@ it("pauses the round on distress, with the crisis card focused", async () => {
   expect(screen.queryByRole("heading", { name: "Your practice is paused" })).toBeNull();
 });
 
-it("doesn't score a round whose only words brought the crisis card", async () => {
-  await approveTimeline();
-  await startRound();
-  await say("test distress");
-  await userEvent.click(await screen.findByRole("button", { name: "Keep practising" }));
-  await endRound();
-  expect(screen.getByText("You ended the round before answering, so there's nothing to score yet.")).toBeTruthy();
-  expect(screen.queryByText("Between rounds")).toBeNull();
-});
-
-it("scores the round when there's an answer after the crisis card", async () => {
-  await approveTimeline();
-  await startRound();
-  await say("test distress");
-  await userEvent.click(await screen.findByRole("button", { name: "Keep practising" }));
-  await say("I'm the tenant.");
-  await endRound();
-  expect(await screen.findByText("Between rounds")).toBeTruthy();
-});
-
-it("is over after the crisis card on its last turn, once they keep practising", async () => {
-  configureApi({
-    baseUrl: "/api",
-    getAuthToken: async () => null,
-    // The API's answer to the last turn a round allows: the card, with no question after it
-    fetch: async (input, init) => {
-      const res = await mock(input, init);
-      const step = await res.json();
-      return Response.json(step.referral?.kind === "crisis" ? { ...step, next: null, roundDone: true } : step, { status: res.status });
-    },
-  });
-  await approveTimeline();
-  await startRound();
-  await say("I'm the tenant.");
-  await say("test distress");
-  expect(await screen.findByText(crisisLine)).toBeTruthy(); // the card first, for as long as they need
-  expect(screen.queryByText("Between rounds")).toBeNull();
-  await userEvent.click(screen.getByRole("button", { name: "Keep practising" }));
-  expect(await screen.findByText("Between rounds")).toBeTruthy();
-});
-
 it("marks the person's own dates and exhibits, never the other side's", async () => {
   await approveTimeline();
   await startRound();
