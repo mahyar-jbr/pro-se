@@ -1,5 +1,5 @@
 /** Tests for photo preparation: size, quality steps, PDFs and refusals. */
-import { FileProblem, MAX_PHOTO_BYTES, fitWithin, jpegName, prepareFile, type PhotoTools } from "./photos";
+import { FileProblem, MAX_PHOTO_BYTES, fileKind, fitWithin, jpegName, prepareFile, type PhotoTools } from "./photos";
 
 /** A fake encoder: bigger pictures and higher quality make bigger files. */
 function fakeTools(opts: { width: number; height: number; bytesPerPixelAtFull?: number; failDecode?: boolean }) {
@@ -73,6 +73,13 @@ describe("prepareFile", () => {
     const { tools } = fakeTools({ width: 1, height: 1, failDecode: true });
     await expect(prepareFile(file("odd.heic", "image/heic"), tools)).rejects.toThrow("Save it as a JPEG and try again.");
   });
+});
+
+describe("fileKind", () => {
+  it.each([
+    ["lease.pdf", "application/pdf", "pdf"], ["lease.pdf", "", "pdf"], ["1000012345", "image/jpeg", "photo"], ["scan.tiff", "", "photo"], ["IMG_1.HEIC", "image/heic", "photo"],
+    ["texts.png", "image/png", "screenshot"], ["texts.PNG", "", "screenshot"], ["notes.docx", "", undefined], ["notes.txt", "text/plain", undefined],
+  ])("%s (%s) is %s", (name, type, kind) => expect(fileKind(file(name, type))).toBe(kind));
 });
 
 describe("jpegName", () => {

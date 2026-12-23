@@ -3,7 +3,7 @@
  * ("Hearing pack | Pro Se"), and after a move from another page, focus goes to the page's heading
  * unless the page has already put it somewhere (the answer box, a saved note). A screen reader then
  * reads the new page's name, and Tab carries on from the top of it. The first page you open leaves
- * focus to the browser.
+ * focus to the browser. Back and forward return to the place you left.
  */
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { useLocation, useNavigationType } from "react-router";
@@ -78,4 +78,32 @@ export function useNewPage() {
     watch.observe(main, { childList: true, subtree: true });
     return () => watch.disconnect();
   }, [pathname]);
+}
+
+/** Where the window was on each page that loads first, by the page's place in the browser's history. */
+const places = new Map<string, number>();
+
+/**
+ * For a page that loads before it can show itself. On the way back to one, the browser moves the
+ * window while the page is still short, so you'd land near its top. This moves it to the place you
+ * left, once the page is `ready`. A page you're new to has no such place.
+ */
+export function useReturnPlace(ready: boolean) {
+  const { key } = useLocation();
+  useLayoutEffect(() => {
+    if (!ready) return;
+    const page = document.documentElement;
+    const left = places.get(key);
+    if (left !== undefined) page.scrollTop = left;
+    const note = () => places.set(key, page.scrollTop);
+    note();
+    // On the way out by history, the browser moves the window before the next page is in: that isn't your place
+    const stop = () => window.removeEventListener("scroll", note);
+    window.addEventListener("scroll", note, { passive: true });
+    window.addEventListener("popstate", stop);
+    return () => {
+      stop();
+      window.removeEventListener("popstate", stop);
+    };
+  }, [ready, key]);
 }

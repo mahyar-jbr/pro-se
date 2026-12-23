@@ -125,6 +125,14 @@ it("turns the page from the cover's index, moves focus to the new page, and the 
   expect(within(binder).getByRole("tab", { name: "Cover" }).getAttribute("aria-selected")).toBe("true");
 });
 
+it("says Hearing pack once at its top, with the case's name in the bar", async () => {
+  const id = await sampleWithTimelineChecked();
+  renderPack(id);
+  const heading = await screen.findByRole("heading", { level: 1, name: "Hearing pack" });
+  expect(screen.getAllByText("Hearing pack")).toEqual([heading]);
+  expect(document.querySelector(".sb-appbar__titles")?.textContent).toBe((await api("GET /cases/:id", { params: { id } })).title);
+});
+
 it("offers Print, and keeps Download PDF hidden until the PDF route is live", async () => {
   renderPack(await sampleWithTimelineChecked());
   expect(await screen.findByRole("button", { name: "Print" })).toBeTruthy();
@@ -140,6 +148,8 @@ describe("where the PDF route is live (VITE_PACK_PDF=1)", () => {
 
   const LIVE = '[role="status"], [role="alert"], [aria-live]';
 
+  const onALaptop = () => vi.stubGlobal("matchMedia", (query: string) => ({ matches: true, media: query, addEventListener() {}, removeEventListener() {} }));
+
   /** Focus moves in an effect just after the message appears, so wait for it rather than race it. */
   const focusOn = (el: HTMLElement) => vi.waitFor(() => expect(document.activeElement).toBe(el));
 
@@ -154,7 +164,7 @@ describe("where the PDF route is live (VITE_PACK_PDF=1)", () => {
     { on: "a phone", wide: false, actions: ".sb-actionbar" },
     { on: "a laptop", wide: true, actions: ".pack__acts" },
   ])("on $on, puts the PDF's link by the button and moves focus to it, so it's read out once", async ({ wide, actions }) => {
-    if (wide) vi.stubGlobal("matchMedia", (query: string) => ({ matches: true, media: query, addEventListener() {}, removeEventListener() {} }));
+    if (wide) onALaptop();
     renderPack(await sampleWithTimelineChecked());
     const button = await screen.findByRole("button", { name: "Download PDF" });
     await userEvent.click(button);
@@ -163,6 +173,17 @@ describe("where the PDF route is live (VITE_PACK_PDF=1)", () => {
     await focusOn(link);
     expect(link.closest(LIVE)).toBeNull(); // taking focus reads it out, so a live region doesn't say it again
     expect(link.closest(actions)?.contains(button)).toBe(true);
+  });
+
+  it("on a laptop, has its buttons on the cover, so nobody has to go past the pack to find them", async () => {
+    onALaptop();
+    renderPack(await sampleWithTimelineChecked());
+    const pages = await screen.findByRole("article", { name: "Pack preview" });
+    for (const name of ["Download PDF", "Print"]) {
+      const button = screen.getByRole("button", { name });
+      expect(button.closest(".sb-masthead")).not.toBeNull();
+      expect(button.compareDocumentPosition(pages)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    }
   });
 
   it("moves focus to the link after a tap in Safari too, which leaves focus on the page around the button", async () => {

@@ -7,8 +7,9 @@
  *
  * Off unless the build sets VITE_NATURAL_VOICES=1, per environment: on in dev and production, where
  * the privacy copy says so.
- * Every failure gives null, and the device's own voice reads the line instead. The words are
- * always in the record, whatever happens here.
+ * Every failure gives null, and the device's own voice reads the line instead. A line whose sound
+ * never comes or never ends is given up, so the round goes on by itself. The words are always in the
+ * record, whatever happens here.
  */
 import type { AiSpeaker } from "../../../api/contract";
 import { speechAudio } from "../api/client";
@@ -39,11 +40,22 @@ const getEnv = () => (env ??= detect());
 let context: AudioContext | null = null;
 let manifest: Promise<Manifest | null> | null = null;
 
+/** A line's sound that hasn't come in this time isn't waited for. */
+const READY_MS = 10_000;
+/** A line's sound that stands still this long is stuck. A headset changing over from the mic takes a second or two. */
+const STUCK_MS = 4000;
+const LOOK_MS = 500; // how often a playing line is looked at
+/** Where the sound stood when a line got stuck. Until it moves again, nothing can play. */
+let stuckAt: number | null = null;
+
+const wait = (ms: number) => new Promise<null>((done) => setTimeout(() => done(null), ms));
+
 /** Tests swap in fakes; it also forgets the context and the manifest. */
 export function configurePlayer(options: Partial<PlayerEnv>): void {
   env = { ...getEnv(), ...options };
   context = null;
   manifest = null;
+  stuckAt = null;
 }
 
 /** True when replies come in the natural voices in this environment. */
@@ -142,60 +154,63 @@ async function lineBytes(line: Line, signal: AbortSignal): Promise<ArrayBuffer |
   return speechAudio({ roundId: line.roundId, seq: line.seq, ...(line.clientTurnId ? { clientTurnId: line.clientTurnId } : {}) }, signal);
 }
 
-/** A line's sound, fetched and decoded, ready to play; null when it can't be had. */
+/** A line's sound, fetched and decoded, ready to play; null when it can't be had, or not in time. */
 export async function prepareLine(line: Line, signal: AbortSignal): Promise<AudioBuffer | null> {
   if (!naturalVoicesOn()) return null;
   const ctx = audio();
   if (!ctx) return null;
-  try {
+  const sound = async () => {
     const bytes = await lineBytes(line, signal);
-    if (!bytes || signal.aborted) return null;
-    return await ctx.decodeAudioData(bytes);
-  } catch {
-    return null;
-  }
+    return bytes && !signal.aborted ? ctx.decodeAudioData(bytes) : null;
+  };
+  return Promise.race([sound().catch(() => null), wait(READY_MS)]);
 }
 
 export type Playing = {
   /** What the cast's mouths follow. */
   analyser: AnalyserNode;
-  /** Settles when the line ends or is stopped. */
-  ended: Promise<void>;
+  /** Settles when the line ends, is stopped or gets stuck: false when it got stuck before it was heard. */
+  ended: Promise<boolean>;
   stop: () => void;
 };
 
-/** Plays a prepared line through an analyser. Null when the sound is still locked (no tap yet). */
+/** Plays a prepared line through an analyser. Null when the sound is still locked (no tap yet) or stuck. */
 export async function playLine(buffer: AudioBuffer): Promise<Playing | null> {
   const ctx = context;
   if (!ctx) return null;
-  if (ctx.state === "suspended") {
+  if (ctx.state !== "running") {
     // Outside a tap this works only once a tap has opened the sound; don't wait on a browser that says no
-    await Promise.race([ctx.resume().catch(() => {}), new Promise((done) => setTimeout(done, 300))]);
+    await Promise.race([ctx.resume().catch(() => {}), wait(300)]);
   }
-  if (ctx.state !== "running") return null;
+  if (ctx.state !== "running" || ctx.currentTime === stuckAt) return null;
   const source = ctx.createBufferSource();
   source.buffer = buffer;
   const analyser = ctx.createAnalyser();
   analyser.fftSize = 1024;
   source.connect(analyser);
   analyser.connect(ctx.destination);
-  const ended = new Promise<void>((done) => {
-    source.onended = () => {
-      source.disconnect();
-      analyser.disconnect();
-      done();
-    };
-  });
-  source.start();
-  return {
-    analyser,
-    ended,
-    stop: () => {
-      try {
-        source.stop();
-      } catch {
-        // already over
-      }
-    },
+  let settle!: (heard: boolean) => void;
+  const ended = new Promise<boolean>((done) => (settle = done));
+  const finish = (heard: boolean) => {
+    clearInterval(watch);
+    analyser.disconnect(); // quiet at once, and a stuck line isn't heard later, over an answer, if the sound comes back
+    settle(heard);
+    source.stop();
   };
+  // A phone call, or a speaker that's gone, can stop the sound part-way, and the browser never says the line ended
+  const from = ctx.currentTime;
+  let at = from;
+  let still = 0;
+  const watch = setInterval(() => {
+    still = ctx.currentTime > at ? 0 : still + LOOK_MS;
+    at = ctx.currentTime;
+    if (at > from + buffer.duration + STUCK_MS / 1000) finish(true);
+    else if (still >= STUCK_MS) {
+      stuckAt = at;
+      finish(at > from + 0.5); // less isn't heard as words
+    }
+  }, LOOK_MS);
+  source.onended = () => finish(true);
+  source.start();
+  return { analyser, ended, stop: () => finish(true) };
 }

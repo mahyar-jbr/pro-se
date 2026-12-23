@@ -10,6 +10,9 @@ import { configurePlayer } from "../voice/player";
 import { configureVoice } from "../voice/voice";
 import { Rehearsal } from "./Rehearsal";
 
+/** The crisis line, word for word, in one paragraph. */
+const crisisLine = (_: string, el: Element | null) => el?.tagName === "P" && el.textContent === CRISIS_TEXT;
+
 const voices = [
   { name: "Clara", lang: "en-CA", localService: true },
   { name: "Sam", lang: "en-US", localService: true },
@@ -29,6 +32,8 @@ async function setup(
     readAloud?: boolean;
     typed?: boolean;
     voices?: Partial<SpeechSynthesisVoice>[];
+    /** The voice service answers. The mock has none. */
+    voiced?: boolean;
     /** What happens to an answer on its way: wait for this, fail here, or give another reply. */
     turn?: () => void | Response | Promise<void | Response>;
   } = {},
@@ -52,7 +57,10 @@ async function setup(
     baseUrl: "/api",
     getAuthToken: async () => null,
     fetch: async (input, init) => {
-      if (String(input).endsWith("/speech")) spoken.push(JSON.parse(String(init?.body)));
+      if (String(input).endsWith("/speech")) {
+        spoken.push(JSON.parse(String(init?.body)));
+        if (opts.voiced) return new Response(new Uint8Array([1]));
+      }
       if (String(input).endsWith("/turn")) {
         turns.push(JSON.parse(String(init?.body)));
         const reply = await opts.turn?.();
@@ -227,6 +235,11 @@ function layOut(wide: boolean, theirs = 400) {
       answerBox = to;
       act(() => resized.forEach((tell) => tell()));
     },
+    /** Android's keyboard comes up or goes: the window ends here now. The record and the box keep their size, so only the window says so. */
+    keyboard(to: number) {
+      answerBox = to;
+      act(() => void window.dispatchEvent(new Event("resize")));
+    },
     /** The newest line with these words is whole: under the record's top edge (a phone's bar), and above the answer box. */
     inView(text: string) {
       const line = screen.getAllByText(text, { selector: ".sb-turn__text" }).at(-1)!.getBoundingClientRect();
@@ -308,6 +321,9 @@ it.each([
     layout.scroll(200);
     layout.grow(400); // a longer answer
     expect(layout.inView(question)).toBe(true);
+    layout.keyboard(320);
+    expect(layout.inView(question)).toBe(true);
+    layout.keyboard(400);
     layout.slip(100); // new words in place of old make the box small for a moment
     await userEvent.type(box(), " take so long?");
     expect(layout.inView(question)).toBe(true);
@@ -318,7 +334,7 @@ it.each([
     fireEvent.change(box(), { target: { value: "I don't feel safe." } });
     await tap("Send answer");
     await userEvent.click(await screen.findByRole("button", { name: "Keep practising" }));
-    expect(screen.getByText(CRISIS_TEXT)).toBeTruthy(); // the care card is in the record now, under your words
+    expect(screen.getByText(crisisLine)).toBeTruthy(); // the care card is in the record now, under your words
     expect(layout.inView(refusal)).toBe(true); // and the line to answer is the one before them
   } finally {
     layout.undo();
@@ -524,6 +540,49 @@ it("asks for the natural voice by the line's number, and reads with the device's
   expect(speech.spoken.at(-1)!.text).toMatch(/Who is here for the tenant\?/);
   expect(spoken).toHaveLength(1);
   expect(spoken[0]).toEqual({ roundId: expect.any(String), seq: 1 });
+});
+
+it("goes on by itself when no voice ever finishes a line: its words show, the mic is ready, and the next line doesn't wait", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const node = { connect() {}, disconnect() {} };
+  const context = {
+    state: "running",
+    currentTime: 0, // and there it stays: the sound is stuck
+    resume: async () => {},
+    suspend: async () => {},
+    decodeAudioData: async () => ({ duration: 4 }),
+    createBufferSource: () => ({ ...node, start() {}, stop() {} }),
+    createAnalyser: () => ({ ...node }),
+    destination: {},
+  };
+  configurePlayer({ enabled: true, makeContext: () => context as unknown as AudioContext, fetch: async () => new Response("", { status: 404 }) });
+  try {
+    const speech = await setup({ manualSpeech: true, voiced: true });
+    await startRound();
+    await screen.findByText("Speaking");
+    await act(() => vi.advanceTimersByTimeAsync(3000));
+    expect(speech.isSpeaking()).toBe(false); // the natural voice still has the line
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    expect(speech.spoken.at(-1)!.text).toMatch(/Who is here for the tenant\?/); // none of it was heard: the device's voice takes it
+    expect(speech.isSpeaking()).toBe(true);
+    expect(micIsOff()).toBe(true);
+
+    await act(() => vi.advanceTimersByTimeAsync(25_000)); // and never says it has finished
+    expect(speech.isSpeaking()).toBe(false);
+    expect(screen.queryByText("Speaking")).toBeNull();
+    expect(mic().getAttribute("aria-label")).toBe("Start answering");
+    expect(micIsOff()).toBe(false);
+    expect(within(screen.getByRole("log")).getByText(/Who is here for the tenant\?/)).toBeTruthy();
+
+    const rec = await speakUp("I'm Sam Rivera, the tenant.");
+    await tapStop();
+    await settle(rec);
+    await screen.findByText(/When did you first tell the landlord/);
+    await vi.waitFor(() => expect(micIsOff()).toBe(false)); // neither voice is waited for again
+    expect(speech.spoken.filter((u) => u.text)).toHaveLength(1);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it("opens the sound in the Send tap when the round opened without one (a reload, or an in-app browser bringing the page back)", async () => {
@@ -835,7 +894,7 @@ describe("from Stop to the reply", () => {
     const rec = await speakUp("I don't feel safe.");
     await tapStop();
     await settle(rec);
-    const card = (await screen.findByText(CRISIS_TEXT)).closest(".sb-notice");
+    const card = (await screen.findByText(crisisLine)).closest(".sb-notice");
     await vi.waitFor(() => expect(document.activeElement).toBe(card));
     expect(speech.spoken.at(-1)!.text).toBe("Let's pause here. Take all the time you need.");
     expect(speech.isSpeaking()).toBe(true); // read at once, with the card up
@@ -862,7 +921,7 @@ describe("from Stop to the reply", () => {
     page("hidden");
     expect(pausedSheet()).toBeTruthy();
     reply.open();
-    await screen.findByText(CRISIS_TEXT);
+    await screen.findByText(crisisLine);
     page("visible");
     await vi.waitFor(() => expect(pausedSheet()).toBeNull()); // the card has taken its place
     expect(speech.spoken.at(-1)!.text).toBe("Let's pause here. Take all the time you need.");
@@ -965,7 +1024,7 @@ describe("from Stop to the reply", () => {
           const rec = await speakUp("I don't feel safe.");
           await tapStop();
           await settle(rec);
-          await screen.findByText(CRISIS_TEXT);
+          await screen.findByText(crisisLine);
         },
       ],
     ])("you're on the mic when the button you pressed has gone: %s, %s", async (name, _, goThere) => {

@@ -1,7 +1,7 @@
 /** Tests for the case page and its timeline. */
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, Route, Routes, useLocation } from "react-router";
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router";
 import { api, configureApi, ensureGuest } from "../api/client";
 import { createMockFetch } from "../api/mock";
 import type { Exhibit, TimelineEvent } from "../../../api/contract";
@@ -21,7 +21,13 @@ beforeEach(async () => {
 
 /** Before you start, with the kind of case it was told. */
 function Before() {
-  return <p>{`Before you start: ${(useLocation().state as { caseType?: string } | null)?.caseType}`}</p>;
+  const navigate = useNavigate();
+  return (
+    <>
+      <p>{`Before you start: ${(useLocation().state as { caseType?: string } | null)?.caseType}`}</p>
+      <button onClick={() => navigate(-1)}>The browser's Back</button>
+    </>
+  );
 }
 
 function renderCase(path = `/cases/${sampleId}`) {
@@ -57,7 +63,7 @@ const laptop = () => vi.stubGlobal("matchMedia", (query: string) => ({ matches: 
 
 it("opens the case on its cover, with the binder tabs, at the part that needs attention", async () => {
   renderCase();
-  expect(await screen.findByRole("heading", { level: 1, name: "No heat, Nov 3 to Dec 14 (sample)" })).toBeTruthy();
+  expect(await screen.findByRole("heading", { level: 1, name: "No heat, Nov\u00a03 to Dec\u00a014 (sample)" })).toBeTruthy(); // each month kept beside its day
   expect(screen.getByText(/^Sample case\./)).toBeTruthy();
   expect(screen.getByRole("link", { name: "Back to the start" }).getAttribute("href")).toBe("/");
   expect(screen.queryByRole("button", { name: "Case settings" })).toBeNull(); // the sample has no settings
@@ -117,6 +123,19 @@ it("saves the timeline with Looks right, then opens Rehearse and offers practice
   await userEvent.click(screen.getByRole("tab", { name: "Rehearse" }));
   const start = await screen.findByRole("link", { name: "Start a new round" });
   expect(start.getAttribute("href")).toBe(`/cases/${sampleId}/before`); // Before you start, every round
+});
+
+it("says Timeline saved as you arrive, and leaves focus alone when you come back", async () => {
+  renderCase();
+  await userEvent.click(await screen.findByRole("button", { name: "Looks right" }));
+  await rehearseOpens();
+  const saved = () => screen.getByText("Timeline saved. You can start practising.").closest(".sb-notice");
+  await vi.waitFor(() => expect(document.activeElement).toBe(saved()));
+  await userEvent.click(screen.getByRole("link", { name: "Start a new round" }));
+  await userEvent.click(await screen.findByRole("button", { name: "The browser's Back" }));
+  await screen.findByRole("link", { name: "Start a new round" });
+  await act(() => new Promise((done) => setTimeout(done, 50)));
+  expect(document.activeElement).not.toBe(saved());
 });
 
 it("edits an event in a sheet, which then needs checking again", async () => {
@@ -237,6 +256,54 @@ it("puts each event still to check in pencil, sketches the ribbon from the first
   ribbonIs("under");
 });
 
+it("inks the rows in their turn, however long the save takes", async () => {
+  configureApi({
+    fetch: async (input, init) => {
+      const res = await mock(input, init);
+      if (init?.method === "PUT") await new Promise((done) => setTimeout(done, 1000)); // longer than the ink itself
+      return res;
+    },
+  });
+  renderCase();
+  await userEvent.click(await screen.findByRole("button", { name: "Looks right" }));
+  await vi.waitFor(() => expect(document.querySelector(".sb-event--check")).toBeNull(), { timeout: 3000 });
+  expect(timelineItems().map((item) => item.style.getPropertyValue("--sb-ink"))).toEqual(["0", "1", "2", "3", "4", "5"]);
+});
+
+it("on a phone, keeps Looks right in the bar at the window's edge, with what happened last over it", async () => {
+  let offline = true;
+  configureApi({
+    fetch: async (input, init) => {
+      if (offline && init?.method === "PUT") throw new TypeError("Failed to fetch");
+      return mock(input, init);
+    },
+  });
+  renderCase();
+  await screen.findByRole("heading", { name: "Check your timeline" });
+  const bar = () => within(document.querySelector<HTMLElement>(".sb-actionbar")!);
+  const hint = "Rehearsal opens once your timeline looks right.";
+  expect(bar().getByText(hint)).toBeTruthy();
+  // It can stay at the window's edge only outside the list's own column
+  expect(document.querySelector(".timeline .sb-actionbar")).toBeNull();
+
+  await userEvent.click(bar().getByRole("button", { name: "Looks right" }));
+  expect((await bar().findByRole("alert")).textContent).toContain("Check your connection");
+  expect(screen.queryByText(hint)).toBeNull(); // one message at a time, so the bar stays low
+
+  offline = false;
+  await userEvent.click(screen.getByRole("button", { name: "Edit the event on November 12, 2026" }));
+  await userEvent.click(within(screen.getByRole("dialog", { name: "Edit the event" })).getByRole("button", { name: "Save" }));
+  const saved = await bar().findByText("Event saved. Check it, then tap Looks right.");
+  await vi.waitFor(() => expect(document.activeElement?.contains(saved)).toBe(true));
+  expect(screen.queryByRole("alert")).toBeNull();
+
+  await userEvent.click(bar().getByRole("button", { name: "Looks right" }));
+  await rehearseOpens();
+  await userEvent.click(screen.getByRole("tab", { name: "Timeline" }));
+  await screen.findByText("Your timeline is checked.");
+  expect(document.querySelector(".sb-actionbar")).toBeNull(); // nothing left to press
+});
+
 it("says so in the sheet when an edit doesn't save, and keeps what was typed", async () => {
   configureApi({
     fetch: async (input, init) => {
@@ -289,6 +356,7 @@ it("on a laptop, opens the timeline across two pages: the ribbon and Looks right
     expect(left.querySelector(".sb-ribbon")).not.toBeNull();
     expect(within(left).getByRole("button", { name: "Looks right" })).toBeTruthy();
     expect(within(left).getByText("Rehearsal opens once your timeline looks right.")).toBeTruthy();
+    expect(document.querySelector(".sb-actionbar")).toBeNull(); // the pinned bar is for smaller windows
     const right = left.nextElementSibling as HTMLElement;
     expect(within(right).getByRole("list", { name: "Timeline" })).toBeTruthy();
     expect(within(right).getByRole("button", { name: "Add an event" })).toBeTruthy();

@@ -35,6 +35,13 @@ function isImage(file: File): boolean {
   return file.type.startsWith("image/") || IMAGE_EXT.test(file.name);
 }
 
+/** What a picked file is, by its type or its name: a PDF, a screenshot (PNG), a photo, or nothing we take. */
+export function fileKind(file: File): "pdf" | "photo" | "screenshot" | undefined {
+  if (isPdf(file)) return "pdf";
+  if (!isImage(file)) return undefined;
+  return file.type === "image/png" || /\.png$/i.test(file.name) ? "screenshot" : "photo";
+}
+
 /** The largest size with the same shape whose long side is at most `max`. */
 export function fitWithin(width: number, height: number, max = MAX_SIDE): { width: number; height: number } {
   const scale = Math.min(1, max / Math.max(width, height));

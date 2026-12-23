@@ -40,11 +40,11 @@ Nobody is waiting on anyone right now.
 |---|---|---|---|
 | 🧭 Coordination | Mahyar | 1 | 0 of 1 |
 | ☁️ Hosting | Mahyar | 2 | 2 of 2 |
-| 🤖 AI | Mahyar | 8 | 4 of 8 |
-| 🎨 Front end | Mahyar | 14 | 12 of 14 |
+| 🤖 AI | Mahyar | 9 | 4 of 9 |
+| 🎨 Front end | Mahyar | 16 | 16 of 16 |
 | 🗄️ Backend and data | Kasra | 3 | 1 of 3 |
 | 📣 Testers and writing | Kasra | 1 | 0 of 1 |
-| **Total** | | **29** | **19 of 29** |
+| **Total** | | **32** | **23 of 32** |
 
 | State | ID | Task | Owner | Size | Needs | Due | Done when |
 |---|---|---|---|---|---|---|---|
@@ -70,13 +70,16 @@ Nobody is waiting on anyone right now.
 | ✅ | SB-127 | 🤖 Fair answers are treated fairly | Mahyar | S | none | Dec 23 | A real question for the other side gets an answer instead of "Let's keep to the hearing."; "Yes, it is still cold" counts as a full answer when asked if the problem goes on; an answer that already gives the date isn't asked for it again; tests come from real practice rounds, and the full guard set passes on the live model |
 | ✅ | SB-128 | 🎨 The question stays in view | Mahyar | S | none | Dec 23 | When it's the person's turn, the question they have to answer is fully in view above the answer box, after the first answer, after every long reply and after "Will I win?"; checked at 1366x650, 1440x790, 1512x860, 1728x990 and on phones in Chromium and WebKit; no new words |
 | ✅ | SB-129 | 🎨 Who it's for, who you're playing and how long it takes | Mahyar | S | SB-128 | Dec 23 | The landing says Pro Se is for people in Ontario; before the sample case it says who the person is playing; before any round it says about how long it takes and that they can end early and still get a score; End the round is a visible button; in words Mahyar approves |
-| 🔨 | SB-130 | 🎨 The small things a judge trips on | Mahyar | S | none | Dec 28 | Each page opens at its top, not where the last one was scrolled to; on phones, Looks right is easy to reach; on the score page, the pack button comes before the tester questions; no new words |
+| ✅ | SB-130 | 🎨 The small things a judge trips on | Mahyar | S | none | Dec 28 | Each page opens at its top, not where the last one was scrolled to; on phones, Looks right is easy to reach; on the score page, the pack button comes before the tester questions; no new words |
 | ⬜ | SB-131 | 🤖 The other side sticks to the case | Mahyar | S | SB-126 | Dec 28 | In both kinds of case, the landlord's representative or the defendant never states a fact that isn't in the case facts, the timeline or the question bank, and uses a fallback line when it doesn't know; repeated plays on the live model count made-up facts before and after; the full guard set passes |
 | 🔨 | SB-132 | 🤖 The score's notes are fair | Mahyar | S | SB-126 | Dec 24 | A note on the Clarity card shows only when the whole answer supports it, the sentences around it included, so nobody is told to name an exhibit they named in the next sentence; with nothing true to say, there are fewer notes or none; tests come from real practice rounds |
 | ⬜ | SB-133 | 🤖 A question before the start gets an answer | Mahyar | S | SB-132 | Dec 24 | When the person answers "Do you have any questions before we start?" with a real question, the adjudicator replies in words Mahyar approves; "No" moves straight on; an advice question still gets the referral; T6 and Small Claims both have it |
 | ⬜ | SB-134 | 🗄️ Same-day events keep their order | Mahyar | S | SB-131 | Dec 28 | Timeline events on the same day stay in the order they were added, before and after a save, on screen, in the round and in the hearing pack; a test covers it |
-| ⬜ | SB-135 | 🎨 A stuck sound never stops the round | Mahyar | S | SB-130 | Dec 28 | If a spoken line's sound never ends, the round moves on by itself with the caption showing, and nobody has to press Skip; no new words; a test covers it |
+| ✅ | SB-135 | 🎨 A stuck sound never stops the round | Mahyar | S | SB-130 | Dec 28 | If a spoken line's sound never ends, the round moves on by itself with the caption showing, and nobody has to press Skip; no new words; a test covers it |
 | ⬜ | SB-136 | 🗄️ No new round on a case being deleted | Mahyar | S | SB-134 | Jan 8 | While a deleted case waits for its files to clear, starting a round on it gets the same answer as a deleted case, for T6 and Small Claims; a test covers it |
+| ✅ | SB-137 | 🎨 Small things on the pack, timeline and score pages | Mahyar | M | SB-135 | Dec 30 | The pack page says "Hearing pack" once at its top; on a laptop, Download PDF is in view without scrolling past the timeline; day numbers of days in a row don't run together on the calendar strip; dates in the laptop timeline break evenly; the dark cover doesn't show at the corners of the card that announces a new part; files added together are numbered in the order they were picked; going back to the score page returns to where you were; no new words; checked in Chromium and WebKit on phone and laptop sizes, Day and Night |
+| ✅ | SB-138 | 🎨 A file we can't use is never a dead end | Mahyar | S | SB-137 | Dec 23 | When a picked file can't be used (a Word file, a PDF over 10 MB, a photo that won't open), its card says why and offers Choose another file instead of Try again; the new file takes its place and gets the next number; Check your timeline still shows for the files that were read; nothing calls a Word file a PDF; no new words; checked in Chromium and WebKit |
+| ⬜ | SB-139 | 🤖 The evidence reader knows the kind of case | Mahyar | S | SB-134 | Jan 4 | The prompt that reads files says who the person is in this kind of case, not always "a tenant"; the same made-up files are read before and after for both kinds of case, and nothing gets worse |
 
 ## Next: freeze and submission (Jan 4 to 14)
 

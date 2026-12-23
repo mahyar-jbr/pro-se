@@ -153,7 +153,8 @@
   .shell__main--flush > * > .sb-masthead > .sb-tabs,
   .shell__main--flush > * > .page,
   .shell__main--flush > * > .sb-tabpanel,
-  .shell__main--flush > * > .sb-actionbar {
+  .shell__main--flush > * > .sb-actionbar,
+  .case > .sb-tabpanel:has(> .sb-actionbar) > * {
     padding-inline: max(var(--space-5), (100% - 46rem) / 2);
   }
 }
@@ -188,10 +189,6 @@
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
     box-shadow: none;
-  }
-
-  .shell__main--flush .sb-tabpanel .sb-actionbar {
-    padding-inline: 0;
   }
 
   .shell__main--flush .sb-actionbar__note {

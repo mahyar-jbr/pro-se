@@ -111,6 +111,11 @@ summary,
   touch-action: manipulation;
 }
 
+/* Never split over two lines */
+.sb-keep {
+  white-space: nowrap;
+}
+
 /* Read by screen readers, not shown */
 .sb-visually-hidden {
   position: absolute !important;

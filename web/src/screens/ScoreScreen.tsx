@@ -1,8 +1,9 @@
 /**
  * Between rounds: how clearly the person spoke, the four checks, the scorer's notes for next time,
- * the rounds so far, the two tester questions, and Start round N+1 or Get the hearing pack. On a
- * laptop the binder lies open: the Clarity card and your rounds on the left page, the rest on the
- * right. Behind the cover the hearing room rests, empty, under a night scrim.
+ * the rounds so far, Start round N+1 or Get the hearing pack, and the two tester questions, which
+ * never come before what's next. On a laptop the binder lies open: the Clarity card and your rounds
+ * on the left page, the rest on the right. Behind the cover the hearing room rests, empty, under a
+ * night scrim.
  *
  * Just after a round, the score is revealed on one clock for the whole page: the caption and an
  * empty ruler (a), the first two checks ink in as the ruler travels halfway (b), the other two and
@@ -11,7 +12,7 @@
  * complete in the page from the first frame, and one polite line says the score and its caption.
  */
 import { useEffect, useId, useRef, useState } from "react";
-import { useLocation, useNavigate, useParams } from "react-router";
+import { useLocation, useNavigate, useNavigationType, useParams } from "react-router";
 import { Download, Mic } from "lucide-react";
 import type { Phase, ScoreRes } from "../../../api/contract";
 import { GUEST_NOTE } from "../../../api/contract";
@@ -30,7 +31,7 @@ import { partsFor } from "../lib/hearing";
 import { markMove } from "../lib/nav";
 import { canSpeak, unlockSpeech } from "../voice/voice";
 import { unlockAudio } from "../voice/player";
-import { usePageTitle } from "../components/newPage";
+import { usePageTitle, useReturnPlace } from "../components/newPage";
 
 const reducedMotion = () => typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -40,6 +41,7 @@ export function ScoreScreen() {
   const { id: caseId = "", roundId = "" } = useParams();
   const navigate = useNavigate();
   const ended = (useLocation().state as { endedAt?: Phase; fresh?: boolean } | null) ?? {};
+  const byHistory = useNavigationType() === "POP";
   const { state: caseState, reload: reloadCase } = useCase(caseId);
   const isGuest = loadGuest()?.sampleCaseId === caseId;
   const [score, setScore] = useState<{ status: "loading" } | { status: "ready"; data: ScoreRes } | { status: "error"; message: string }>({
@@ -91,8 +93,10 @@ export function ScoreScreen() {
   }
 
   const ready = score.status === "ready" ? score.data : null;
-  // The reveal plays once, just after a round, and never holds back a score that didn't load
-  const reveal = ended.fresh === true && score.status !== "error";
+  useReturnPlace(score.status !== "loading" && caseState.status !== "loading");
+  // The reveal plays once, just after a round, not when you come back to the page or reload it,
+  // and never holds back a score that didn't load
+  const reveal = ended.fresh === true && !byHistory && score.status !== "error";
   const hasScore = ready !== null;
 
   useEffect(() => {
@@ -203,19 +207,19 @@ export function ScoreScreen() {
         {/* On a laptop this is the right page; on a phone it adds no box. */}
         <div className="between__side">
           {ready && <ClarityChecks score={ready} titleId={titleId} />}
-          {ready && (
+          {ready && ready.highlights.length > 0 && (
             <div className="between__later">
               <ClarityNotes score={ready} round={round} />
             </div>
           )}
           {notReached.length > 0 && <p className="between__note between__later">Not reached this round: {notReached.map((p) => p.label).join(", ")}.</p>}
           {!wide && roundList}
+          {wide && <div className="between__actions">{actions}</div>}
           {ready && (
             <div className="between__later">
               <Survey metricsId={ready.metricsId} />
             </div>
           )}
-          {wide && <div className="between__actions">{actions}</div>}
           {isGuest && <p className="between__guest between__later">{GUEST_NOTE}</p>}
         </div>
       </div>

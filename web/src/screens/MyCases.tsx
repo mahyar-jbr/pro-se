@@ -15,7 +15,7 @@ import { AccountLinks, Brand } from "../components/Layout";
 import { Loading, Notice } from "../components/notices";
 import { DELETE_EXTENSION, DELETE_RULE } from "../copy";
 import { todayInToronto } from "../lib/dates";
-import { usePageTitle } from "../components/newPage";
+import { usePageTitle, useReturnPlace } from "../components/newPage";
 
 type State = { status: "loading" } | { status: "error"; message: string } | { status: "ready"; data: CaseListRes };
 type Item = CaseListRes["cases"][number];
@@ -28,6 +28,7 @@ function bySoonestHearing(cases: readonly Item[]): Item[] {
 export function MyCases() {
   usePageTitle("My cases");
   const [state, setState] = useState<State>({ status: "loading" });
+  useReturnPlace(state.status !== "loading");
   const [attempt, setAttempt] = useState(0);
   const deleted = (useLocation().state as { deleted?: string } | null)?.deleted;
   const today = todayInToronto();
