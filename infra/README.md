@@ -84,6 +84,8 @@ For the dev app, use `--app shadowbox-dev --env preview`. Until that row exists,
 
 The stack's `AiProvider` picks where the API's model calls go (D90), set as `AI_PROVIDER` on the Lambda: `anthropic` for Claude through the Anthropic API, or `nova` for Nova 2 Lite on Bedrock. It defaults to `nova`, so a stack changes provider only when its own deploy says so. The Anthropic key lives only in the SSM SecureString `/shadowbox/anthropic-api-key` in us-east-1, in the Shadowbox workspace of the Claude Console (a monthly spend limit, US-only inference). The API role may read that one parameter and nothing else in SSM; the Lambda reads it once per container and never logs it. Every request also asks for US-only inference (`inference_geo: "us"`).
 
+When that limit or the credits are used up, the app finishes rounds on its own lines, and the nightly check emails us "the AI isn't answering" with the reason (SB-157).
+
 Mahyar stores or replaces the key himself, at a hidden prompt, so it never lands in shell history, a file or a message:
 
 ```bash
@@ -128,7 +130,7 @@ It never changes the template or the settings (backend, secrets, origins): those
 
 ### Run the nightly check by hand
 
-Pass `{"dryRun":true}`, so it logs what it would email instead of emailing:
+Pass `{"dryRun":true}`, so it logs what it would email instead of emailing. It also asks the stack's AI one made-up question (about 0.02 cents). On dev, a dry run is the only time it does:
 
 ```bash
 FN=$(aws cloudformation describe-stack-resource --stack-name shadowbox-dev-api \

@@ -9,7 +9,8 @@ The Pro Se API: one Hono app that serves every route in `contract.ts`. In AWS it
 | `src/lambda.ts` | The Lambda handler for Function URL requests |
 | `src/speech-routes.ts` | `POST /speech` (SB-88): speaks one AI line of the caller's own round, found by its number, never text the client sends |
 | `src/speech-cap.ts` | The voices' daily cap (D105): counts each new line's characters in `usage/speech/<YYYY-MM-DD>.json` in the stack's bucket with a conditional write, and says no past 14,000 a day in production or 2,000 on dev, or when the count can't be read or written |
-| `src/nightly.ts` | The nightly check: calls `/health` and emails an alert through SNS if it fails |
+| `src/ai-check.ts` | `POST /ai-check` (SB-157): whether the AI answers. Only the nightly check calls it, with the stack's secret in `X-Purge-Secret`, as for `/purge` |
+| `src/nightly.ts` | The nightly check: calls `/health`, asks the live app's AI, purges expired cases and reads the free plan's usage, and emails an alert through SNS if something's wrong |
 | `src/dev.ts` | The local server, on http://127.0.0.1:8787, with optional [scripted routes](stubs/README.md) |
 | `scripts/bundle.ts` | Bundles both handlers, with the AI module and the contract, into `dist/` for `sam deploy` |
 | `test/` | Unit tests and local HTTP integration tests |

@@ -72,8 +72,15 @@ const claude = (client: MessagesClient): JsonCallOptions<unknown>["converse"] =>
   return (input) => converse({ ...input, modelId: "claude-haiku-5-5" });
 };
 
-const apiError = (status: number, type: string) =>
-  Anthropic.APIError.generate(status, { type: "error", error: { type, message: "detail" } }, "detail", new Headers());
+const apiError = (status: number, type: string, message = "detail", details?: { error_code: string }) =>
+  Anthropic.APIError.generate(status, { type: "error", error: { type, message, details } }, message, new Headers());
+
+/** What the docs say a limit we set ourselves sends back: a 400 whose message starts like this. */
+const OWN_LIMITS = [
+  "You have reached your specified API usage limits. You will regain access on 2027-01-01 at 00:00 UTC.",
+  "You have reached your specified workspace API usage limits. You will regain access on 2027-01-01 at 00:00 UTC.",
+];
+const NO_CREDITS = "Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.";
 
 describe("the provider setting", () => {
   it("is Nova unless a stack says anthropic", () => {
@@ -207,6 +214,58 @@ describe("anthropicConverse with callModelJson", () => {
       // The next call doesn't reach the API at all.
       expect(await callModelJson(options({ converse: claude(client), log: () => {} }))).toMatchObject({ attempts: 0 });
     }
+  });
+
+  it("pauses calls when our own spend limit or the credits run out, though both come back as a bad request (SB-157)", async () => {
+    for (const [message, name] of [...OWN_LIMITS.map((m) => [m, "own_spend_limit"]), [NO_CREDITS, "credits_used_up"]]) {
+      resetModelPause();
+      const lines: string[] = [];
+      const spy = vi.spyOn(console, "log").mockImplementation((l: string) => void lines.push(l));
+      const { client, requests } = fakeClient([apiError(400, "invalid_request_error", message)]);
+      const first = await callModelJson(options({ converse: claude(client), log: () => {} }));
+      const second = await callModelJson(options({ converse: claude(client), log: () => {} }));
+      spy.mockRestore();
+      expect([first.attempts, second.attempts, requests.length], message).toEqual([1, 0, 1]);
+      expect(JSON.parse(lines[0])).toMatchObject({ type: "model_paused", errorName: name });
+      expect(lines.join()).not.toMatch(/regain|Billing/);
+    }
+  });
+
+  it("knows our own limit in the body as the provider's client reads it", async () => {
+    const real = new Anthropic({
+      apiKey: "test",
+      maxRetries: 0,
+      fetch: async () => Response.json({ type: "error", error: { type: "invalid_request_error", message: OWN_LIMITS[1] }, request_id: "req_1" }, { status: 400 }),
+    });
+    const err = await real.messages.create({ model: "claude-haiku-5-5", max_tokens: 5, messages: [{ role: "user", content: "Hi" }] }).catch((e: unknown) => e);
+    expect(namedError(err)).toBeInstanceOf(ServiceStopError);
+    expect(namedError(err)).toMatchObject({ name: "own_spend_limit", message: "400" });
+  });
+
+  it("doesn't pause for a request the API couldn't read, whatever words it quotes", () => {
+    for (const message of ["Could not process image", "messages.0.content: You have reached your specified API usage limits", "The note says your credit balance is too low", ""]) {
+      const err = namedError(apiError(400, "invalid_request_error", message));
+      expect(err, message).not.toBeInstanceOf(ServiceStopError);
+      expect(err).toMatchObject({ name: "invalid_request_error" });
+    }
+  });
+
+  it("uses the API's own code for the reason when there is one", () => {
+    const cap = namedError(apiError(429, "rate_limit_error", "You have reached your API usage limits", { error_code: "enforced_spend_limit_reached" }));
+    expect(cap).toBeInstanceOf(ServiceStopError);
+    expect(cap).toMatchObject({ name: "enforced_spend_limit_reached" });
+  });
+
+  it("says so when our own time limit cut a call off, and doesn't try again", async () => {
+    const slow: MessagesClient = {
+      create: () => Promise.reject(new Error("not used")),
+      parse: (_p, signal) => new Promise((_ok, no) => signal!.addEventListener("abort", () => no(new Anthropic.APIUserAbortError()))),
+    };
+    const converse = anthropicConverse(async () => slow);
+    const log = vi.fn<(e: AiCallLog) => void>();
+    const res = await callModelJson(options({ converse, log, signal: AbortSignal.timeout(20) }));
+    expect(res).toMatchObject({ ok: false, attempts: 1 });
+    expect(log.mock.calls[0][0]).toMatchObject({ outcome: "fallback", errorName: "TimeoutError" });
   });
 
   it("names a timeout and a lost connection, and keeps their messages out", () => {

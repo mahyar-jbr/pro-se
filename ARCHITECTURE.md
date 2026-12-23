@@ -91,8 +91,8 @@ Pro Se is a web app on AWS Amplify Gen 3's free Basic plan, in an AWS account of
 | Hosting and environments | Two Gen 3 apps with a backend: production (deploys only `main`) and `shadowbox-dev` for previews. A third, `pro-se`, has no backend and serves production's site at the public address | Gen 3 hosting, in Pro Se's own AWS account (us-east-1) | Mahyar |
 | API stack | The API Lambda and its Function URL, the S3 bucket and the nightly Lambda, once per app; rollback by Lambda alias | AWS SAM | Mahyar |
 | GitHub Actions | Lint, unit tests and the guard test set on every pull request; a required check on `main` | Free for public repos | Mahyar |
-| EventBridge and Lambda | Every night: calls `/health` and `/purge`, reads backend hours, build compute and database size, and emails us at 50% and 80% of a limit or when `/health` fails | In the API stack | Mahyar |
-| Nightly live check | Every night until Feb 28, at 3:10 AM Toronto, one guest walks the sample case on the live site with the live smoke test, marked as a check so it never counts as real use. A failure turns the run red and GitHub emails us. About 0.1 cents of model calls a night | GitHub Actions, `.github/workflows/nightly.yml` | Mahyar |
+| EventBridge and Lambda | Every night: calls `/health` and `/purge`, asks the live app's AI one made-up question through `/ai-check`, reads backend hours, build compute and database size, and emails us at 50% and 80% of a limit, when `/health` fails or when the AI doesn't answer | In the API stack | Mahyar |
+| Nightly live check | Every night until Feb 28, at 3:10 AM Toronto, one guest walks the sample case on the live site with the live smoke test, marked as a check so it never counts as real use. A failure turns the run red and GitHub emails us. With the AI off it fails at the first answer, because the app then shows the crisis card to be safe. That doesn't say what's wrong, so the nightly Lambda asks the AI itself and emails us the reason (SB-157). About 0.1 cents of model calls a night | GitHub Actions, `.github/workflows/nightly.yml` | Mahyar |
 | AWS Budgets and Cost Anomaly Detection | Email alerts at $25, $50 and $100 a month after credits (and when the month's forecast passes $100); a second budget on gross cost, before credits, that emails at $60, $120 and $160, so we hear long before the $180 credit runs out (D105); and a daily alert for unusual spend from $5. Both budgets are free; never a hard stop | Pro Se's AWS account | Mahyar |
 
 ## 4. Key flows
@@ -190,6 +190,7 @@ sequenceDiagram
     participant E as EventBridge
     participant L as Lambda
     participant A as Backend API
+    participant N as Claude Haiku 5.5
     participant G as Amplify usage
     participant D as Postgres
     participant S as S3
@@ -197,15 +198,18 @@ sequenceDiagram
     L->>A: GET /health
     A->>D: database check
     A-->>L: ok, version, db status
-    L->>G: backend hours, build compute, database size
-    L->>L: email us if health failed or a limit passed 50 or 80 percent
+    L->>A: POST /ai-check with shared secret
+    A->>N: the crisis check on one made-up answer
+    A-->>L: whether the AI answered
     L->>A: POST /purge with shared secret
     A->>D: find cases past their delete date, and guest cases over 24 hours
     A->>S: delete each case's folder
     A->>D: delete each case (rows cascade)
     A-->>L: number of cases deleted
+    L->>G: backend hours, build compute, database size
+    L->>L: email us if health failed, the AI didn't answer, the purge failed or a limit passed 50 or 80 percent
 ```
-*No keep-alive: the free plan counts every hour the backend is awake. One call a night checks health and usage, then purges.*
+*No keep-alive: the free plan counts every hour the backend is awake. One run a night checks health, the AI and usage, and purges.*
 
 The landing page calls `/health` as it loads, so a sleeping backend is awake by the time someone starts the sample case. As a backup to the nightly purge, `POST /guest` also deletes up to 20 expired cases.
 
@@ -549,7 +553,7 @@ A direct insert, update or delete from the browser fails, and so does calling a 
 | Risk | What we do |
 |---|---|
 | Instructions hidden inside uploaded evidence | The reader prompt treats files as data, never instructions, and files reach the model under neutral names, never the user's file name. The guard checks every reply. Injection prompts are in the test set |
-| Anyone can call the API's public address | Signed-in routes need the user's token and read through row-level security; guest routes need a guest token and have their own limits; `/purge` needs a shared secret |
+| Anyone can call the API's public address | Signed-in routes need the user's token and read through row-level security; guest routes need a guest token and have their own limits; `/purge` and `/ai-check` need a shared secret |
 | Advice leaking into replies | Code runs the hearing from a fixed question bank; rules and a model check on both sides; the guard test set blocks merges; every tester is asked "Did anything feel like legal advice?" |
 | Personal numbers in stored text | Masking by rules first, then by the reader prompt, before anything is saved; a file's own text isn't copied or kept |
 | Case details in the lines AWS's voice service reads | Only the adjudicator's and the landlord's representative's lines go to Polly, in us-east-1, never the user's own answers. Those lines can include case details such as names, dates and an address. We didn't opt out of AWS's use of AI service content, so AWS says it may keep them to run and improve its AI services; the consent screen and the privacy page say so (D104). The API keeps the sound in memory for ten minutes at most and never stores it; its logs carry the characters billed, never the text |
@@ -558,10 +562,11 @@ A direct insert, update or delete from the browser fails, and so does calling a 
 | Cost abuse | Rate limits per user, per guest token, per IP and in total; budget alerts at $25, $50 and $100, and at $60, $120 and $160 before credits; a cost anomaly alert; token logs per call; a daily cap on the characters Polly speaks |
 | Running out of the free plan: backend hours, build compute or database size | Pro Se's own AWS account; no keep-alive; local development; previews in a separate dev app with its own hours; the API on Lambda, outside the build pool; tests in GitHub Actions; nightly usage emails at 50% and 80% |
 | The app asleep or paused during judging | The landing page wakes the backend; a nightly check emails us the same day if `/health` fails; the sample case needs no account; typed mode needs no microphone |
+| The AI stops answering: a spend limit, a refused key, an outage or a retired model | The app still finishes the round on its own lines and rules, and the plain signs of a crisis still bring the card; a nightly check asks the AI itself and emails us the reason (SB-157) |
 | A signed-in user writing to the Data API directly with their own token, to skip the API's checks | The browser can only read. Writes go only through database functions that need the API's server-only proof, and row-level security still checks the owner (D77) |
 | A script on the page reading the session (it lives in `sessionStorage`) | A strict Content-Security-Policy in the built page (`web/scripts/csp.mjs`): scripts only from our site, plus the page's own inline script by hash; network calls only to our site, this app's backend, our API and the evidence bucket; no third-party scripts or fonts. Gen 3 sends no custom headers for a static app, so the policy is a `<meta>` tag, which can't set `frame-ancestors` |
 | Signing in on a shared computer (a library or a clinic) | The session lives only in the tab: closing it signs out (D79) |
-| Secrets in git | Secrets live in Amplify's environment settings (`aws amplifygen3 var set --secret`) and in the API stack's settings, never in git. `/purge` needs a shared secret header. The write proof lives only in the API stack; each database keeps only its hash |
+| Secrets in git | Secrets live in Amplify's environment settings (`aws amplifygen3 var set --secret`) and in the API stack's settings, never in git. `/purge` and `/ai-check` need a shared secret header. The write proof lives only in the API stack; each database keeps only its hash |
 
 ## 10. Performance and cost
 
@@ -643,6 +648,10 @@ flowchart LR
 | Errors, without user text | Secrets or session tokens |
 
 `/health` returns the version and a database check. Every night the Lambda also reads, from Gen 3, its app's backend hours this month and each backend branch's database size, and emails us the first time each passes 50% and 80% of its limit in a month (it remembers what it sent in the evidence bucket's `ops/` folder). Gen 3 doesn't report build compute, so the nightly log records the month's deploys and their minutes instead, and CI deploys only when the site or the database changed. A small internal page or script shows today's rounds, errors and spend.
+
+**When the AI stops answering (SB-157).** Without the AI, the app still finishes a round: its own lines, rules and stock answers take over. That helps the person practising, but it hides the reason from us, and two things get worse. The crisis check is down to rules: to be safe, the card shows once in a round when the AI can't check an answer, but later hints that only the AI can hear may be missed. And files people upload can't be read. So once a night the Lambda calls `POST /ai-check` on the live app. The API runs the crisis check on one made-up answer, just as a turn does, and says whether the AI answered. If it doesn't, twice in a row and 20 seconds apart, we get an email with the reason and what to do first, every night until it answers again. The check costs about 0.02 cents a night. A stop that's over before 3 AM sends no email; the API's log shows it as `model_paused` lines.
+
+While the AI can't serve us, calls skip it for five minutes at a time, so a turn doesn't wait for refusals. Only the crisis check always asks. That covers a rate or monthly limit, an overload, a refused key and used-up credits. It also covers the spend limit we set ourselves, which the provider sends back as a bad request (400): only its message tells the two apart.
 
 ## 13. Design decisions
 

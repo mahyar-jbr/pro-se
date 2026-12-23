@@ -20,7 +20,8 @@ const guestPackBatchLimit = 5;
 
 type Deletion = { status: "ready" | "deleted" } | { status: "waiting"; retryAfter: number };
 
-function validSecret(value: string | undefined, secret: string | undefined): boolean {
+/** Whether a caller sent the stack's secret, the one the nightly Lambda has. Takes the same time for any guess. */
+export function validSecret(value: string | undefined, secret: string | undefined): boolean {
   if (!secret || !value || value.length > 512) return false;
   const hash = (text: string) => createHash("sha256").update(text).digest();
   return timingSafeEqual(hash(value), hash(secret));
