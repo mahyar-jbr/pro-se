@@ -15,7 +15,7 @@ const LATE_MS = 500;
 
 /** The browser's frames are JPEGs in full-range colours; films are in BT.709's video range. */
 const COLOURS = "scale=in_range=pc:in_color_matrix=bt601:out_range=tv:out_color_matrix=bt709,format=yuv420p";
-const TAGS = ["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv"];
+export const TAGS = ["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv"];
 
 /** The window's size in the page's own pixels, and how many times that size it's filmed. */
 export type Window = { width: number; height: number; scale: number; phone: boolean };

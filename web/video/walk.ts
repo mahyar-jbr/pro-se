@@ -6,8 +6,9 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 import type { Page } from "@playwright/test";
-import { FOLLOW_UP, NAMES, NOTHING_TO_ADD, PACE, ROUNDS, type Answer } from "./script.ts";
-import type { Take } from "./take.ts";
+import { filmPdf } from "./pdf.ts";
+import { FOLLOW_UP, NOTHING_TO_ADD, PACE, ROUNDS, WILL_I_WIN, type Answer } from "./script.ts";
+import { SIZES, type Take } from "./take.ts";
 import type { Voice } from "./voice.ts";
 
 /** One question and Sam's answer, as they went. */
@@ -100,9 +101,15 @@ export async function round(take: Take, number: 1 | 2, voice: Voice): Promise<Ex
 
   let under: Answer | undefined; // the question under way
   let times = 0; // how often it has been answered
+  let zoomOut: (() => Promise<void>) | undefined;
   for (;;) {
     await mic.or(scored).first().waitFor({ timeout: 120_000 });
     await failOnError(page);
+    if (zoomOut) {
+      await wait(PACE.still + 500);
+      await zoomOut();
+      zoomOut = undefined;
+    }
     if (await scored.isVisible()) break;
     const asked = ((await page.locator(".sb-turn:not(.sb-turn--user) .sb-turn__text").last().textContent()) ?? "").trim();
     const answer = FOLLOW_UP.test(asked) ? under : answers.find((a) => a.to.test(asked));
@@ -121,9 +128,9 @@ export async function round(take: Take, number: 1 | 2, voice: Voice): Promise<Ex
       await wait(PACE.breath);
       await take.speak(line.sound, said);
       await settled(page);
-      await wait(PACE.done);
       const sent = Date.now();
       await take.press(page.getByRole("button", { name: "Stop and send your answer" }));
+      if (said === WILL_I_WIN && take.size === "laptop") zoomOut = await closeIn(take);
       // The answer is in the record once its reply is, or the app says it heard nothing
       const heardNothing = page.getByText("We didn't catch that.");
       await Promise.race([page.waitForFunction((n) => document.querySelectorAll(".sb-turn--user:not(.sb-turn--listening)").length > n, before, { timeout: 90_000 }), heardNothing.waitFor({ timeout: 90_000 }), scored.waitFor({ timeout: 90_000 })]);
@@ -144,21 +151,25 @@ export async function round(take: Take, number: 1 | 2, voice: Voice): Promise<Ex
   return done;
 }
 
-/** Waits until the words on screen have settled: none still being guessed, and no new ones for a moment. */
+/**
+ * Shot G on a laptop: the window closes in on the record while the reply is on its way. The question
+ * comes back at the record's top with "Free legal help" under it, and that heading is the last thing
+ * in the window: the services' names come after it. A phone has no room for both, so there the clip
+ * ends when the names come.
+ */
+async function closeIn(take: Take) {
+  const record = (await take.page.locator(".round__record").boundingBox())!;
+  return take.zoom(record.x - 23, record.width + 46);
+}
+
+/** Waits for Sam's last words: the recognizer sends them up to two thirds of a second after the sound is over. */
 async function settled(page: Page) {
   const words = page.locator(".sb-turn--listening .sb-turn__text");
   let last = "";
-  let since = Date.now();
-  const limit = Date.now() + 5000;
-  while (Date.now() < limit) {
-    const text = (await words.textContent().catch(() => "")) ?? "";
-    if (text !== last) {
-      last = text;
-      since = Date.now();
-    }
-    const guessing = await words.locator(".sb-turn__interim").count();
-    if (last && !guessing && Date.now() - since > 500) return;
-    await wait(60);
+  for (let since = Date.now(); Date.now() - since < PACE.done; await wait(60)) {
+    const text = (await words.textContent({ timeout: 500 }).catch(() => "")) ?? "";
+    if (text !== last) since = Date.now();
+    last = text;
   }
 }
 
@@ -179,7 +190,7 @@ function moments(take: Take, exchanges: Exchange[]) {
   const reply = question && take.lines.find((l) => l.who === "app" && l.start > question.sent);
   if (landlord && reply) take.mark("F-landlord", landlord.start - 1000, quietUntil(reply.start, reply.end + PACE.still));
 
-  const win = exchanges.find((x) => /will i win/i.test(x.said));
+  const win = exchanges.find((x) => x.said === WILL_I_WIN);
   const again = win && take.lines.filter((l) => l.who === "app" && l.start > win.sent)[1];
   if (win) take.mark("G-will-i-win", win.tapped - 1000, again ? again.end + PACE.still : win.sent + 6000);
 }
@@ -209,7 +220,8 @@ export async function pack(take: Take) {
   await take.press(page.getByRole("button", { name: "Download PDF" }));
   const link = page.getByRole("link", { name: "Open the PDF" });
   await link.waitFor();
-  const pdf = await page.request.get(await link.getAttribute("href").then((href) => new URL(href!, page.url()).href));
-  writeFileSync(join(take.folder, "hearing-pack.pdf"), await pdf.body());
-  void NAMES;
+  const pdf = await page.request.get(new URL((await link.getAttribute("href"))!, page.url()).href);
+  const file = join(take.folder, "hearing-pack.pdf");
+  writeFileSync(file, await pdf.body());
+  take.others.push({ name: "J-pdf", seconds: await filmPdf(file, SIZES[take.size], join(take.folder, "J-pdf.mp4")) });
 }

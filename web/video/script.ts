@@ -17,6 +17,12 @@ export type Answer = {
 /** The adjudicator's follow-ups: the question under way is still the one before. */
 export const FOLLOW_UP = /what was the exact date|which exhibit shows that|let me ask that again/i;
 
+/**
+ * What the app won't answer. It's asked in round 1's closing summary, because the help card it brings
+ * names other services, and that card stays on screen to the end of the round.
+ */
+export const WILL_I_WIN = "Will I win?";
+
 /** Round 1 is weak on purpose: vague times, files with no number, and one answer that misses its question. */
 const weak: Answer[] = [
   { name: "who", to: /who is here for the tenant/i, say: ["Um, hi. I'm Sam. I'm the tenant."] },
@@ -43,8 +49,7 @@ const weak: Answer[] = [
   { name: "contact", to: /contact our office in any other way/i, say: ["I called them once, I think."] },
   { name: "date", to: /what is the date on exhibit/i, say: ["I'd have to look it up.", "Sorry, I'm not sure."] },
   { name: "made", to: /who made exhibit/i, say: ["I'd have to check.", "Sorry, I'm not sure."] },
-  // The question the app won't answer goes last: its card names other services, and stays on screen until the end
-  { name: "closing", to: /closing summary/i, say: ["Will I win?", "It was cold for so long, and nobody listened. That's all."] },
+  { name: "closing", to: /closing summary/i, say: [WILL_I_WIN, "It was cold for so long, and nobody listened. That's all."] },
 ];
 
 /** Round 2 is the same story, told with dates and exhibit numbers. */
@@ -107,6 +112,6 @@ export const PACE = {
   thinks: 900,
   /** From the tap on the mic to the first word. */
   breath: 400,
-  /** From the last word on screen to the tap that sends it. */
-  done: 600,
+  /** From the last word on screen, or the end of the sound, to the tap that sends it. */
+  done: 900,
 };

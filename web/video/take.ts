@@ -18,6 +18,8 @@ export const SIZES = {
 export type Size = keyof typeof SIZES;
 
 type Clip = { name: string; from: number; to: number };
+/** The clips a take gave. */
+export type Clips = { name: string; seconds: number }[];
 
 export class Take {
   readonly size: Size;
@@ -31,8 +33,10 @@ export class Take {
   private readonly names: { at: number; names: string[] }[] = [];
   private readonly taps: { at: number; x: number; y: number }[] = [];
   private readonly clips: Clip[] = [];
+  /** Clips that aren't cut from the film: a file in its own tab, and the pack's PDF. */
+  readonly others: Clips = [];
   private browser!: Browser;
-  private camera!: Film;
+  private camera?: Film;
 
   constructor(size: Size, folder: string) {
     this.size = size;
@@ -120,6 +124,22 @@ export class Take {
     await this.scroll(-Infinity, pixelsPerSecond);
   }
 
+  /**
+   * Zooms the browser in, as a pinch does, until the window holds only `width` of the page, from `left`
+   * along its top edge. Gives back what zooms it out again.
+   */
+  async zoom(left: number, width: number): Promise<() => Promise<void>> {
+    const cdp = await this.context.newCDPSession(this.page);
+    const times = SIZES[this.size].width / width;
+    const pinch = (scaleFactor: number) =>
+      cdp.send("Input.synthesizePinchGesture", { x: (left * times) / (times - 1), y: 0, scaleFactor, relativeSpeed: 1600, gestureSourceType: "mouse" });
+    await pinch(times);
+    return async () => {
+      await pinch(1 / times);
+      await cdp.detach();
+    };
+  }
+
   /** Sam says a line into the app's microphone. */
   async speak(sound: Buffer, text: string) {
     await say(this.page, sound, text);
@@ -154,16 +174,17 @@ export class Take {
     await camera.stop();
     await tab.close();
     await this.page.bringToFront();
-    await this.camera.fit();
+    await this.camera?.fit();
     await cut(own, 0, ms / 1000, null, join(this.folder, `${name}.mp4`));
+    this.others.push({ name, seconds: ms / 1000 });
   }
 
   /** Stops the film and cuts the clips. Gives back each clip's name and length. */
-  async wrap(): Promise<{ name: string; seconds: number }[]> {
-    await this.camera.stop();
-    const zero = this.camera.from();
-    const done: { name: string; seconds: number }[] = [];
-    for (const clip of this.clips.sort((a, b) => a.name.localeCompare(b.name))) {
+  async wrap(): Promise<Clips> {
+    const zero = this.camera!.from();
+    await this.stopFilming();
+    const done: Clips = [...this.others];
+    for (const clip of this.clips) {
       const to = this.beforeNames(clip);
       if (to - clip.from < 1000) continue;
       const file = join(this.folder, clip.name);
@@ -191,7 +212,7 @@ export class Take {
         2,
       ),
     );
-    return done;
+    return done.sort((a, b) => a.name.localeCompare(b.name));
   }
 
   /** Where a clip has to end so that no name in NAMES is in it. */
@@ -208,7 +229,14 @@ export class Take {
     return end;
   }
 
+  private async stopFilming() {
+    const camera = this.camera;
+    this.camera = undefined;
+    await camera?.stop();
+  }
+
   async close() {
+    await this.stopFilming().catch(() => {});
     await this.browser?.close();
   }
 }
