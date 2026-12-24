@@ -23,7 +23,7 @@ import { CANADIAN_SPELLING } from "./config.ts";
 import { callModelJson, type ConverseFn } from "./model.ts";
 import { addedTo, answerSentences, canSayFixed, datesOnFile, factsBehind, factsOnFile, landlordNamed, otherSideName, withNames, type Fact } from "./on-file.ts";
 import { rolesFor, type Roles } from "./roles.ts";
-import { asksAgain, dateCount, exhibitNumbers, holdsAnswer, IF_PART_RULE, leavesOutExhibit, namesAnotherExhibit, OPENING_TOPIC, sentences, stillWants } from "./text.ts";
+import { asksAgain, dateCount, exhibitNumbers, holdsAnswer, IF_PART_RULE, leavesOutExhibit, namesAnotherExhibit, OPENING_TOPIC, sentences, stillWants, withDayBefore } from "./text.ts";
 
 export type ModelDeps = {
   converse: ConverseFn;
@@ -159,10 +159,11 @@ async function findAnswered(bank: Bank, facts: CaseFacts, turns: Turn[], r: Role
     log: deps.log,
   });
   const texts = said.map((s) => s.text);
+  const dated = said.map((s, n) => (said[n - 1]?.asked === s.asked ? withDayBefore(s.text, texts[n - 1]) : s.text));
   return questions.flatMap((q, i) => {
     const at = value.questions.filter((a) => a.question === i + 1 && a.answered).flatMap((a) => a.sentences.map((n) => n - 1));
     const pointed = [...new Set(at)].filter((n) => texts[n] !== undefined);
-    if (!holdsAnswer(q.text, pointed.map((n) => texts[n]).join(" "))) return [];
+    if (!holdsAnswer(q.text, pointed.map((n) => dated[n]).join(" "))) return [];
     const instead = bank.items.find((x) => x.insteadOf === q.id);
     const ask = instead && facts.exhibits.length && leavesOutExhibit(texts, pointed) ? instead : undefined;
     return [{ id: q.id, ...(ask ? { ask } : {}) }];

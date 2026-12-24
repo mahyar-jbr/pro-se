@@ -112,6 +112,17 @@ const ROUGH_TIME = new RegExp(
 /** The first sentence that says when without giving a date. */
 export const roughTime = (said: string[]): string | undefined => said.find((s) => ROUGH_TIME.test(s) && !dateCount(s));
 
+const THAT_DAY = /\b(?:on\s+)?(?:that(?:\s+(?:same|very))?|(?:the\s+)?(?:very\s+)?same)\s+(?:day|morning|afternoon|evening|night)\b/i;
+/**
+ * "I texted her that morning.", right after "The heat stopped on November 3.", with that date put in: "I texted her on
+ * November 3." The sentence before has to give one date, and this one none of its own (SB-164).
+ */
+export function withDayBefore(sentence: string, before: string): string {
+  const [date, another] = dateSpans(before);
+  if (!date || another || dateCount(sentence)) return sentence;
+  return sentence.replace(THAT_DAY, `on ${before.slice(date.start, date.end)}`);
+}
+
 /** The same rule in words, for the prompts that judge an answer. */
 export const IF_PART_RULE =
   "A part of the question that starts with If needs an answer only when it applies: 'Yes, it is still cold' fully answers 'Is the problem still happening today? If it stopped, on what date?', and so does 'No, it stopped on December 14'.";

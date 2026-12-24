@@ -8,7 +8,7 @@ import { getBank } from "../src/bank.ts";
 import { countLeftOut, openRound, turn } from "../src/hearing.ts";
 import { turnWithModel, type ModelDeps } from "../src/replies.ts";
 import { scoreRound } from "../src/score.ts";
-import { clauses, holdsAnswer, leavesOutExhibit, saysOfExhibit, sentences } from "../src/text.ts";
+import { clauses, holdsAnswer, leavesOutExhibit, saysOfExhibit, sentences, withDayBefore } from "../src/text.ts";
 
 const heat: CaseFacts = {
   caseType: "LTB_T6",
@@ -287,6 +287,48 @@ describe("the exhibit number is what's missing", () => {
     "and I have Exhibit 3 they're photos of the thermometer",
     "and I have Exhibit 3 my screenshot of the thermostat",
   ])("still asks when the number is another document's: %s", (rest) => expect(asksAfter(rest)).toBe(true));
+});
+
+describe('the day is one sentence earlier: "I texted her that morning." (SB-164)', () => {
+  const HEAT = "My heat stopped working on November 3, 2026.";
+  // The model points at the sentence about telling the landlord, and at nothing else.
+  const hears = { "When did the problem start": /stopped working/, "When did you first tell the landlord": /I texted/ };
+  const asksOf = async (opening: string, facts = heat) => {
+    const { asked } = await play(facts, model({ hears }).deps, says(opening));
+    return { told: asked("told_landlord"), exhibit: asked("told_exhibit") };
+  };
+
+  it("doesn't ask when again", async () => {
+    const end = "It came back on December 14, 2026.";
+    expect(await asksOf(`${HEAT} I texted the property manager that morning. That's Exhibit 1. ${end}`)).toEqual({ told: 0, exhibit: 0 });
+    expect(await asksOf(`${HEAT} I texted the property manager that morning. ${end}`)).toEqual({ told: 0, exhibit: 1 });
+  });
+
+  it("still asks when the day isn't right before it, in the same answer", async () => {
+    const TOLD = "I texted the property manager that morning. That's Exhibit 1.";
+    expect(await asksOf(`My heat stopped working. ${TOLD}`)).toEqual({ told: 1, exhibit: 0 });
+    expect(await asksOf(`${HEAT} It was freezing. ${TOLD}`)).toEqual({ told: 1, exhibit: 0 });
+    // The date is in the answer before, and the adjudicator has asked something else since.
+    const more = { "t6.applicant.why_filed": HEAT, "t6.applicant.problem": TOLD };
+    expect((await play(heat, model({ hears }).deps, says("", more))).asked("told_landlord")).toBe(1);
+  });
+
+  it.each([
+    ["I texted her that morning.", "I texted her on November 3, 2026."],
+    ["That same day I called the office.", "on November 3, 2026 I called the office."],
+    ["The same evening, I emailed them.", "on November 3, 2026, I emailed them."],
+    ["Same day I texted him.", "on November 3, 2026 I texted him."],
+    ["I wrote to them on that very night.", "I wrote to them on November 3, 2026."],
+  ])("puts the date in: %s", (sentence, dated) => expect(withDayBefore(sentence, HEAT)).toBe(dated));
+
+  it.each([
+    ["I texted her the next day.", HEAT],
+    ["I texted her that week.", HEAT],
+    ["I texted her in the morning.", HEAT],
+    ["I texted her that morning.", "My heat stopped working in November."],
+    ["I texted her that morning.", "It stopped on November 3 and came back on December 14."],
+    ["On November 5 I texted her that I had no heat that morning.", HEAT],
+  ])("leaves the words alone: %s (after: %s)", (sentence, before) => expect(withDayBefore(sentence, before)).toBe(sentence));
 });
 
 describe("code has the last word", () => {
