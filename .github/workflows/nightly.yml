@@ -5,8 +5,8 @@
 # wrong, so the 3 AM nightly Lambda asks the AI itself and emails us the reason (SB-157,
 # api/src/nightly.ts). The walk is guest only and marks its score and survey calls as a check, so it
 # never counts as real use. A failure turns the run red, and GitHub emails the person who last changed
-# this schedule. It runs at 3:10 AM Toronto, just after the nightly Lambda, so the backend wakes once a
-# night, not twice.
+# this schedule. It's scheduled for 3:10 AM Toronto, just after the nightly Lambda, but GitHub has
+# started it between 9 AM and 1 PM so far. It still catches a problem within a day.
 name: Nightly live check
 
 on:
