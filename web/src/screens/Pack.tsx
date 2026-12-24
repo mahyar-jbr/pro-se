@@ -5,7 +5,8 @@
  * the left. Focus moves to the new page, and with reduced motion the page changes at once. On a
  * laptop the binder lies open: the cover on the left, its index the way in, and the section on the
  * right, with Download PDF and Print above it, in view as the page opens. While the PDF is made, the
- * page edges riffle; when it's ready, a slip by the button says so.
+ * page edges riffle; when it's ready, a slip by the button says so. Coming back to the pack by the
+ * browser's Back or Forward, it lies open where you left it; opened from a link, it starts at the cover.
  * Printed, every page comes out in order, with no tabs and no turning.
  */
 import { useEffect, useRef, useState, type AnimationEvent, type KeyboardEvent, type ReactNode, type SubmitEvent } from "react";
@@ -23,7 +24,7 @@ import { ActionBar, AppBar, Masthead } from "../components/frame";
 import { TextField } from "../components/fields";
 import { Loading, Notice } from "../components/notices";
 import { useWide } from "../components/useWide";
-import { usePageTitle } from "../components/newPage";
+import { usePageTitle, useReturnOpen, useReturnPlace } from "../components/newPage";
 
 const MAX_NOTES = 2000;
 
@@ -57,6 +58,7 @@ export function Pack() {
   usePageTitle("Hearing pack");
   const { id: caseId = "" } = useParams();
   const { state, reload, replace } = useCase(caseId);
+  useReturnPlace(state.status !== "loading");
   const isSample = loadGuest()?.sampleCaseId === caseId;
   const wide = useWide();
   const [notes, setNotes] = useState<string | null>(null);
@@ -69,7 +71,7 @@ export function Pack() {
   const downloadRef = useRef<HTMLButtonElement>(null);
   const linkRef = useRef<HTMLAnchorElement>(null);
   const errorRef = useRef<HTMLElement>(null);
-  const [at, setAt] = useState<PageId>("cover");
+  const [at, setAt] = useReturnOpen<PageId>("cover");
   /** The page being turned away from, while a turn plays; `back` when the new page returns from the left. */
   const [turn, setTurn] = useState<{ from: PageId; back: boolean } | null>(null);
   const focusTo = useRef<PageId | null>(null);

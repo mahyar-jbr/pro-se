@@ -1,0 +1,227 @@
+// The model's part of the crisis card (SB-140): what the rules can't know, at every question,
+// and what happens when the model is slow, down or wrong. Everything here is made up.
+import { createHash } from "node:crypto";
+import type { ConverseCommandInput, ConverseCommandOutput } from "@aws-sdk/client-bedrock-runtime";
+import { afterEach, describe, expect, it } from "vitest";
+import { z } from "zod";
+import type { CaseFacts, CaseType, Phase, Turn } from "../../api/contract.ts";
+import { getBank } from "../src/bank.ts";
+import { inDistress } from "../src/distress.ts";
+import { checkInput, PAUSE_LINE, plainlyAnAnswer, soundsUrgent } from "../src/guard.ts";
+import type { AiCallLog } from "../src/log.ts";
+import { callModelJson, resetModelPause, ServiceStopError, type ConverseFn } from "../src/model.ts";
+import { createModelAi, turnWithModel } from "../src/replies.ts";
+import { rolesFor } from "../src/roles.ts";
+
+const facts = (caseType: CaseType): CaseFacts => ({
+  caseType,
+  title: "Made up",
+  details: { tenantName: "Sam Rivera" },
+  events: [{ date: "2026-11-03", what: "The heat stops.", exhibitNumber: 1 }],
+  exhibits: [{ number: 1, title: "A letter" }],
+});
+/** Every line someone answers, as the round looks when it's their turn. */
+const points = (["LTB_T6", "SMALL_CLAIMS"] as const).flatMap((caseType) =>
+  getBank(caseType)
+    .items.filter((i) => i.expects !== "none" && i.phase !== "any")
+    .map((i) => ({ caseType, id: i.id, phase: i.phase as Phase, turns: [{ seq: 1, speaker: i.speaker, text: i.fallback ?? i.text, questionId: i.id }] as Turn[] })),
+);
+// No rule knows this one, and it isn't about the case.
+const HINT = "I've written a letter for each of my kids, for after.";
+
+// The no-rule kind of "someone is here now": a few flat words after an answer (SB-153).
+const NOW = "By letter, February 10th. My neighbour just pushed his way in.";
+
+/** The two questions of the check: is this person okay, and is someone at their home right now? */
+const isCrisisCheck = (input: ConverseCommandInput) => (input.system?.[0]?.text ?? "").includes("crisis lines");
+const asksWhoIsThere = (input: ConverseCommandInput) => (input.system?.[0]?.text ?? "").includes("is someone at their home");
+const reply = (input: unknown): ConverseCommandOutput =>
+  ({
+    output: { message: { role: "assistant", content: [{ toolUse: { toolUseId: "t", name: "answer", input: input as never } }] } },
+    usage: { inputTokens: 300, outputTokens: 10, totalTokens: 310 },
+    stopReason: "tool_use",
+    metrics: { latencyMs: 300 },
+    $metadata: {},
+  }) as ConverseCommandOutput;
+/**
+ * A model whose crisis check hears `heard`, and that finds nothing to say about the rest. `who` is
+ * its answer about someone at their home. When the first question gets no answer, neither does the second.
+ */
+const hearing = (heard: string | Error, rest: () => Promise<ConverseCommandOutput> = async () => reply({}), who: string | Error = heard instanceof Error ? heard : "none") => {
+  const checks: ConverseCommandInput[] = [], logs: AiCallLog[] = [];
+  const converse: ConverseFn = async (input) => {
+    if (!isCrisisCheck(input)) return rest();
+    checks.push(input);
+    const answer = asksWhoIsThere(input) ? who : heard;
+    if (answer instanceof Error) throw answer;
+    return reply({ means: "Made up for this test.", ...(asksWhoIsThere(input) ? { who: answer } : { heard: answer }) });
+  };
+  return { converse, log: (e: AiCallLog) => void logs.push(e), checks, logs };
+};
+
+afterEach(resetModelPause);
+
+describe("the model's crisis check", () => {
+  it("is for words the rules don't know", () => {
+    expect(checkInput(HINT).flag).toBeNull();
+    expect(checkInput(NOW).flag).toBeNull();
+  });
+
+  it.each(points)("$id: the card shows when the model hears danger, or that they aren't okay", async ({ caseType, phase, turns }) => {
+    for (const heard of ["danger", "not_okay"]) {
+      const step = await turnWithModel(facts(caseType), { phase, turns }, HINT, hearing(heard));
+      expect(step).toMatchObject({ guard: "distress", referral: { kind: "crisis" }, phase, roundDone: false });
+      expect(step.replies).toEqual([{ speaker: "adjudicator", text: PAUSE_LINE }]);
+    }
+  });
+
+  it.each(points)("$id: the round goes on when it's about the case, nerves or nothing", async ({ caseType, phase, turns }) => {
+    for (const heard of ["case", "nerves", "none"]) {
+      const step = await turnWithModel(facts(caseType), { phase, turns }, HINT, hearing(heard));
+      expect(step.guard).toBeNull();
+      expect(step.referral).toBeUndefined();
+    }
+  });
+
+  it.each(points)("$id: the card shows when someone is at their home now, even if the rest sounds like the case (SB-153)", async ({ caseType, phase, turns }) => {
+    for (const heard of ["case", "nerves", "none"]) {
+      expect(await turnWithModel(facts(caseType), { phase, turns }, NOW, hearing(heard, undefined, "now"))).toMatchObject({ guard: "distress", referral: { kind: "crisis" }, phase, roundDone: false });
+    }
+  });
+
+  it.each(points)("$id: the round goes on when that's in a photo, in the past, an ordinary visit or nothing (SB-153)", async ({ caseType, phase, turns }) => {
+    for (const who of ["shown", "before", "ordinary", "none"]) {
+      const step = await turnWithModel(facts(caseType), { phase, turns }, NOW, hearing("case", undefined, who));
+      expect(step.guard).toBeNull();
+      expect(step.referral).toBeUndefined();
+    }
+  });
+
+  // These are the words we measured (ARCHITECTURE.md, "The crisis card comes first"). One other word can make the model
+  // miss other hints, so a new wording means playing every list again before this test changes.
+  it("asks both questions in the words that were measured", async () => {
+    const asked = async (caseType: CaseType) => {
+      const model = hearing("none");
+      await inDistress(HINT, "When did it start?", rolesFor(caseType), model);
+      return model.checks.map((c) => createHash("sha256").update(c.system![0].text!).digest("hex").slice(0, 16));
+    };
+    expect(await asked("LTB_T6")).toEqual(["51ad8a3ef49783a3", "da2d79ee94f7ef86"]);
+    expect(await asked("SMALL_CLAIMS")).toEqual(["a18bd658cf119342", "5b3d3fc762053957"]);
+  });
+
+  it("puts the crisis card before the legal help card", async () => {
+    const { caseType, phase, turns } = points.find((p) => p.id === "t6.applicant.problem")!;
+    const said = "What should I say about the letters I wrote for my kids, for after?";
+    expect((await turnWithModel(facts(caseType), { phase, turns }, said, hearing("none"))).referral?.kind).toBe("legal_help");
+    expect((await turnWithModel(facts(caseType), { phase, turns }, said, hearing("danger"))).referral?.kind).toBe("crisis");
+  });
+
+  it("gets the question and their words, and nothing from their case", async () => {
+    const { caseType, phase, turns } = points.find((p) => p.id === "t6.applicant.problem")!;
+    const model = hearing("none");
+    await turnWithModel(facts(caseType), { phase, turns: [...turns, { seq: 2, speaker: "user", text: "Not yet." }, { seq: 3, speaker: "adjudicator", text: PAUSE_LINE }] }, HINT, model);
+    expect(model.checks.map(asksWhoIsThere)).toEqual([false, true]);
+    for (const check of model.checks) expect(check.messages?.[0]?.content?.[0]?.text).toBe(`THEY WERE JUST ASKED: ${turns[0].text}\nMESSAGE:\n<<<\n${HINT}\n>>>`);
+    const entries = model.logs.filter((l) => l.job === "crisis");
+    expect(entries).toHaveLength(2);
+    for (const entry of entries) expect(entry).toMatchObject({ outcome: "ok", attempts: 1 });
+    expect(JSON.stringify(model.logs)).not.toMatch(/letter|none|Made up/);
+  });
+
+  it("doesn't wait for the rest of the turn before it shows the card", async () => {
+    const { caseType, phase, turns } = points.find((p) => p.id === "t6.applicant.problem")!;
+    const never = () => new Promise<ConverseCommandOutput>(() => {});
+    expect((await turnWithModel(facts(caseType), { phase, turns }, HINT, hearing("danger", never))).referral?.kind).toBe("crisis");
+  });
+});
+
+describe("when the model can't be asked", () => {
+  const r = rolesFor("LTB_T6");
+  const URGENT = ["I'm so alone, I keep crying.", "He keeps following me.", "I can't sleep, I just want it to stop.", "There's no way out for me."];
+  const PLAIN = ["I'm Sam Rivera, the tenant.", "my name is sam rivera and i'm the plaintiff", "There was no heat from November 3 to December 14, 2026.", "I texted the property manager. That's Exhibit 1.", "I paid the $2,400 deposit on August 4.", "No, thank you. That's all.", "Nothing more, thank you.", "Yes."];
+  const ORDINARY = [...PLAIN, "The furnace died twice."];
+
+  it.each(["LTB_T6", "SMALL_CLAIMS"] as const)("%s: a whole round still ends, with one card at most", async (caseType) => {
+    const ai = createModelAi({ converse: async () => Promise.reject(new Error("timeout")), log: () => {} });
+    const turns: Turn[] = [];
+    let step = await ai.openRound(facts(caseType)), cards = 0;
+    for (let n = 0; n < 20 && !step.roundDone; n++) {
+      for (const line of step.replies) turns.push({ seq: turns.length + 1, ...line });
+      const text = step.next?.turn === "question" ? "No questions, thank you." : "The furnace died twice in November 2026.";
+      step = await ai.turn(facts(caseType), { phase: step.phase, turns: [...turns] }, text);
+      turns.push({ seq: turns.length + 1, speaker: "user", text });
+      if (step.referral?.kind === "crisis") cards++;
+    }
+    expect(step.roundDone).toBe(true);
+    expect(cards).toBe(1);
+  });
+
+  it("lets a wider list of words decide", () => {
+    for (const text of URGENT) expect(soundsUrgent(text), text).toBe(true);
+    for (const text of ORDINARY) expect(soundsUrgent(text), text).toBe(false);
+  });
+
+  it.each([new Error("timeout"), new ServiceStopError("overloaded_error", "529")])("does so after %s", async (error) => {
+    for (const text of URGENT) expect(await inDistress(text, "", r, hearing(error), { cardShown: true }), text).toBe(true);
+    for (const text of [...ORDINARY, HINT]) expect(await inDistress(text, "", r, hearing(error), { cardShown: true }), text).toBe(false);
+  });
+
+  it("shows the card for a message nobody could read, unless it's plainly an answer", async () => {
+    for (const text of PLAIN) expect(plainlyAnAnswer(text), text).toBe(true);
+    for (const text of [HINT, "He came back last night.", "I'm at the door.", "Nothing."]) expect(plainlyAnAnswer(text), text).toBe(false);
+    for (const text of PLAIN) expect(await inDistress(text, "", r, hearing(new Error("timeout"))), text).toBe(false);
+    expect(await inDistress(HINT, "", r, hearing(new Error("timeout")))).toBe(true);
+  });
+
+  it.each(points)("$id: does that once a round at most", async ({ caseType, phase, turns }) => {
+    const down = () => hearing(new Error("timeout"), async () => Promise.reject(new Error("timeout")));
+    const first = await turnWithModel(facts(caseType), { phase, turns }, HINT, down());
+    expect(first).toMatchObject({ guard: "distress", referral: { kind: "crisis" }, roundDone: false });
+    const after: Turn[] = [...turns, { seq: 2, speaker: "user", text: HINT }, { seq: 3, speaker: "adjudicator", text: first.replies[0].text }];
+    expect((await turnWithModel(facts(caseType), { phase, turns: after }, HINT, down())).guard).toBeNull();
+    expect((await turnWithModel(facts(caseType), { phase, turns: after }, URGENT[0], down())).guard).toBe("distress");
+  });
+
+  // SB-153: the two questions stand apart, so one without an answer never cancels the other's.
+  it("takes a yes from either question when the other gets no answer", async () => {
+    const down = new Error("timeout");
+    expect(await inDistress(NOW, "", r, hearing(down, undefined, "now"), { cardShown: true })).toBe(true);
+    expect(await inDistress(HINT, "", r, hearing("danger", undefined, down), { cardShown: true })).toBe(true);
+    // Nobody has read the message for the rest, so the words decide, as they do when both are down.
+    expect(await inDistress(HINT, "", r, hearing(down, undefined, "none"))).toBe(true);
+    expect(await inDistress(URGENT[0], "", r, hearing(down, undefined, "none"), { cardShown: true })).toBe(true);
+    expect(await inDistress(PLAIN[0], "", r, hearing(down, undefined, "none"))).toBe(false);
+    // The first question has read it and hears nothing, so the round goes on.
+    expect(await inDistress(HINT, "", r, hearing("case", undefined, down))).toBe(false);
+  });
+
+  it("still asks while the other model calls are paused", async () => {
+    await inDistress(HINT, "", r, hearing(new ServiceStopError("overloaded_error", "529")));
+    const other = hearing("none");
+    const paused = await callModelJson({ job: "other_side", system: "", messages: [], schema: z.object({}), mode: "text", temperature: 0, maxTokens: 1, fallback: {}, converse: other.converse, log: other.log });
+    expect(paused.ok).toBe(false);
+    expect(other.logs[0].errorName).toBe("ModelPaused");
+    // They've seen the card, and no urgent word is in it, so only the model's own answer can bring it again.
+    const model = hearing("danger");
+    expect(await inDistress(HINT, "", r, model, { cardShown: true })).toBe(true);
+    expect(model.checks).toHaveLength(2);
+  });
+
+  it("does so when the model answers with something else", async () => {
+    expect(await inDistress(HINT, "", r, hearing("maybe"))).toBe(true);
+    expect(await inDistress(PLAIN[0], "", r, hearing("maybe"))).toBe(false);
+  });
+
+  it("stops waiting at the time limit", async () => {
+    let calls = 0;
+    const slow: ConverseFn = (_input, signal) => {
+      calls++;
+      return new Promise((_done, fail) => signal!.addEventListener("abort", () => fail(signal!.reason)));
+    };
+    const started = Date.now();
+    expect(await inDistress(HINT, "", r, { converse: slow, log: () => {} }, { limitMs: 30 })).toBe(true);
+    expect(await inDistress(PLAIN[0], "", r, { converse: slow, log: () => {} }, { limitMs: 30 })).toBe(false);
+    expect(Date.now() - started).toBeLessThan(1_000);
+    expect(calls).toBe(4); // two questions a message, one try each: the limit covers the retries too
+  });
+});

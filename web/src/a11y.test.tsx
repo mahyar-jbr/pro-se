@@ -193,6 +193,18 @@ it("your own case: a file that couldn't be read, with Try again", async () => {
   );
   await screen.findByRole("button", { name: "Try again for exhibit 1" });
   await expectAccessible(view.container);
+  view.unmount();
+
+  // Its own tab, from an old link: there's no file to open
+  const tab = render(
+    <AuthProvider client={auth}>
+      <MemoryRouter initialEntries={[`/cases/${id}/exhibits/1`]}>
+        <App />
+      </MemoryRouter>
+    </AuthProvider>,
+  );
+  await screen.findByRole("button", { name: "Try again" });
+  await expectAccessible(tab.container);
 });
 
 it("before a round: the Rehearse tab, Before you start, and the microphone check", async () => {

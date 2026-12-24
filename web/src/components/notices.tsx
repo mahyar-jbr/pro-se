@@ -87,23 +87,35 @@ export function Notice(props: {
   );
 }
 
-/** Words with an icon after them, kept on the last word's line, so words that wrap never leave the icon alone. */
+/**
+ * Words with an icon after them, kept on the last word's line, so words that wrap never leave the
+ * icon alone. All in one box: side by side in a flex link, the two parts lose the space between them.
+ */
 export function WithIcon(props: { words: string; icon: ReactNode }) {
   const last = props.words.lastIndexOf(" ") + 1;
   return (
-    <>
+    <span>
       {last > 0 && props.words.slice(0, last)}
       <span className="sb-keep">
         {props.words.slice(last)}
         {props.icon}
       </span>
-    </>
+    </span>
   );
 }
 
-/** The crisis line, word for word, with each number to call (9-8-8, 9-1-1) kept whole at the end of a line. */
+/** Words with each number to call (9-8-8, 9-1-1) kept whole at the end of a line. */
+export function CrisisNumbers(props: { children: string }) {
+  return props.children.split(/(\d-\d-\d)/).map((part, i) => (i % 2 === 0 ? part : <span key={i} className="sb-keep">{part}</span>));
+}
+
+/** The crisis line, word for word. */
 export function CrisisWords(props: { text: string }) {
-  return <p>{props.text.split(/(\d-\d-\d)/).map((part, i) => (i % 2 === 0 ? part : <span key={i} className="sb-keep">{part}</span>))}</p>;
+  return (
+    <p>
+      <CrisisNumbers>{props.text}</CrisisNumbers>
+    </p>
+  );
 }
 
 /**

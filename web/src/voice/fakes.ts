@@ -18,6 +18,7 @@ export class FakeRecognition implements RecognitionLike {
   lang = "";
   continuous = false;
   interimResults = false;
+  maxAlternatives = 1;
   processLocally?: boolean;
   onresult: RecognitionLike["onresult"] = null;
   onerror: RecognitionLike["onerror"] = null;
@@ -44,11 +45,11 @@ export class FakeRecognition implements RecognitionLike {
   }
 
   /**
-   * The browser heard more: a newly settled piece (it follows the earlier ones,
-   * like a real browser's results), then words it's still guessing.
+   * The browser heard more: a newly settled piece (it follows the earlier ones, like a real browser's
+   * results), then words it's still guessing. `others` are its other guesses for the settled piece.
    */
-  hear(settled: string | null, guessing = "") {
-    if (settled) this.results = [...this.results, Object.assign([{ transcript: settled }], { isFinal: true })];
+  hear(settled: string | null, guessing = "", others: string[] = []) {
+    if (settled) this.results = [...this.results, Object.assign([settled, ...others].map((transcript) => ({ transcript })), { isFinal: true })];
     const list = [...this.results];
     if (guessing) list.push(Object.assign([{ transcript: guessing }], { isFinal: false }));
     this.onresult?.({ resultIndex: 0, results: list });

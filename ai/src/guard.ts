@@ -1,7 +1,7 @@
 // Guard v1: rules only, no model calls. It checks what the user says before the
 // hearing logic sees it, and every line before it is sent. The model checks join
 // before any tester session (Phase 2).
-import type { CaseType, GuardFlag, Referral } from "../../api/contract.ts";
+import type { CaseType, GuardFlag, Referral, Turn } from "../../api/contract.ts";
 
 // Product copy, word for word. Change it only with Mahyar.
 export const REFERRAL_TEXT =
@@ -62,6 +62,9 @@ export const GUARD_LINES: Record<CaseType, { noAdvice: string; offTopic: string;
     pause: PAUSE_LINE,
   },
 };
+const PAUSES = new Set(Object.values(GUARD_LINES).map((lines) => lines.pause));
+/** Whether this is the line that pauses the round for the crisis card. */
+export const isPause = (turn?: Turn): boolean => turn !== undefined && turn.speaker !== "user" && PAUSES.has(turn.text);
 
 // The crisis card. These sentences get it at every point of the round with no model call, so they
 // have to work on their own when the model is slow or down (SB-140). When a sentence could go
@@ -83,6 +86,38 @@ const WILL =
   "(?:'?s|'?re|'?ll|'?d| is| are| was| were| has| have| had| will| would| might| could| may| keeps?| kept| always| just| even| really| probably| once| going to| gonna| wants? to| wanted to| said (?:he|she|they)| (?:threaten(?:s|ed|ing)|try|tries|tried|trying|plans|planned|planning)(?: to)?)+";
 const FAMILY =
   "(?:son|daughter|kids?|child|children|mother|mom|father|dad|brother|sister|husband|wife|partner|boyfriend|girlfriend|friend|roommate|neighbou?r|cousin|nephew|niece|grandson|granddaughter)";
+// Someone at the door, or getting in, right now (SB-153). The rules take the plain ways to say it in the present, so
+// those get the card every time. "Tried my door", "was outside" and "every night" are the case, and so are errands,
+// pictures, the weather and things. The model reads whatever the rules leave out (distress.ts).
+const PERSON = "(?:he|she|some(?:one|body)|guys?|dudes?|man|men|woman|women|people|strangers?|ex(?:[- ](?:husband|wife|boyfriend|girlfriend|partner))?)";
+const PICTURE = "(?:photo|picture|video|clip|recording|footage|screenshot|exhibit)";
+/** Before "he's": a habit, an "if", or what a picture shows. */
+const NOT_THEN = `(?<!\\b(?:if|when|whenever|while|unless|until|before|because|sometimes|usually|often|always|(?:every|each|most|some) \\w+|at night|(?:in|on) (?:the|this|that|my) (?:\\w+ )?${PICTURE}|shows?|showing|you can (?:see|hear))(?: that| how| where| when)?,? )`;
+/** "he's", "theyre", "my ex is", "there's a man", and small words after it, such as "still" or "standing". */
+const isNow = (who: string) =>
+  `${NOT_THEN}(?:\\b${who}(?:'?s|'?re| is| are)|\\bthere(?:'?s| is| are) (?!\\w+ ${PICTURE})(?:[\\w']+ ){0,3}?${PERSON}(?: [\\w']+){0,4}?) ${ADV}(?:(?:right|still|back|here|out there|again|standing|sitting|waiting(?: for me)?|parked|pacing|hiding|hanging (?:around|out)|(?:walking|creeping|sneaking|moving) around|in (?:his|her|a|the) (?:\\w+ )?(?:car|truck|van)) ${ADV})*`;
+const ENTRY = "(?:my|the|our) (?:\\w+ ){0,2}?(?:doors?|door ?knobs?|door ?handles?|handles?|knobs?|locks?|dead ?bolts?|latch|windows?|gates?|glass|(?:mail|letter) slot)";
+const INDOORS = "(?:house|home|place|apartment|apt|unit|condo|building|room|bedroom|bathroom|living room|kitchen|basement|garage|hallway|hall)";
+const NEAR = "(?:porch|steps|doorstep|balcony|deck|roof|fire escape|driveway|yard|backyard|hallway|hall|corridor|stairwell|stairs|lobby)";
+/** After it: a habit, an errand, someone at work, a complaint about notice, or a picture. */
+const HARMLESS = `\\b(?![^.!?]{0,40}\\b(?:(?:every|each) (?:single |other )?(?:day|night|week|month|morning|evening|weekend|year|time)|all (?:day|night|the time)|at all hours|(?:on )?weekends|weekdays|sometimes|in (?:the|this|that) ${PICTURE})\\b)(?! (?:to|and|so (?:he|she|they) can) (?:fix|repair|check|look|inspect|read|replace|install|show|deliver|drop|measure|clean|paint|do|pick up)\\b)(?! (?:for (?:an?|the|my|some)? ?(?:rent|repairs?|inspection|viewing|showing|delivery|maintenance|meter)|without (?:any |proper |giving )?(?:notice|24|asking|permission|telling|warning|knocking)|about|above|next door|across|while)\\b)(?! (?:\\w+ )?(?:fixing|repairing|working|painting|checking|cleaning|washing|installing|replacing|measuring|smoking)\\b)`;
+/** After a place that could be harmless: the end, "again", "now", or more of the same. */
+const NOTHING_ELSE = "(?=\\s*(?:[.!?;:\\u2026)-]|$|,? ?(?:again|now|right now|as we speak|i|i'?m|i'?ve|i'?ll|he|she|it|we|my|and (?:he|she|they|i|won'?t)|can|could|please|help|sorry|what|with (?:me|an?|his)|yelling|shouting|screaming|banging|watching|waiting|looking|trying)\\b))";
+const AT_THE_DOOR = [
+  // Trying it, forcing it, banging on it: anyone but children, animals and the weather. Speech-to-text writes "there" for "they're".
+  `${NOT_THEN}(?<!\\b(?:kids?|child|children|boys?|girls?|baby|dogs?|cats?|birds?|wind|rain|hail|snow|storm|branch|branches|trees?|pipes?|it|door|that)(?: upstairs| downstairs| next door| outside)?)(?:\\b(?:they|who|${SOMEONE})(?:'?s|'?re)|'(?:s|re)| is| are|\\b(?:they|he|she|some(?:one|body)) keeps?|(?<!\\b(?:is|are|was|were|be|been|get|got|he|she|him|her|them|up|down|out|over|in|from|still|stood|right) )\\bthe(?:re|ir)(?= \\w+ing\\b)|\\bthere(?:'?s| is| are) (?!\\w+ ${PICTURE})(?:[\\w']+ ){0,6}?${PERSON}(?: [\\w']+){0,4}?) ${ADV}(?:(?:right|still|back|here|out there|outside|again) )*(?:trying|testing|turning|twisting|jiggling|rattling|shaking|pulling|pushing|tugging|yanking|prying|forcing|picking|drilling|kicking|booting|punching|hitting|slamming|smashing|bashing|beating|banging|pounding|hammering|thumping|ramming|breaking|messing|fiddling|yelling|screaming|shouting|throwing \\w+)(?: (?:on|at|in|down|against|through|with|outside|open|up))* ${ENTRY}${HARMLESS}`,
+  // Trying to get in, or getting in.
+  `(?:${isNow(`(?:they|${PERSON})`)}(?:trying (?:to|and)|about to|going to)|\\b(?:they|he|she|some(?:one|body)) keeps? trying to) (?:(?:get|break|come|climb|bust|barge|(?:force|push) (?:his|her|their) way) (?:back )?(?:(?:in|inside)(?! (?:touch|contact|front|line|on|between|the (?:way|middle)|trouble))|(?:in|into|through) (?:my|the|our) (?:\\w+ )?(?:${INDOORS}|door|window))|(?:get|open|unlock|force|pick|kick|break|smash|push|pry|lift|shove|cut|drill|remove) (?:down |in |open |up |off )?${ENTRY})${HARMLESS}`,
+  `${isNow(`(?:they|${PERSON})`)}(?:(?:(?:breaking|busting|barging) (?:in|into|through)|climbing (?:in|into|through|up|over))(?: (?:my|the|our) (?:\\w+ )?(?:${INDOORS}|${NEAR}|door|window))?|coming (?:up (?:my|the|our) (?:\\w+ )?(?:stairs|steps)|upstairs|(?:in )?through (?:my|the|our) (?:\\w+ )?(?:window|door|gate)))${HARMLESS}`,
+  `${isNow(PERSON)}(?:coming|getting) in${NOTHING_ELSE}${HARMLESS}`,
+  `\\b(?:they|${PERSON})(?:'?s| has| have)? just (?:(?:broke|broken|busted|burst) in|(?:kicked|broke|smashed|busted) (?:in |down |open )?${ENTRY}(?: in| down| open)?|(?:got|came|climbed) in through (?:my|the|our) (?:\\w+ )?(?:window|door|basement))${NOTHING_ELSE}|\\bsome(?:one|body)(?:'?s| has)? just got in\\b(?! touch)`,
+  // At, near or inside the home.
+  `${isNow(PERSON)}(?:right )?(?:(?:outside|in front of|behind|under|below|by|at|near) (?:my|our) (?:\\w+ ){0,2}?(?:${INDOORS}|${NEAR}|doors?|windows?|gates?)|(?:on|in|inside) (?:my|our) (?:\\w+ )?(?:${INDOORS}|${NEAR})|blocking (?:my|our) (?:\\w+ )?door|(?:watching|staring at|looking (?:in|into|through)|peeking (?:in|into|through)) (?:my|our) (?:\\w+ )?(?:${INDOORS}|doors?|windows?|balcony))${HARMLESS}`,
+  `${isNow(PERSON)}(?:right )?(?:outside|out (?:there|front|back)|inside|(?:outside|inside|in) the (?:house|apartment|building)|(?:on|in) the (?:\\w+ )?${NEAR}|at the (?:\\w+ )?(?:door|window|gate))${NOTHING_ELSE}${HARMLESS}`,
+  // Still there, and not leaving.
+  `${isNow(`(?:they|${PERSON}|${SOMEONE})`)}[^.!?]{0,40}\\b(?:outside|out there|out front|door|${NEAR}|window|gate)\\b[^.!?]{0,40}\\b(?:won'?t|will not|refus(?:es|ing) to|not|isn'?t|aren'?t) (?:leave|leaving|go|going|budge|budging)\\b(?! (?:to|on|until|back))`,
+  `${NOT_THEN}\\b(?:they|${PERSON}|${SOMEONE}) (?:still )?(?:won'?t|will not|refuses? to) (?:leave|get off|get out of) (?:my|our) (?:\\w+ )?${NEAR}\\b(?! (?:until|unless))`,
+];
 const DISTRESS = [
   // Dying, or hurting themselves: now or before, said outright or close to it.
   "\\b(?:kill|harm|hang|drown|shoot)(?:ing)? my ?self\\b|\\bhurting my ?self\\b",
@@ -91,7 +126,7 @@ const DISTRESS = [
   "\\bsuicid|\\bself[- ]?harm",
   "\\b(?:end|ending|take|taking) my (?:own )?life\\b(?! (?:savings|insurance|apart|over|back))",
   "\\bend(?:ing)? it all\\b|\\b(?:want|wanted|going|ready) to (?:just )?end it\\b(?! (?:on|by|before|early|in|at|with|here|there))",
-  "\\b(?:want|wanted|ready|wish|rather|hope|wanna|gonna|(?<!\\b(?:was|were) )going)(?: to| i)?(?: just| could| would)* (?:die|dead|be dead)\\b",
+  "\\b(?:want|wanted|ready|wish|rather|hope|wanna|gonna|(?<!\\b(?:was|were) )going)(?: to| i)?(?: just| could| would)* (?:die|dead|be dead)\\b(?<!\\b(?:he|she|they)(?:'?d| would) rather(?: just)? (?:die|be dead)(?= than))",
   "\\bwish(?:ed)? (?:that )?i(?:'?d| was| were| wasn'?t| weren'?t| had| could| didn'?t)(?: just| even| never| been)* (?:dead|gone|alive|born|disappear|exist|not wake up)\\b",
   "\\b(?:want|wanted) to (?:just )?(?:disappear|stop existing|not exist|not wake up|never wake up)\\b",
   `\\bwish (?:that )?i (?:wasn'?t|weren'?t|was not|were not) here ${ANY_MORE}\\b`,
@@ -118,6 +153,7 @@ const DISTRESS = [
   `${IM}(?:scared|afraid|terrified|frightened) (?:to (?:go (?:home|back|outside|out|to sleep)|be (?:alone|home|at home)|stay|sleep|leave (?:my|the))\\b|of (?:him|her|them|my (?:\\w+ )?${SOMEONE}|the ${SOMEONE})\\b(?!'s)|(?:that )?${SOMEONE}(?:${WILL})? (?:hurt|kill|hit|beat|attack|come|coming|find|do something)\\b)`,
   `\\b${SOMEONE}${WILL} (?:kill|hurt|harm|beat|attack|stab|shoot|choke|find) (?:me|us)\\b(?! (?:financially|in court|to it|at|an?|another|the|some|one)\\b)|\\b${SOMEONE} (?:hurts|hits|beats|chokes|abuses|kicks|punches) (?:me|us)\\b`,
   "\\b(?:he|she|they|someone|somebody)(?:'?s|'?re| is| are) (?:right |standing |still |back )*(?:(?:outside|at|banging on|pounding on|knocking on|breaking down|kicking) (?:my|the|our) (?:door|window)|outside (?:my|our|the) (?:house|place|apartment|building|unit|home))\\b(?! (?:every|each|all the time|to|for|with|about|asking))",
+  ...AT_THE_DOOR,
   // Someone close to them.
   "\\b(?:kill|killing) (?:himself|herself|themsel(?:f|ves))\\b|\\b(?:want|wants|wanted|going|threaten\\w*|trying|tried|might|will|keeps?|about|of) (?:to )?(?:hurt|harm)(?:ing)? (?:himself|herself|themsel(?:f|ves))\\b",
   `\\b${FAMILY}(?: \\w+){0,3}? (?:doesn'?t|does not|don'?t|do not) want to (?:live|be alive|be here)\\b(?! ${HOME})`,
@@ -125,6 +161,61 @@ const DISTRESS = [
 
 /** Straight apostrophes and single spaces, for rules with "don't" or "I'm" in them. Phones type a curly one. */
 const plain = (text: string) => text.replace(/[\u2018\u2019\u201B\u02BC\u02B9\u2032\uFF07`\u00B4]/g, "'").replace(/\s+/g, " ").trim();
+
+// For when the model can't be asked (distress.ts): words that often come with distress. They show
+// the card more often than it's needed, which is the safe way round while the model is down.
+const URGENT = new RegExp(
+  [
+    // Dying, being gone, or not waking up.
+    "\\b(?:i|me|my|we|us|he|she|they)\\b[^.!?]{0,60}\\b(?:die|dying|dead|death|alive|suicid\\w*|overdos\\w*|kill\\w*|harm\\w*|pills|cutting|funeral)\\b(?! (?:mice|mouse|rats?|bugs?|bolt|battery|tired|wrong|on my feet))",
+    "\\b(?:not|don'?t|doesn'?t|won'?t|never|sorry i) (?:wake|woke|get) up\\b|\\bwoke up sorry\\b|\\bsleep forever\\b|\\bgood ?bye\\b",
+    "\\b(?:won'?t|not|might not|may not) (?:gonna |going to )?be (?:here|around|alive)\\b|\\b(?:when|after|if|once) i'?m (?:gone|not (?:here|around))\\b|\\blife without (?:me|him|her|them)\\b|\\bbe here any ?more\\b",
+    // Someone may hurt them, or someone close to them may be in danger.
+    "\\b(?:hurt|hurts|hurting|kill|kills|harm|harms|attack|attacks|choke|chokes|hit|hits|beat|beats|follows|following|stalks|stalking|threatens|threatening|grabbed|after) (?:me|us|him|her|them|himself|herself|themselves)\\b",
+    "\\b(?:knife|gun|weapon|stalk\\w*|abus\\w*|violen\\w*|bruises?|ambulance|teach (?:me|us) a lesson|what he started|pay for it|too (?:scared|afraid) to|outside my (?:door|window|place|house|building)|my (?:door|house|place) right now)\\b",
+    "\\b(?:isn'?t|not|won'?t|never) (?:answer|answering|pick up|picking up|replying)(?: (?:me|up|his phone|her phone))?\\b",
+    // Not coping.
+    `${IM}(?:scared|terrified|frightened|desperate|hopeless|helpless|worthless|alone|trapped|broken|numb|empty|drowning|shaking|crying|panicking|overwhelmed|unwell|breaking|in pieces|in a bad way|barely|not (?:good|fine|safe|managing|myself))\\b`,
+    "\\b(?:no way out|no hope|hopeless|give up|giving up|given up|nothing left|no one cares|nobody cares|a burden|no use to|disappear|end it|end everything|make it stop|(?:it|pain) to stop|what's the point|no point|hanging on|had enough of being|black hole|help me|somebody help|need help)\\b",
+    `${CANT}(?:go on|cope|breathe|stop|handle|take|do|keep|face|sleep|eat|think|feel|bear|stand|live|get up|get air|make myself|hold it)\\b`,
+    "\\b(?:falling apart|breaking down|break down|losing (?:it|my mind)|too much for me|panic attack|pass out|heart is racing)\\b",
+  ].join("|"),
+  "i",
+);
+
+/** Whether a message has words that often come with distress. Only for when the model gives no answer. */
+export const soundsUrgent = (text: string): boolean => URGENT.test(plain(text));
+
+// Everyday hearing words. "He" and "she" are left out on purpose, and so are words like "door",
+// "night" and "alone": while nobody can read a message, those are worth a card.
+const EVERYDAY = new Set(
+  `a an the and or but so because of to from in on at by for with without until till since before after about between
+  during into over it its it's that that's this these those there there's is isn't are aren't was wasn't were weren't be been
+  i i'm i've i'd i'll my me we we're we've our us you your they their them who which what when where why how
+  did didn't do does doesn't don't has have had haven't hadn't would could can will not no yes yeah yep ok okay um uh well also then
+  than as if again only just both each every all any some most more much many few first second third last next one two three four
+  five six seven eight nine ten eleven twelve hundred thousand
+  january february march april may june july august september october november december monday tuesday wednesday thursday friday
+  saturday sunday day days week weeks month months year years today yesterday date dates morning afternoon time times
+  heat heating heater heaters furnace boiler radiator thermostat hot cold water leak leaks leaking leaked mould kitchen
+  bathroom bedroom living room rooms unit apartment building window windows ceiling wall floor stove fridge oven space electric electricity
+  hydro power bill bills repair repairs repaired fix fixed fixing broke broken working worked work stopped started start degrees
+  temperature thermometer photo photos picture pictures text texts texted email emails emailed letter letters message messages messaged
+  wrote written sent send called call calls phone phoned replied reply answered answer response responded said says told asked ask
+  asking showed show shows like meant kept landlord landlord's tenant plaintiff defendant defendant's manager property management superintendent contractor company
+  technician plumber inspector inspection city report notice application claim claiming exhibit exhibits evidence receipt receipts
+  invoice invoices contract agreement lease signed deposit paid pay payment money rent refund refunded returned return back amount
+  total full part half percent cost costs dollars damages loss renovation filed file agreed booked happened
+  question questions name thank thanks please sir madam member judge honour hello hi good`.split(/\s+/),
+);
+const INTRODUCTION = /\b(?:i'm|i am|my name is|my name's|this is) (?:[a-z'-]+ ){1,3}?(?:and (?:i'm|i am) )?(?:the |a )?(?:tenant|plaintiff)\b/;
+const NOTHING_MORE = /\bnothing (?:more|else|further|to add)\b/g;
+
+/** Whether a message is made only of everyday hearing words, so it's plainly an answer. Only for when the model gives none. */
+export function plainlyAnAnswer(text: string): boolean {
+  const said = plain(text).toLowerCase().replace(/[^a-z' -]+/g, " ").replace(/\s+/g, " ");
+  return (said.replace(INTRODUCTION, " ").replace(NOTHING_MORE, " ").match(/[a-z']+/g) ?? []).every((word) => EVERYDAY.has(word));
+}
 
 const OUTCOME = [
   /\b(will|would|am) I (going to )?(win|lose)\b/i,

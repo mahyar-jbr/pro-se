@@ -26,7 +26,7 @@ export type EvidenceObject = { key: string; contentType: UploadType; sizeBytes: 
 export type EvidenceStorage = {
   upload(file: EvidenceObject, seconds: number): Promise<UploadUrlRes["upload"]>;
   read(file: EvidenceObject): Promise<Uint8Array>;
-  download(key: string, filename: string, seconds: number): Promise<string>;
+  download(key: string, type: UploadType, filename: string, seconds: number): Promise<string>;
 };
 
 export class EvidenceFileError extends Error {
@@ -78,9 +78,11 @@ export function createEvidenceStorage(bucket: string, client = new S3Client({ ma
         got.Body.destroy();
       }
     },
-    download: (key, filename, seconds) => getSignedUrl(client, new GetObjectCommand({
-      Bucket: bucket, Key: key, ResponseContentDisposition: `attachment; filename="${filename}"`,
-      ResponseContentType: "application/octet-stream", ResponseCacheControl: "no-store",
+    // The file opens in the browser. S3 answers with the type given here, one of our four photo and PDF types, whatever
+    // the object says, so an uploaded file can never open as a web page.
+    download: (key, type, filename, seconds) => getSignedUrl(client, new GetObjectCommand({
+      Bucket: bucket, Key: key, ResponseContentDisposition: `inline; filename="${filename}"`,
+      ResponseContentType: type, ResponseCacheControl: "no-store",
     }), { expiresIn: seconds }),
   };
 }

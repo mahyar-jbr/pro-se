@@ -16,6 +16,7 @@ import { loadCastArt } from "./cast";
 import { Button } from "./Button";
 import { AppBar, Masthead } from "./frame";
 import { Plate } from "./Plate";
+import { useWide } from "./useWide";
 
 const MODE_KEY = "shadowbox.answerMode";
 
@@ -135,11 +136,10 @@ function MicScene(props: { scene: "idle" | "listen" | "heard" | "off"; voice: bo
   return (
     <div className={`sb-micscene sb-micscene--${props.scene}${props.voice ? " sb-micscene--voice" : ""}`} aria-hidden="true">
       <Plate
-        sources={[{ media: "(min-width: 960px)", srcSet: "/art/scenes/mic-desk-wide-1200.webp 1200w, /art/scenes/mic-desk-wide-2400.webp 2400w", sizes: "960px", width: 1200, height: 622 }]}
         className="sb-micscene__art"
         src="/art/scenes/mic-desk-phone-750.webp"
         srcSet="/art/scenes/mic-desk-phone-750.webp 750w, /art/scenes/mic-desk-phone-1500.webp 1500w"
-        sizes="100vw"
+        sizes="(min-width: 960px) 630px, 100vw"
         width={750}
         height={500}
         decoding="async"
@@ -158,7 +158,8 @@ function MicScene(props: { scene: "idle" | "listen" | "heard" | "off"; voice: bo
  * The microphone check, a sound check at your table: why, then the browser's own prompt, then the
  * person's own words on a taped slip, in their blue. Where the browser can fetch on-device speech,
  * a switch keeps it on the device. When nothing is heard, the mic is blocked or the browser can't
- * listen, it stays calm and offers typing. The scene sits on the cover, under the way back.
+ * listen, it stays calm and offers typing. On a phone the scene sits on the cover, under the way back;
+ * on a laptop the binder lies open, the words on the left page and the scene on the right.
  */
 export function MicCheck(props: { back: { label: string; to: string }; onDone: (mode: AnswerMode) => void }) {
   const [state, setState] = useState<CheckState>(() => (canListen() ? "ask" : "unsupported"));
@@ -177,6 +178,7 @@ export function MicCheck(props: { back: { label: string; to: string }; onDone: (
   const heardAny = useRef(false);
   const settle = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const statusRef = useRef<HTMLParagraphElement>(null);
+  const wide = useWide();
   const switchId = useId();
   const hintId = useId();
 
@@ -217,6 +219,12 @@ export function MicCheck(props: { back: { label: string; to: string }; onDone: (
     heardAny.current = false;
     setWords({ settled: "", guessing: "" });
     setBeat("");
+    const heard = () => setState((s) => (s === "check" || s === "silent" ? "heard" : s));
+    // The bars lie down. Words that came count as heard, settled or not: some browsers settle them late, or never.
+    const quiet = () => {
+      setVoice(false);
+      if (heardAny.current) heard();
+    };
     const l = new Listener({
       onDevice: onDevice === "available" && keep,
       onText: (settled, guessing) => {
@@ -227,8 +235,8 @@ export function MicCheck(props: { back: { label: string; to: string }; onDone: (
         setBeat((b) => (b === "a" ? "b" : "a"));
         setVoice(true);
         clearTimeout(settle.current);
-        settle.current = setTimeout(() => setVoice(false), 900);
-        if (settled.trim()) setState((s) => (s === "check" || s === "silent" ? "heard" : s));
+        settle.current = setTimeout(quiet, 900);
+        if (settled.trim()) heard();
       },
       onProblem: (code) => {
         const found = listenProblem(code);
@@ -240,7 +248,7 @@ export function MicCheck(props: { back: { label: string; to: string }; onDone: (
         if (event === "start") setVoice(true);
         if (event === "end") {
           clearTimeout(settle.current);
-          setVoice(false);
+          quiet();
         }
       },
     });
@@ -277,121 +285,132 @@ export function MicCheck(props: { back: { label: string; to: string }; onDone: (
   );
 
   const scene = state === "ask" ? "idle" : state === "check" ? "listen" : state === "heard" ? "heard" : "off";
-  const cover = (
-    <Masthead bar={<AppBar back={props.back} />}>
-      <MicScene scene={scene} voice={listening && voice} beat={listening ? beat : ""} />
-    </Masthead>
-  );
+  const picture = <MicScene scene={scene} voice={listening && voice} beat={listening ? beat : ""} />;
+  /** A phone reads down from the cover. A laptop opens the binder, with the words where Before you start had them. */
+  const layout = (words: ReactNode) =>
+    wide ? (
+      <>
+        <Masthead bar={<AppBar back={props.back} />} />
+        <div className="page binder-spread">
+          <div className="binder-spread__page binder-spread__page--left sb-miccheck">{words}</div>
+          <div className="binder-spread__page binder-spread__page--right">{picture}</div>
+          <span className="sb-rings binder-spread__rings" aria-hidden="true">
+            <i />
+            <i />
+            <i />
+          </span>
+        </div>
+      </>
+    ) : (
+      <>
+        <Masthead bar={<AppBar back={props.back} />}>{picture}</Masthead>
+        <div className="page sb-miccheck">{words}</div>
+      </>
+    );
 
   if (state === "ask") {
     const switchOn = keep && (onDevice === "downloading" || onDevice === "available");
-    return (
+    return layout(
       <>
-        {cover}
-        <div className="page sb-miccheck">
-          <h1 className="sb-miccheck__title">Check your microphone</h1>
-          <p className="sb-miccheck__lead">{VOICE_NOTICE}</p>
-          {offered ? (
-            <div className="sb-switchrow">
-              <label className="sb-switchrow__label" htmlFor={switchId}>
-                Keep my speech on this device
-              </label>
-              {switchOn && (
-                <p className="sb-switchrow__hint" id={hintId}>
-                  This browser turns your speech into text on this device.
-                </p>
-              )}
-              <input
-                id={switchId}
-                className="sb-switch"
-                type="checkbox"
-                role="switch"
-                checked={switchOn}
-                disabled={onDevice === "downloading"}
-                aria-describedby={switchOn ? hintId : undefined}
-                onChange={(e) => void choose(e.target.checked)}
-              />
-            </div>
-          ) : (
-            onDevice === "available" && <p className="sb-miccheck__fine">This browser turns your speech into text on this device.</p>
-          )}
-          <p className="sb-lockline">
-            <Lock className="sb-icon" aria-hidden="true" />
-            <span>{PRODUCT_NAME} only gets the words, never a recording.</span>
-          </p>
-          <div className="sb-miccheck__actions">
-            <Button size="lg" full icon={<Mic className="sb-icon" />} onClick={allow}>
-              Turn on the microphone
-            </Button>
-            <p className="sb-miccheck__fine">Your browser will ask to use the microphone next.</p>
-            {typeInstead("quiet")}
+        <h1 className="sb-miccheck__title">Check your microphone</h1>
+        <p className="sb-miccheck__lead">{VOICE_NOTICE}</p>
+        {offered ? (
+          <div className="sb-switchrow">
+            <label className="sb-switchrow__label" htmlFor={switchId}>
+              Keep my speech on this device
+            </label>
+            {switchOn && (
+              <p className="sb-switchrow__hint" id={hintId}>
+                This browser turns your speech into text on this device.
+              </p>
+            )}
+            <input
+              id={switchId}
+              className="sb-switch"
+              type="checkbox"
+              role="switch"
+              checked={switchOn}
+              disabled={onDevice === "downloading"}
+              aria-describedby={switchOn ? hintId : undefined}
+              onChange={(e) => void choose(e.target.checked)}
+            />
           </div>
+        ) : (
+          onDevice === "available" && <p className="sb-miccheck__fine">This browser turns your speech into text on this device.</p>
+        )}
+        <p className="sb-lockline">
+          <Lock className="sb-icon" aria-hidden="true" />
+          <span>{PRODUCT_NAME} only gets the words, never a recording.</span>
+        </p>
+        <div className="sb-miccheck__actions">
+          <Button size="lg" full icon={<Mic className="sb-icon" />} onClick={allow}>
+            Turn on the microphone
+          </Button>
+          <p className="sb-miccheck__fine">Your browser will ask to use the microphone next.</p>
+          {typeInstead("quiet")}
         </div>
-      </>
+      </>,
     );
   }
 
   const slip = state === "check" || state === "silent" || state === "heard";
-  return (
+  return layout(
     <>
-      {cover}
-      <div className={`page sb-miccheck sb-miccheck--${state}`}>
-        <h1 className="sb-visually-hidden">Check your microphone</h1>
-        <p className={slip ? "sb-miccheck__status" : "sb-miccheck__status sb-miccheck__status--long"} role="status" tabIndex={-1} ref={statusRef}>
-          {state === "check" && (
-            <>
-              Waiting to hear you
-              <small>Say a sentence out loud, like your name and your unit number.</small>
-            </>
-          )}
-          {state === "silent" && "Still nothing. Check the mic isn't muted, or type instead."}
-          {state === "heard" && "We can hear you."}
-          {state === "denied" &&
-            "That's fine. You can type your answers, and your score works the same way. To speak later, allow the microphone for this site in your browser's settings, then try again."}
-          {state === "unsupported" &&
-            `Speaking doesn't work in this browser. You can type your answers, and your score works the same way. To speak, open ${PRODUCT_NAME} in Chrome or Safari.`}
-        </p>
-        {slip && (
-          // What the mic heard, on a taped slip of paper in your blue
-          <div className="sb-slip">
-            {words.settled || words.guessing ? (
-              <p className="sb-slip__words" aria-live="polite">
-                {words.settled}
-                {words.guessing && <span className="sb-slip__guess">{(words.settled ? " " : "") + words.guessing}</span>}
-              </p>
-            ) : (
-              <p className="sb-slip__words sb-slip__words--empty">Your words will show here.</p>
-            )}
-          </div>
+      <h1 className="sb-visually-hidden">Check your microphone</h1>
+      <p className={slip ? "sb-miccheck__status" : "sb-miccheck__status sb-miccheck__status--long"} role="status" tabIndex={-1} ref={statusRef}>
+        {state === "check" && (
+          <>
+            Waiting to hear you
+            <small>Say a sentence out loud, like your name and your unit number.</small>
+          </>
         )}
-        {listening && (state === "check" || state === "heard") && <p className="sb-miccheck__fine">Listening… Nothing from this check is saved.</p>}
-        <div className="sb-miccheck__actions">
-          {state === "check" && typeInstead("quiet")}
-          {state === "silent" && (
-            <>
-              <Button size="lg" full icon={<RotateCcw className="sb-icon" />} onClick={allow}>
-                Try the microphone again
-              </Button>
-              {typeInstead("secondary")}
-            </>
-          )}
-          {state === "heard" && (
-            <Button size="lg" full onClick={() => finish("voice")}>
-              Sounds good
-            </Button>
-          )}
-          {(state === "denied" || state === "unsupported") && (
-            <Button size="lg" full icon={<Keyboard className="sb-icon" />} onClick={() => finish("typed")}>
-              Type my answers
-            </Button>
-          )}
-          {state === "denied" && (
-            <Button variant="quiet" icon={<RotateCcw className="sb-icon" />} onClick={allow}>
-              Try the microphone again
-            </Button>
+        {state === "silent" && "Still nothing. Check the mic isn't muted, or type instead."}
+        {state === "heard" && "We can hear you."}
+        {state === "denied" &&
+          "That's fine. You can type your answers, and your score works the same way. To speak later, allow the microphone for this site in your browser's settings, then try again."}
+        {state === "unsupported" &&
+          `Speaking doesn't work in this browser. You can type your answers, and your score works the same way. To speak, open ${PRODUCT_NAME} in Chrome or Safari.`}
+      </p>
+      {slip && (
+        // What the mic heard, on a taped slip of paper in your blue
+        <div className="sb-slip">
+          {words.settled || words.guessing ? (
+            <p className="sb-slip__words" aria-live="polite">
+              {words.settled}
+              {words.guessing && <span className="sb-slip__guess">{(words.settled ? " " : "") + words.guessing}</span>}
+            </p>
+          ) : (
+            <p className="sb-slip__words sb-slip__words--empty">Your words will show here.</p>
           )}
         </div>
+      )}
+      {listening && (state === "check" || state === "heard") && <p className="sb-miccheck__fine">Listening… Nothing from this check is saved.</p>}
+      <div className="sb-miccheck__actions">
+        {state === "check" && typeInstead("quiet")}
+        {state === "silent" && (
+          <>
+            <Button size="lg" full icon={<RotateCcw className="sb-icon" />} onClick={allow}>
+              Try the microphone again
+            </Button>
+            {typeInstead("secondary")}
+          </>
+        )}
+        {state === "heard" && (
+          <Button size="lg" full onClick={() => finish("voice")}>
+            Sounds good
+          </Button>
+        )}
+        {(state === "denied" || state === "unsupported") && (
+          <Button size="lg" full icon={<Keyboard className="sb-icon" />} onClick={() => finish("typed")}>
+            Type my answers
+          </Button>
+        )}
+        {state === "denied" && (
+          <Button variant="quiet" icon={<RotateCcw className="sb-icon" />} onClick={allow}>
+            Try the microphone again
+          </Button>
+        )}
       </div>
-    </>
+    </>,
   );
 }
