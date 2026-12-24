@@ -252,12 +252,18 @@ export function hasDate(said: string[], i: number): boolean {
 }
 
 // Ways of telling someone that leave something to show, by kind.
-const IN_WRITING = [
+const PICTURE = /\b(?:photos?|pictures?|screenshots?)\b/i;
+const IN_WORDS = [
   /\b(?:text(?:s|ed|ing)?|messag(?:e|es|ed|ing)|sms)\b/i,
   /\be-?mail(?:s|ed|ing)?\b/i,
   /\b(?:letters?|wrote|written|in writing|notes?|notices?|forms?|work orders?|(?:maintenance|repair|online) requests?)\b/i,
-  /\b(?:photos?|pictures?|screenshots?)\b/i,
 ];
+const IN_WRITING = [...IN_WORDS, PICTURE];
+// "I texted them a photo", not "I texted them that morning I took a photo".
+const SENT_A_PICTURE = new RegExp(
+  `\\b(?:sen[dt]|text(?:ed)?|e-?mail(?:ed)?|messaged|gave|showed)\\s+(?:(?!(?:i|we|he|she|they|it)\\b)\\S+\\s+){0,8}?${PICTURE.source}`,
+  "i",
+);
 
 const numbered = (sentence = "") => exhibitNumbers(sentence).length > 0;
 const kindsIn = (sentence: string, kinds: RegExp[]) => kinds.filter((kind) => kind.test(sentence));
@@ -268,10 +274,10 @@ const kindsIn = (sentence: string, kinds: RegExp[]) => kinds.filter((kind) => ki
  * of thing ("The text is Exhibit 1."), but not when the next sentence is about another kind ("I texted
  * them. The photo is Exhibit 3.").
  */
-const givesNumberFor = (said: string[], kind: RegExp, kinds: RegExp[]): boolean =>
+const givesNumberFor = (said: string[], kind: RegExp, kinds: RegExp[], hasNumber = numbered): boolean =>
   said.some((s, i) => {
     const next = said[i + 1] ?? "";
-    return kind.test(s) && (numbered(s) || (numbered(next) && (kind.test(next) || !kindsIn(next, kinds).length)));
+    return kind.test(s) && (hasNumber(s) || (hasNumber(next) && (kind.test(next) || !kindsIn(next, kinds).length)));
   });
 
 // Said out loud, the next thing often follows an exhibit with no full stop between them: "that's Exhibit 1 | I took a
@@ -297,11 +303,28 @@ function cutAfterExhibits(s: string): string[] {
   return [...parts, s.slice(from)];
 }
 
-/** Whether the sentences at `at` tell of something in writing whose exhibit number the person never gave. */
-export function leavesOutExhibit(said: string[], at: number[]): boolean {
-  const kinds = at.flatMap((i) => kindsIn(said[i] ?? "", IN_WRITING));
+// Titles of what the person can't have told anyone with, unless the title also names a message: "Photo of the
+// thermostat" and "Reply from the property manager", but not "Photo of my letter".
+const NOT_A_MESSAGE = /\b(?:photos?|pictures?|videos?|bills?|receipts?|invoices?|repl(?:y|ies)|responses?|inspections?|reports?)\b/i;
+const A_MESSAGE = /\b(?:texts?|messages?|sms|e-?mails?|letters?|notes?|forms?|requests?|screenshots?)\b/i;
+
+/**
+ * Whether the sentences at `at` tell of something in writing whose exhibit number the person never gave. The number of
+ * something else isn't it: "I texted them on November 3. It was 15 degrees inside, Exhibit 3.", a photo (SB-164).
+ */
+export function leavesOutExhibit(said: string[], at: number[], exhibits: { number: number; title: string }[] = []): boolean {
   const apart = said.flatMap(cutAfterExhibits);
-  return kinds.length > 0 && !kinds.some((kind) => givesNumberFor(said, kind, IN_WRITING) || givesNumberFor(apart, kind, IN_WRITING));
+  // Next to a message, a picture is a way of telling them only when it went with it.
+  const told = at.flatMap((i) => cutAfterExhibits(said[i] ?? ""));
+  const messages = told.filter((s) => kindsIn(s, IN_WORDS).length);
+  const kinds = messages.length
+    ? messages.flatMap((s) => [...kindsIn(s, IN_WORDS), ...(SENT_A_PICTURE.test(s) ? [PICTURE] : [])])
+    : told.flatMap((s) => kindsIn(s, IN_WRITING));
+  return kinds.length > 0 && !kinds.some((kind) => {
+    const others = exhibits.filter(({ title }) => NOT_A_MESSAGE.test(title) && !A_MESSAGE.test(title) && !(kind === PICTURE && kind.test(title))).map((e) => e.number);
+    const hasNumber = (s = "") => exhibitNumbers(s).some((n) => !others.includes(n));
+    return givesNumberFor(said, kind, IN_WRITING, hasNumber) || givesNumberFor(apart, kind, IN_WRITING, hasNumber);
+  });
 }
 
 // The documents a person can name, by kind. A screenshot can be of a text or a photo.

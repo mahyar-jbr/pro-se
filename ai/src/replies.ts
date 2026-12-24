@@ -165,7 +165,7 @@ async function findAnswered(bank: Bank, facts: CaseFacts, turns: Turn[], r: Role
     const pointed = [...new Set(at)].filter((n) => texts[n] !== undefined);
     if (!holdsAnswer(q.text, pointed.map((n) => dated[n]).join(" "))) return [];
     const instead = bank.items.find((x) => x.insteadOf === q.id);
-    const ask = instead && facts.exhibits.length && leavesOutExhibit(texts, pointed) ? instead : undefined;
+    const ask = instead && facts.exhibits.length && leavesOutExhibit(texts, pointed, facts.exhibits) ? instead : undefined;
     return [{ id: q.id, ...(ask ? { ask } : {}) }];
   });
 }

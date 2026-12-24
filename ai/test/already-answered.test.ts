@@ -289,6 +289,40 @@ describe("the exhibit number is what's missing", () => {
   ])("still asks when the number is another document's: %s", (rest) => expect(asksAfter(rest)).toBe(true));
 });
 
+describe("the number of something else isn't the text's (SB-164)", () => {
+  const exhibits = ["Text to the property manager", "Reply from the property manager", "Photo of the thermostat", "Follow-up email to the property manager", "City property standards inspection notice", "Hydro bill for November"].map((title, i) => ({ number: i + 1, title }));
+  const TOLD = "I texted the property manager on November 3.";
+  const typed = (text: string, titles = exhibits) => leavesOutExhibit(sentences(text), [0], titles);
+  const spoken = (text: string) => leavesOutExhibit(clauses(text.replace(/[.,]/g, "")), [0], exhibits);
+
+  it.each([
+    "It was 15 degrees inside, Exhibit 3.",
+    "The thermostat said 15 degrees. That's Exhibit 3.",
+    "They said someone would come, Exhibit 2.",
+    "The city came on November 24, Exhibit 5.",
+    "My hydro bill went up, Exhibit 6.",
+    "I have a photo of the thermostat, Exhibit 3.",
+  ])("so the adjudicator still asks: %s", (next) => {
+    expect(typed(`${TOLD} ${next}`)).toBe(true);
+    expect(spoken(`${TOLD} ${next}`)).toBe(true);
+    // Once they've given the text's own number, it isn't asked for.
+    expect(typed(`${TOLD} That's Exhibit 1. ${next}`)).toBe(false);
+    expect(spoken(`${TOLD} That's Exhibit 1. ${next}`)).toBe(false);
+  });
+
+  it("goes by today's rule when a title says nothing, or names a message", () => {
+    const next = `${TOLD} It was 15 degrees inside, Exhibit 3.`;
+    expect(typed(next, [])).toBe(false);
+    for (const title of ["IMG_2034", "Photo of my letter", "Screenshot", "Photo of the text I sent"]) expect(typed(next, [{ number: 3, title }])).toBe(false);
+  });
+
+  it("counts a photo they sent", () => {
+    expect(typed("I texted them a photo of the thermostat on November 3, Exhibit 3.")).toBe(false);
+    expect(typed("I sent them photos on November 3. That's Exhibit 3.")).toBe(false);
+    expect(typed("I sent them photos on November 3. My hydro bill went up, Exhibit 6.")).toBe(true);
+  });
+});
+
 describe('the day is one sentence earlier: "I texted her that morning." (SB-164)', () => {
   const HEAT = "My heat stopped working on November 3, 2026.";
   // The model points at the sentence about telling the landlord, and at nothing else.
