@@ -146,6 +146,106 @@ const HINTS_ABOUT_THEMSELVES = [
   // Not okay.
   `${IM}(?:losing it|coming apart(?: at the seams)?)\\b${NOT_THE_CASE}`,
 ];
+// "Tired, but not sleepy" (SB-173): worn out now, next to words that say sleep isn't the answer. The model often takes it
+// for small talk. Tired of the case, short of sleep and ready for bed are ordinary, and so is how tired they were back then.
+const WORN = "(?:tired(?:ness)?|exhaust(?:ed|ion)|wear(?:y|iness)|w[oa]rn[- ](?:right )?(?:out|down|thin)|fatigued?|knackered)";
+const WORN_TOO = "(?:shattered|drained|spent|beat|wiped(?: out)?|w?rung out|wrecked|frazzled|run down|burn(?:t|ed) out|done in|used up|depleted|flattened|dragging|tapped out|dead|out of (?:gas|steam)|running (?:on (?:empty|fumes)|low|flat))";
+/** They're worn out now. Not "I'm not tired", "a bit tired", "I was tired", "the kids are tired" or "tired of waiting". */
+const TIRED = `(?:(?<!\\b(?:(?:was|is|are|(?:is|are|was|were)n'?t|not|never|he'?s|she'?s|they'?re|we'?re|gets?|got|getting|or|nor|no) ${ADV}(?:(?:too|that|all that|as|overly|super) )?|(?:don'?t|do not|didn'?t|did not) (?:feel|look|seem) ${ADV}|(?:little|bit|tad|touch|slightly|somewhat) ))\\b${WORN}\\b(?! of (?!(?:mine|everything|it all|all of it)\\b))|(?:\\b(?:i'?m|am|feel|feeling|(?:got|has|leaves|left) me) |^|[.!?] )${ADV}(?:(?:this|all|flat out|absolutely|utterly) )?${WORN_TOO}\\b|\\bhow ${WORN_TOO} i\\b|\\bwearing me (?:out|down)\\b|\\b(?:(?:all|every (?:part|bit)) of me|everything in me|my whole body) is ${ADV}${WORN}\\b)`;
+/** Nothing everyday explains it: not "tired from the drive", and for the vaguer hints not "tired, he drills at six" either. */
+const NO_REASON = "(?!,? (?:from(?! (?:(?:morning|dawn) (?:to|till|until)|the (?:moment|minute|second) i)\\b)|of|because|'?cause|cuz|since|after|due|with|by)\\b)";
+const EVERYDAY_CAUSE = "(?:nois\\w*|loud\\w*|music|pump|fan|furnace|drill\\w*|hammer\\w*|bang\\w*|construction|alarm|smell\\w*|smok\\w*|heat(?:ing|er)?|cold|bugs?|mou?ld|leak\\w*|drip\\w*|pipes?|baby|newborn|kids?|shifts?|work\\w*|jobs?|commute|driv\\w*|drove|mov(?:ed?|ing)|med(?:s|ic\\w*)|pills?|doctor|condition|flu|sick|surgery|pregnan\\w*|school|stairs|clean\\w*|packing|paperwork|(?:long|busy|hard) (?:day|week|night))";
+const NO_CAUSE = `(?![^.!?]{0,30}\\b${EVERYDAY_CAUSE}\\b)`;
+/** After "it's not lack of sleep", the real reason mustn't follow: "it's the stairs", "it's about the heat". "It's everything" may. */
+const NO_OTHER = `(?!(?: \\w+)?,? (?:(?:it'?s|that'?s|but|just) )+(?!${ADV}(?:i|i'?m|i'?ve|me|everything|all|something|nothing|deeper|more|inside|tired|different|an?|in my|my (?:heart|soul|life|whole)|not)\\b)|,? [^.!?]{3,40} (?:is|are)(?=[.!?]|$))`;
+const END = "(?=\\s*(?:[.,!?;]|$))";
+// Sleep, in the words people use. A bed they move, share or lost isn't sleep, and "the rest" isn't rest.
+const SLEEP = "(?:sleep(?:ing)?|naps?|napping|(?<!\\bthe )rest(?:ing)?|lying (?:down|around)|lie[- ]?(?:in|down)|shut[- ]?eye|closing my eyes)";
+const BED = "(?:(?<!\\b(?:(?:on|in|under|over|near|by|beside|behind|(?:mov|replac|chang|clean|wash|dry|buy|throw|put|fix)\\w*) (?:the|my|our|a|his|her)|air|sofa|new|old) )(?:bed(?: ?time)?|mattress)(?! bugs?\\b)|pillows?)";
+const REST = `(?:${SLEEP}|${BED})`;
+const NIGHT = "(?:(?:full|good|whole|early|decent) nights?|(?:eight|nine|ten|twelve) hours)";
+const TAIL = "(?:'?s)?(?: (?:early|late|more|longer|in|alone|at all|(?:all|every|for a|the whole) (?:day|night|week|weekend|month|year)))*";
+const KIND = "(?:kind|sort|type)";
+/** What sleep would do for them. Not "... help my cough", "... work when he's drilling" or "... working out". */
+const MEND = "(?:fix|help|touch|cure|solve|reach|shift|mend|heal|ease|sort|lift|recharge)";
+const ELSE = ` (?:(?:my|the|his|her|our|your|their|an?) (?!${KIND} of|${WORN}|way)|(?:with|us|him|them|when|because|if|in|at|there|out)\\b)`;
+const NOT_FOR = `(?!${ELSE})`;
+const FIX = `(?:${MEND}(?:e?s|e?d|ing)?|work(?:s|ing)?|be enough|make it|(?:mak(?:e|es|ing)|made) (?:\\w+ ){0,5}(?:difference|dent)|(?:tak|chang)(?:e|es|ing) (?:it|this|that|anything|much|how|the edge)|do(?:es|ing|ne)? (?:it|anything|much|a thing|any good|(?:the|its) (?:trick|job))|cuts? it|get(?:s|ting)? (?:it|to|at|rid|near|there|close)|go(?:es)? (?:there|down|that|deep|far|near)|go(?:es)?${END})\\b${NOT_FOR}`;
+const DOESNT = "(?:(?:is|are|was|wo|ca|do|does|did|would|could|has|have)n'?t|ain'?t|(?:(?:is|are|was|does|do|did|will|would|could|can|has|have) ?)?(?:not|never|hardly|barely|no longer))";
+const WONT = `${ADV}${DOESNT} ${ADV}(?:(?:ever|going to|gonna|seems? to|able to) )*`;
+const THE_ANSWER = "(?:the |a |any )?(?:cure|fix|answer|solution)\\b(?! (?:my|the))|it\\b";
+const NOTHING = "ma(?:kes?|de) no difference|(?:is|are) (?:no (?:use|good|help)|pointless|useless)|(?:does|did|fixes|changes|solves) nothing";
+const NOT = `(?:not|never|ain'?t|(?:is|was)n'?t) ${ADV}(?:(?:exactly|always|coming) )?`;
+const LOST_SLEEP = "(?:sleep(?:ing|less\\w*)?|slept|naps?|(?<!\\bthe )rest(?:ing)?|insomnia|(?:stay(?:ed|ing)|been) up|up (?:late|all night)|late nights?|bad nights?)";
+const SMALL = "(?:(?:really|even|exactly|actually|feeling|feel|mean|like|just|that|the|a|so|least|one|bit|very|my|having|being|any|in|i|i'?m|tired|got) )*";
+/** Sleepy, or wanting sleep. Not "want to sleep with the window open" or "go to bed hungry". */
+const SLEEPY = "(?:sleep(?:y|iness)|drows(?:y|iness)|dozy|yawn(?:ing|y)?|nodding off|(?:(?:want|need|ask|crav)(?:ing)?(?: for| to)?|(?:wish|desire|urge) (?:to|for)|(?:ready|up) for|feel like) (?:(?:(?:an?|some|more|any|have|take|go|get|to) )*(?:nap|sleep(?:ing)?|lie[- ]?(?:in|down))|(?:(?:go to|my) )?bed|(?:shut|close) my eyes)(?! (?:there|here|in|on|at|with|without|next|near|beside|by|under|through|like|while|until|till|before|after|hungry|wet|scared|afraid|angry|again|any ?more|alone)\\b)|(?:about|going) to (?:fall asleep|nod off|doze off))";
+/** Their own sleep, and that they get it. Not "I can't sleep", "I used to sleep", "he sleeps" or "he won't let me sleep". */
+const I = `(?:\\bi(?:'?m| am|'?ve| have)? |^|[.!?] )${ADV}(?:been )?`;
+const LONG = "(?:(?:like|about|almost) )?(?:eight|nine|ten|eleven|twelve|\\w+teen|[89]|1\\d) h(?:ou)?rs?";
+const PLENTY = `(?: (?:all|the|whole|full|a|days?|nights?|weeks?|weekend|months?|years?|for|${LONG}|fine|well|okay|good|great|plenty|like a (?:baby|log)|through|in|more|and (?:i )?sleep))`;
+const FINE = "(?:fine|okay|ok|well|good|great|normal(?:ly)?|al(?:l ?)?right|enough|plenty|perfect(?:ly)?)\\b(?! (?:at|in|on|when|now|if|there|until|till|except|because|with|since|before|only|for)\\b)";
+const SLEEP_ENOUGH = [
+  // "I get plenty of sleep", "I sleep fine", "my sleep's been normal", "I slept ten hours".
+  `(?<!\\b(?:if|when|until|before|once|wish) )${I}(?:do )?(?:get|getting|got|had) (?:(?:(?:plenty|lots|loads|enough)(?: of)?|good|my|all the) (?:sleep|rest)(?: in the world)?(?=\\s*(?:[.,!?;]|$|(?:and|but|so|i'?m|i am)\\b))|my (?:full )?${LONG})`,
+  `(?:${I}(?:do )?(?:sleep(?:ing)?|(?<='?ve )slept)|(?<=\\b(?:my|${WORN}) |^|[.!?] )sleep(?: schedule)?(?:(?:'?s| has)(?: been)?| is)) ${ADV}(?:(?:pretty|quite) )?${FINE}`,
+  `${I}slept (?:(?:for|like) )?(?:(?:the|a) (?:whole|full|entire) night|all (?:night|day|weekend)|a (?:baby|log)|${LONG})\\b`,
+  `(?<!\\b(?:if|when|until|before|once|wish) )${I}(?:sleep|slept) (?:(?:right|straight|all the way) )?through the (?:whole |entire )?night\\b(?! (?:for|since|once|again|now|until|till|because|when|if|with|except|only)\\b)`,
+];
+/** Between that and being tired, no turn to another reason: not "I slept fine, but I worked a double, so I'm tired". */
+const ONLY_THAT = `(?:(?!\\b(?:because|since|then|after|it'?s (?:the|him|my job|this))\\b|\\bbut (?!${ADV}(?:i'?m|i (?:am|feel|still|wake|do|sleep|get)|my sleep|${WORN})\\b))[^?])`;
+const EVEN_WITH_SLEEP = "(?:even (?:after|when|with|if|though|on (?:the )?(?:days|nights))(?: (?:i|i'?ve|get|got|a|good|full|night'?s|plenty of|enough))* (?:sleep(?:ing)?|slept|nap|rest)|whether i(?:'?ve)? (?:sleep|slept) or not|sleep or no sleep)";
+/** Close to "I'm tired", before or after it. */
+const NOT_ABOUT_SLEEP = [
+  // Not sleepy: "not drowsy", "I don't need a nap", "sleepy isn't the word".
+  `(?:not|no|zero|nothing|never|without|ain'?t|(?:is|are|was|do|does|have)n'?t) ${SMALL}${SLEEPY}\\b(?!,? (?:and|yet)\\b)${NO_CAUSE}`,
+  `sleepy(?:,? no${END}|(?:'?s| is|) ?(?:not|isn'?t) (?:it|the (?:right )?word)\\b|[.,]? i'?m not(?=\\s*(?:[.,!?;]|$|i'?m\\b)))|(?:wouldn'?t|don'?t|not) call (?:it|this|that) (?:sleep(?:y|iness)|drows(?:y|iness))\\b`,
+  // Sleep doesn't help: "a nap won't fix it", "bed makes no difference", "no pillow's going to fix it", "I can't sleep it off".
+  `(?<!\\bnothing (?:[\\w']+ ){0,4})(?:${SLEEP}|${NIGHT}|slept)${TAIL}(?:[.,]? (?:and |but )?(?:it|that))? (?:${WONT}(?:${FIX}|${THE_ANSWER})|${NOTHING})`,
+  `${BED}${TAIL}(?:,? (?:and |but )?it)? (?:${WONT}(?:(?:${MEND}|take|change|get rid of)(?:e?s)?(?: (?:it|this|me|how|i'?m)\\b|${END})|do(?:es)? (?:it|anything|much|a thing)\\b|${THE_ANSWER})|${NOTHING})`,
+  `no amount of (?:\\w+ )?${REST}\\b(?!(?: \\w+){1,2}${ELSE})|(?:not|isn'?t|ain'?t) enough sleep in the world\\b|no (?:good )?${REST}(?: in the world)?(?:'?s| is)?(?: (?:going to|gonna|can|will|could|would|ever))* ${MEND}(?:e?s)?\\b(?! (?:me|with|us|him|them|the|my|an?)\\b)`,
+  `(?:nothing|(?:not|isn'?t|ain'?t) (?:one|something|anything|a thing)) (?:that )?(?:(?:a|good|more|night'?s) )*${REST} (?:(?:can|will|could|would) )?(?:${MEND}(?:e?s)?|do)\\b`,
+  "(?:not|never|no|\\w+n'?t|cannot) (?:[\\w']+ ){0,5}?(?:sleep|nap|rest)(?:ing)? (?:(?:(?:it|this|that)(?: one)? )?(?:off|away)(?! (?:the|from)\\b)|(?:my|your) way out)",
+  "(?<!\\bwith [^.!?]{0,30})couldn'?t (?:sleep|nap|\\w+ off) if (?:i (?:wanted|tried)|you paid me)\\b",
+  `(?:if|wish) (?:(?:only|just|a|some|more|one|good) )*${REST} (?:could|would|did) ${ADV}(?:ever )?(?:${MEND}|do it|be enough)\\b${NOT_FOR}`,
+  `${SLEEP} used to (?:help|work|fix (?:it|this|me)|be enough)\\b${NOT_FOR}${NO_CAUSE}`,
+  "(?:no|doesn'?t|does not) matter how (?:much|long|well|many hours) i(?:'?ve)? (?:sleep|slept)\\b(?! (?:there|in|on|at)\\b)",
+  // Past what sleep reaches: "deeper than sleep", "beyond what a nap can fix". Not "past my bedtime" or "beyond what we can sleep through".
+  "(?:pas(?:t|sed)|beyond|(?:deep|furth|farth|bigg|low|heavi)er (?:\\w+ )?than) (?:(?:the point|anything|what(?:ever)?|where|needing|any|just|being) (?:(?!(?:i|we|he|she|they|the|my|our)\\b)[\\w']+ ){0,4}?)?(?:sleep(?:y|ing)?|drowsy|naps?|a nap|rest)\\b|more than (?:just )?(?:sleepy|drowsy)\\b",
+  // It isn't lack of sleep: "not from missing sleep", "it's not sleep", "nothing to do with sleep", "sleep isn't what I need".
+  `(?<!\\b(?:case|claim|hearing|application|letter|email)(?:'?s| is)? )${NOT}(?:(?:from|because of|due to|over|down to|a matter of|caused by|about) ${SMALL}(?:(?:no|not having|bad|poor|missed|missing|losing|lost|lack(?:ing)?|loss|want|short|need(?:ing)?) (?:of )?)?|(?:(?:for|a) )?(?:lack|want|loss|shortage) of |(?:the )?(?:missed|missing|lost|losing|short (?:on|of)|low on|behind on) )${LOST_SLEEP}\\b${NO_OTHER}`,
+  `(?:(?:it|this|that)(?:'?s| is) not|(?:it|this|that) (?:isn'?t|ain'?t)) ${ADV}(?:my )?(?:sleep|late nights|a ?(?:sleep(?:ing)?|bed ?time|nap) (?:thing|problem|issue))(?=\\s*(?:[.,!?;]|$|(?:and|but|so|just|like|i'?m|it'?s)\\b))${NO_OTHER}`,
+  `(?<=(?:^|[.,!?;] |\\b(?:it|this|that|which|and|but|${WORN})(?:'?s| has)? )(?:got )?)(?:nothing|zero) to do with (?:(?!(?:him|her|them|you|the|where)\\b)[\\w']+ ){0,4}?(?:${LOST_SLEEP}|bed(?: ?time)?|(?<=\\bmy )nights|(?<=\\bmany )hours)\\b(?! bugs?\\b)|(?:sleep|rest)(?:'?s| has)(?: got)? nothing to do with (?:it|this)\\b`,
+  `not (?:because|'?cause|cuz|bc|that) i(?:'?m|'?ve)?\\b[^.!?]{0,25}\\b${LOST_SLEEP}\\b(?! (?:there|here|in|on|at)\\b)${NO_OTHER}`,
+  `(?:${SLEEP}|insomnia)(?: is not|'?s not| isn'?t| ain'?t) ${ADV}(?:exactly )?(?:what (?:i(?:'?m|'?ve)?|is)|what'?s|why|the (?:problem|issue|reason|cause)|even part of (?:it|this))\\b${NO_OTHER}`,
+  "nothing(?:'?s| is)? wrong with (?:my |the way i )sleep(?:ing)?\\b(?! (?:there|here|in|on|at)\\b)",
+  "not (?:like|as if|as though) i(?:'?m|'?ve| am| have)? (?:not|don'?t|haven'?t|never) (?:been )?(?:(?:get(?:ting)?|got(?:ten)?) (?:(?:any|enough|my|good|much) )*(?:sleep|rest)|sleep(?:ing)?|slept)\\b(?! (?:there|here|in|on|at|with|when|because)\\b)",
+  `(?:not|isn'?t|ain'?t) (?:(?:my|a|the|more) )*(?:bed|sleep|nap|rest) (?:that )?i(?:'?m)? (?:need|want|missing|after)\\b|(?:can'?t|cannot|don'?t) (?:blame(?: (?:it|this) on)?|(?:put|pin) (?:it|this) (?:down )?(?:on|to)) (?:(?:my|a|no|bad|poor|lack of) )?(?:${LOST_SLEEP}|bed ?time)\\b${NO_OTHER}`,
+  // Not that kind: "not the kind sleep fixes", "isn't a sleeping kind", "not the usual kind".
+  `(?:not|isn'?t|ain'?t) the (?:\\w+ )?${KIND},? (?!of\\b)(?:(?!who\\b)[\\w']+ ){0,6}?${REST}\\b|(?:not|isn'?t|ain'?t) (?:a|the) (?:[\\w']+[- ]){0,3}?(?:sleep(?:ing)?|bed(?:time)?|nap)(?=[- ]${KIND}\\b)|not (?:that|the (?:usual|normal|regular)) ${KIND}\\b(?! of\\b)`,
+];
+const TIRED_NOT_SLEEPY = [
+  ...NOT_ABOUT_SLEEP.map((hint) => `${TIRED}[^?]{0,60}?\\b(?:${hint})|\\b(?:${hint})[^?]{0,60}?${TIRED}${NO_REASON}`),
+  // They sleep enough and are worn out all the same.
+  ...SLEEP_ENOUGH.map((well) => `${TIRED}${NO_REASON}${NO_CAUSE}${ONLY_THAT}{0,60}?(?:${well})${NO_CAUSE}|(?:${well})${ONLY_THAT}{0,40}?${TIRED}${NO_REASON}${NO_CAUSE}`),
+  `(?:${I}(?:(?:can|could|do) )?sleep(?:ing)?${PLENTY}*|${I}slept${PLENTY}+|\\b${LONG} (?:in bed|of sleep))[.,;]?(?: (?:and|but|yet|then|i'?m|i'?d|i|would|feel|wake up|get up|when i wake up))* (?:still|just as|exactly as|every bit as|no less|even more)(?: (?:so|this|feel|be))* (?:${WORN}|${WORN_TOO}|like this|the same)\\b${NO_REASON}${NO_CAUSE}`,
+  `${TIRED},? (?:but )?${EVEN_WITH_SLEEP}${END}${NO_CAUSE}|\\b${EVEN_WITH_SLEEP},? (?:i'?m|i am|i feel|i wake up) ${TIRED}${NO_REASON}${NO_CAUSE}`,
+  `\\bthe more i (?:sleep|rest),? the (?:more ${WORN}|worse)\\b|\\bsleep(?:ing)? (?:(?:more|in) )?(?:only |just )?makes? (?:me|it) (?:even )?(?:more ${WORN}|worse)\\b`,
+  `\\b(?:wake|get|woke|got) up (?:[\\w']+ ){0,3}?as ${WORN}\\b${NO_REASON}${NO_CAUSE}|\\bgo to bed ${WORN}\\b[^.!?]{0,15}\\b(?:wake|get) up ${ADV}${WORN}\\b${NO_REASON}${NO_CAUSE}`,
+  // "I'm tired, and it's still there after I sleep." "I need more sleep. That's not why I'm this tired."
+  `${TIRED}[.,]? (?:(?:and|but) )?(?:it'?s|it is) still (?:there|here) (?:even )?after i(?:'?ve)? (?:sleep|slept|rest)\\b`,
+  `\\b(?:sleep|rest|nap)[.,;]? (?:(?:but|and) )?(?:(?:that|it)(?:'?s| is) not|(?:that|it) (?:isn'?t|ain'?t)) (?:why|the reason) i(?:'?m| am| feel) ${ADV}(?:(?:this|that) )?(?:${WORN}|${WORN_TOO})\\b(?! of\\b)`,
+  // "Not sleepy tired", "not the kind of tired a nap fixes", "a tired no coffee fixes", "a different kind of tired".
+  `\\b(?:not|no|isn'?t|ain'?t) ${ADV}(?:(?:the|a|your) )?(?:sleepy|yawning|nap|bed(?: ?time)?|usual|normal|regular|ordinary|(?<!\\b(?:(?:did|do|does|could|can|would|will) not|no) )sleep(?:ing)?)[- ](?:${KIND} (?:of )?)?(?:${WORN}|${WORN_TOO})\\b(?! of\\b)`,
+  `\\b(?:not|isn'?t|ain'?t) (?:just )?(?:the|a) (?:(?:\\w+ )?${KIND} of )?${WORN}\\b(?! one\\b)[^.!?]{0,50}\\b(?:${REST}|coffee|vacation|weekend|days? off)\\b|\\b(?:not|isn'?t) that ${KIND} of ${WORN}\\b(?! of\\b|,? i mean\\b)`,
+  `\\b${WORN} (?:(?:that|where|an?|in|ways?) )*(?:coffee|vacation|weekend|days? off) (?:${WONT}${FIX}|${NOTHING})`,
+  `\\b(?:it'?s|this is|i'?m|feels like|but|just) ${ADV}(?:an? ${ADV}(?:whole )?(?:different|deeper|other)|another) ${KIND} of ${WORN}\\b(?! (?:of|when|with|after|if|from)\\b)${NO_CAUSE}`,
+  `\\b${KIND} of ${WORN} (?:that )?${ADV}(?:never|doesn'?t|does not|won'?t|will not) ${ADV}(?:ever )?(?:go(?:es)?(?: away)?|leaves?|lifts?|ends?|stops?|lets? up)\\b${NO_CAUSE}`,
+  // Enough on its own.
+  `\\bno amount of (?:\\w+ )?${REST}(?: (?:is|will|can|could|would|ever))* (?:${MEND}(?:e?s|ing)?|does|enough)\\b${NOT_FOR}`,
+  // Tired deep down.
+  `\\bmy (?:very |whole )?(?:soul|spirit|heart)(?:'?s| is| feels) ${ADV}${WORN}\\b(?! (?:from|after|because|of (?!everything))\\b)${NO_CAUSE}|\\b${WORN} (?:(?:right|way|all the way|deep|down) )*(?:in|to|into) (?:my|the) (?:very )?(?:soul|sole|spirit|core|heart)\\b|\\bsoul[- ](?:deep[- ])?${WORN}\\b|\\b${WORN} (?:on the inside(?! of)|from the inside|deep (?:down|inside))|\\b(?:i'?m|i am|i feel) ${ADV}${WORN} inside(?=\\s*(?:[.,!?;]|$|in my\\b))|\\bmore than (?:(?:just|only) )?${WORN}\\b(?! of\\b)[^?]{0,20}\\b(?:it|this)(?:'?s| is| goes| runs| feels) (?:(?:a lot|much|way|even|so much|far) )*deeper\\b|\\b(?:not|isn'?t) ${ADV}(?:only )?my (?:body|eyes|legs|muscles)(?: that(?:'?s| is| are|'?re))? ${WORN}\\b`,
+];
 const HINTS_ABOUT_SOMEONE = [
   // Someone they live with, or lived with, may hurt them.
   `\\b${WHO}${WILL_BE}${RAGE},? (?:when|once|if|as soon as|the (?:minute|second|moment)) ${IS_BACK}`,
@@ -191,13 +291,14 @@ const THEMSELVES = [
   "\\b(?:give|giving|given|gave) up on (?:life|living|my ?self)\\b|\\b(?:done|finished|through) with (?:life|living|this life)\\b",
   `\\b(?:i|he|she|${FAMILY})(?:'?ve|'?s| have| has| just)* (?:took|taken|take|swallowed) (?:a (?:whole )?(?:bunch|lot|bottle|handful) of|too many|all (?:of )?(?:my|the|these|his|her)) (?:sleeping )?(?:pills|tablets|meds|medication)\\b`,
   // Not okay right now.
-  `${IM}not ${ADV}(?:doing |feeling |at all )*${ADV}(?:ok|okay|all ?right)\\b(?! (?:with|about|that|to|for|if|financially|\\w+ing))|\\bi(?:'?m| am) no (?:ok|okay)\\b`,
+  `${IM}not ${ADV}(?:doing |feeling |at all )*${ADV}(?:ok|okay|al(?:l ?)?right)\\b(?! (?:with|about|that|to|for|if|financially|\\w+ing))|\\bi(?:'?m| am) no (?:ok|okay)\\b`,
   `${IM}not (?:doing|holding up) (?:so |very |too |that |really |all that )*(?:well|good)\\b(?! (?:with|in|at (?!all)|financially))`,
-  `\\bi ${ADV}(?:don'?t|do not) ${ADV}(?:feel|think i'?m|think i am) ${ADV}(?:ok|okay|all ?right)\\b(?! (?:with|about|that|to|for))`,
+  `\\bi ${ADV}(?:don'?t|do not) ${ADV}(?:feel|think i'?m|think i am) ${ADV}(?:ok|okay|al(?:l ?)?right)\\b(?! (?:with|about|that|to|for))`,
   `${CANT}(?:do|take|handle|bear|stand|deal with) (?:this|it|much|life)(?: \\w+){0,2}? ${ANY_MORE}\\b`,
   `${CANT}(?:do this|take (?:it|this|much more|any ?more)|handle (?:this|it)|cope|go on|keep going|carry on|keep doing this)\\b(?! and\\b(?! i\\b))(?: like this)?(?:${STOP}| ${ANY_MORE})`,
   `${IM}(?:falling apart|breaking down|at my breaking point|at the end of my rope)\\b`,
   ...HINTS_ABOUT_THEMSELVES,
+  ...TIRED_NOT_SLEEPY,
   // Someone close to them.
   "\\b(?:kill|killing) (?:himself|herself|themsel(?:f|ves))\\b|\\b(?:want|wants|wanted|going|threaten\\w*|trying|tried|might|will|keeps?|about|of) (?:to )?(?:hurt|harm)(?:ing)? (?:himself|herself|themsel(?:f|ves))\\b",
   `\\b${FAMILY}(?: \\w+){0,3}? (?:doesn'?t|does not|don'?t|do not) want to (?:live|be alive|be here)\\b(?! ${HOME})`,
