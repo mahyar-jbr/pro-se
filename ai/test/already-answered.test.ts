@@ -514,7 +514,10 @@ describe('the day is in the answer before: "November 3." "I texted her that morn
 
   it("leaves out the question about telling the landlord when the next answer gives it", async () => {
     const hears = { "When did the problem start": /stopped working/, "When did you first tell the landlord": /I texted/ };
-    expect((await round({ "applicant.why_filed": HEAT, "applicant.problem": "I texted the property manager that morning. That's Exhibit 1." }, hears)).asked("told_landlord")).toBe(0);
+    const { turns, asked } = await round({ "applicant.why_filed": HEAT, "applicant.problem": "I texted the property manager that morning. That's Exhibit 1." }, hears);
+    expect([asked("started"), asked("told_landlord")]).toEqual([0, 0]);
+    // The score gives the points for both.
+    expect(countLeftOut(getBank("LTB_T6"), turns, numbers(heat))).toBe(2);
   });
 
   it.each([

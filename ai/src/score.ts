@@ -91,9 +91,10 @@ function quote(text: string, about?: RegExp, max = 12): string {
  * Each user turn with the line just before it (`asked`) and the question it answers
  * (`question`): the same line, except after "Let me ask that again", when it's the question
  * being asked again. `exhibits` are the ones the question is about; a followup such as "What was
- * the exact date?" is about the same ones as the question before it.
+ * the exact date?" is about the same ones as the question before it. `given` is the answer, with the
+ * day put in when the question asks for a date and they said "that morning" right after the day (SB-175).
  */
-type Pair = { index: number; asked?: Turn; askedItem?: BankItem; question?: Turn; questionItem?: BankItem; exhibits: number[]; answer: Turn };
+type Pair = { index: number; asked?: Turn; askedItem?: BankItem; question?: Turn; questionItem?: BankItem; exhibits: number[]; answer: Turn; given: string };
 
 const isQuestionItem = (item?: BankItem) => item?.kind === "question" || item?.kind === "followup";
 /** An adjudicator followup that asks nothing itself repeats the question before it. */
@@ -105,7 +106,7 @@ const repeatsQuestion = (line: Turn, item?: BankItem) =>
  * it's never scored or quoted, and neither "Can you say that again?" nor the "Yes." before "Go ahead." is an answer.
  * After the crisis card, the next answer goes with the question from before it (SB-140).
  */
-function pairs(transcript: Turn[], items: Map<string, BankItem>): Pair[] {
+function pairs(bank: Bank, transcript: Turn[], items: Map<string, BankItem>): Pair[] {
   const itemOf = (t?: Turn) => (t?.questionId ? items.get(t.questionId) : undefined);
   const out: Pair[] = [];
   transcript.forEach((t, index) => {
@@ -132,7 +133,8 @@ function pairs(transcript: Turn[], items: Map<string, BankItem>): Pair[] {
       const before = transcript.slice(0, transcript.indexOf(question!)).findLast((line) => itemOf(line)?.kind === "question");
       exhibits = exhibitNumbers(before?.text ?? "");
     }
-    out.push({ index, asked, askedItem, question, questionItem, exhibits, answer: t });
+    const given = question && stillWants(question.text, t.text) === "date" ? datedAnswer(bank, transcript, index) : t.text;
+    out.push({ index, asked, askedItem, question, questionItem, exhibits, answer: t, given });
   });
   return out;
 }
@@ -153,17 +155,15 @@ const GIVE_THE_DATE = "Give the date instead, for example the day and the month.
 const ASKED_WHEN = "You were asked when. Start with the date.";
 
 // Dates: of the times the user placed an event in time, how often they gave a real date. A vague time
-// with its date beside it is fine: "I told them a while ago. It was November 3." So is "I texted her that
-// morning" for a question that asks when, right after they said which day that was (SB-175).
-function datesCheck(ps: Pair[], found: Candidate[], early: boolean, bank: Bank, transcript: Turn[]): number {
+// with its date beside it is fine: "I told them a while ago. It was November 3."
+function datesCheck(ps: Pair[], found: Candidate[], early: boolean): number {
   let dated = 0;
   let undated = 0;
   for (const p of ps) {
-    const owes = (answer: string) => (p.question ? stillWants(p.question.text, answer) === "date" : false);
-    const text = owes(p.answer.text) ? datedAnswer(bank, transcript, p.index) : p.answer.text;
+    const text = p.given;
     const said = clauses(text);
     const vague = said.filter((_, i) => !hasDate(said, i)).flatMap((s) => s.match(VAGUE_TIME) ?? []);
-    const owesDate = owes(text);
+    const owesDate = p.question ? stillWants(p.question.text, text) === "date" : false;
     dated += dateCount(text);
     undated += vague.length;
     if (owesDate && vague.length === 0) undated += 1;
@@ -367,7 +367,7 @@ async function answersCheck(
       const nothingSaid = said.length === 0 || onlyDoesntKnow(p.answer.text);
       const fromModel = nothingSaid ? "no" : deps && (await judge(question, said, opening, caseType, deps, signal));
       const topic = opening ? (OPENING_TOPIC[caseType] ?? OPENING_TOPIC.LTB_T6) : undefined;
-      return { p, said, opening, answered: fromModel ?? ruleVerdict(question, said, topic), sure: fromModel !== undefined };
+      return { p, said, opening, answered: fromModel ?? ruleVerdict(question, answerSentences(p.given), topic), sure: fromModel !== undefined };
     }),
   );
 
@@ -414,7 +414,7 @@ function pickHighlights(found: Candidate[]): Highlight[] {
 export async function scoreRound(input: ScoreInput, deps?: ScoreDeps): Promise<ScoreResult> {
   const bank = getBank(input.caseType);
   const items = new Map(bank.items.map((i) => [i.id, i]));
-  const ps = pairs(input.transcript, items);
+  const ps = pairs(bank, input.transcript, items);
   if (!ps.length) return { checks: { dates: 0, exhibits: 0, answers: 0, time: 0 }, highlights: [] };
 
   const found: Candidate[] = [];
@@ -423,7 +423,7 @@ export async function scoreRound(input: ScoreInput, deps?: ScoreDeps): Promise<S
   // Nobody gives evidence before the opening: "When do I show my photos?" leaves out no number.
   const told = ps.filter((p) => p.questionItem?.phase !== "roll_call" && p.questionItem?.phase !== "procedure");
   const early = endedEarly(input.transcript, items);
-  const dates = datesCheck(told, found, early, bank, input.transcript);
+  const dates = datesCheck(told, found, early);
   const exhibits = exhibitsCheck(told, found, input.exhibits, early);
   const time = timeCheck(ps, found, leftOut);
   const answers = await answersCheck(ps, found, readable, input.caseType, leftOut, deps);
