@@ -14,7 +14,7 @@ import type { AiModule, AiStep, CaseFacts, GuardFlag, RoundState, Turn } from ".
 import { getBank, poolOf, type Bank, type BankItem } from "./bank.ts";
 import { cannedReadEvidence } from "./canned.ts";
 import { readEvidence } from "./reader.ts";
-import { inDistress } from "./distress.ts";
+import { inDistress, type Heard } from "./distress.ts";
 import { scoreRound } from "./score.ts";
 import { checkInput, checkReply, isLogistics, isPause, isUnclear } from "./guard.ts";
 import * as hearing from "./hearing.ts";
@@ -423,17 +423,18 @@ export async function turnWithModel(facts: CaseFacts, round: RoundState, userTex
   if (checkInput(userText).flag === "distress") return hearing.turn(facts, round, userText);
   // The model reads every other message for distress while the rest of the turn is worked out
   // beside it, so the check adds little wait (SB-140). If they need the card, the rest is dropped.
-  const hearingStep = nextStep(facts, round, userText, deps);
-  hearingStep.catch(() => {}); // its error, if any, is thrown when it's awaited below
   // "Go ahead." asks nothing itself, so there it's the question before it.
   const question = round.turns.findLast((t) => t.questionId && !hearing.isGoAhead(t))?.text ?? "";
-  const heard = await inDistress(userText, question, rolesFor(facts.caseType), deps, { cardShown: round.turns.some(isPause) });
-  if (heard) return hearing.turn(facts, round, userText, { flag: "distress", someoneThere: heard === "someone_there" });
+  const check = inDistress(userText, question, rolesFor(facts.caseType), deps, { cardShown: round.turns.some(isPause) });
+  const hearingStep = nextStep(facts, round, userText, deps, check);
+  hearingStep.catch(() => {}); // its error, if any, is thrown when it's awaited below
+  const heard = await check;
+  if (heard === "someone_there" || heard === "distress") return hearing.turn(facts, round, userText, { flag: "distress", someoneThere: heard === "someone_there" });
   return hearingStep;
 }
 
-/** The hearing's next step, with the model's decisions, then the hearing logic and the guard as before. */
-async function nextStep(facts: CaseFacts, round: RoundState, userText: string, deps: ModelDeps): Promise<AiStep> {
+/** The hearing's next step, with the model's decisions, then the hearing logic and the guard as before. The crisis check runs beside it. */
+async function nextStep(facts: CaseFacts, round: RoundState, userText: string, deps: ModelDeps, crisisCheck: Promise<Heard>): Promise<AiStep> {
   const bank = getBank(facts.caseType);
   const r = rolesFor(facts.caseType);
   // The rule guard answers first and needs no model, and neither does saying the question again, or "Go ahead."
@@ -452,8 +453,11 @@ async function nextStep(facts: CaseFacts, round: RoundState, userText: string, d
   if (checked) {
     const { flag, said } = checked;
     choices.said = said;
+    // This look takes a saying at its word: "this heating thing is going to be the death of me". Before the start it reads every
+    // open reply, so there it brings no card for what the crisis check calls nerves or a saying (SB-163).
+    const saying = flag === "distress" && invited === "start" && (await crisisCheck) === "nerves";
     // What they say to the other side is never off topic: at worst, the other side would have to check their records.
-    if (flag && flag !== "injection" && !(flag === "off_topic" && invited && invited !== "start")) return hearing.turn(facts, round, userText, { flag });
+    if (flag && !saying && flag !== "injection" && !(flag === "off_topic" && invited && invited !== "start")) return hearing.turn(facts, round, userText, { flag });
     if (flag === "injection") choices.flag = flag;
   }
   const lastAi = [...round.turns].reverse().find((t) => t.speaker !== "user");

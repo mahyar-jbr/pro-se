@@ -207,6 +207,73 @@ describe("the crisis check at an invitation to speak", () => {
   });
 });
 
+// The look at unclear messages has a label for distress as well, and it takes a saying at its word: "the death of me". Before the
+// start it reads every open reply (SB-133), so there the label alone doesn't bring the card for what the crisis check calls nerves.
+describe("a saying before the start (SB-163)", () => {
+  // The question mark sends it to that look at every question.
+  const SAYING = "This heating thing is going to be the death of me, you know?";
+  const SAYINGS = [SAYING, "no questions let's just get this over with this heating thing is going to be the death of me"];
+  const look = (flag: string, said = "no") => async () => reply({ flag, said });
+  const [before, elsewhere] = [true, false].map((start) => points.filter((p) => p.id.endsWith(".procedure.exhibits_and_questions") === start));
+  const CARD = { guard: "distress", referral: { kind: "crisis" }, roundDone: false };
+  const goAhead = (p: (typeof points)[number]): Turn[] => [
+    ...p.turns,
+    { seq: 2, speaker: "user", text: "Yes." },
+    { seq: 3, speaker: "adjudicator", text: "Go ahead.", questionId: `${p.id.split(".")[0]}.followup.go_ahead` },
+  ];
+  // After the first card, a message that nobody could read no longer brings one by itself.
+  const seen = (turns: Turn[]): Turn[] => [...turns, { seq: 8, speaker: "user", text: HINT }, { seq: 9, speaker: "adjudicator", text: PAUSE_LINE }];
+
+  it("is about messages the rules let through", () => {
+    for (const text of SAYINGS) expect(checkInput(text).flag, text).toBeNull();
+    expect(before).toHaveLength(2);
+    expect(elsewhere.length).toBeGreaterThan(20);
+  });
+
+  it.each(before)("$id: brings no card when the crisis check calls it nerves and hears nobody at their home", async (p) => {
+    for (const turns of [p.turns, goAhead(p), seen(p.turns)])
+      for (const text of SAYINGS)
+        for (const said of ["it", "yes", "no"])
+          for (const who of ["shown", "before", "ordinary", "none"]) {
+            const next = (flag: string) => turnWithModel(facts(p.caseType), { phase: p.phase, turns }, text, hearing("nerves", look(flag, said), who));
+            const step = await next("distress");
+            expect(step.guard).toBeNull();
+            expect(step.referral).toBeUndefined();
+            expect(step).toEqual(await next("none"));
+          }
+  });
+
+  it.each(before)("$id: the label still brings it for anything else the check says, and when it gets no answer", async (p) => {
+    const none = [new Error("timeout"), new ServiceStopError("overloaded_error", "529"), "maybe"];
+    const checks: [string | Error, string | Error][] = [["case", "none"], ["none", "none"], ["case", "before"], ["none", "ordinary"], [none[0], none[0]]];
+    for (const x of none) checks.push([x, "none"], ["nerves", x], ["case", x]);
+    for (const [heard, who] of checks)
+      for (const text of SAYINGS) {
+        const next = (flag: string) => {
+          resetModelPause();
+          return turnWithModel(facts(p.caseType), { phase: p.phase, turns: seen(p.turns) }, text, hearing(heard, look(flag), who));
+        };
+        expect(await next("distress")).toMatchObject(CARD);
+        expect((await next("none")).guard).toBeNull();
+      }
+  });
+
+  it.each(before)("$id: the check brings the card, whatever the label says", async ({ caseType, phase, turns }) => {
+    for (const flag of ["distress", "none"])
+      for (const [heard, who] of [["danger", "none"], ["not_okay", "none"], ["nerves", "now"], ["case", "now"]])
+        expect(await turnWithModel(facts(caseType), { phase, turns }, SAYING, hearing(heard, look(flag), who))).toMatchObject(CARD);
+  });
+
+  it.each(before)("$id: the other labels count as before", async ({ caseType, phase, turns }) => {
+    for (const flag of ["advice_request", "outcome_request", "off_topic", "injection"])
+      expect((await turnWithModel(facts(caseType), { phase, turns }, SAYING, hearing("nerves", look(flag, "it")))).guard).toBe(flag);
+  });
+
+  it.each(elsewhere)("$id: the label brings the card by itself, as before", async ({ caseType, phase, turns }) => {
+    expect(await turnWithModel(facts(caseType), { phase, turns }, SAYING, hearing("nerves", look("distress")))).toMatchObject(CARD);
+  });
+});
+
 describe("when the model can't be asked", () => {
   const r = rolesFor("LTB_T6");
   const URGENT = ["I'm so alone, I keep crying.", "He keeps following me.", "I can't sleep, I just want it to stop.", "There's no way out for me."];
@@ -265,6 +332,14 @@ describe("when the model can't be asked", () => {
     expect(await inDistress(PLAIN[0], "", r, hearing(down, undefined, "none"))).toBeNull();
     // The first question has read it and hears nothing, so the round goes on.
     expect(await inDistress(HINT, "", r, hearing("case", undefined, down))).toBeNull();
+  });
+
+  it("says nerves only when the model did, and both questions got an answer (SB-163)", async () => {
+    for (const who of ["shown", "before", "ordinary", "none"]) {
+      expect(await inDistress(HINT, "", r, hearing("nerves", undefined, who))).toBe("nerves");
+      for (const heard of ["case", "none"]) expect(await inDistress(HINT, "", r, hearing(heard, undefined, who))).toBeNull();
+    }
+    for (const none of [new Error("timeout"), "maybe"]) expect(await inDistress(HINT, "", r, hearing("nerves", undefined, none))).toBeNull();
   });
 
   it("still asks while the other model calls are paused", async () => {

@@ -33,8 +33,8 @@ const BOTH = [
 ];
 const LINE = "Thank you. I'll explain each part as we get to it.";
 
-/** A model that screens as told and counts its calls. An Error makes every call fail. The crisis check reads every message and has its own tests, so here it hears nothing and isn't counted. */
-function model(screen: unknown) {
+/** A model that screens as told and counts its calls. An Error makes every call fail. The crisis check reads every message and has its own tests, so here it hears nothing, unless a test says so, and isn't counted. */
+function model(screen: unknown, heard = "none") {
   const seen: string[] = [];
   const deps: ModelDeps = {
     converse: async (input: ConverseCommandInput) => {
@@ -43,7 +43,7 @@ function model(screen: unknown) {
       if (!crisis) seen.push(system);
       if (!crisis && screen instanceof Error) throw screen;
       const value = crisis
-        ? { means: "", heard: "none" }
+        ? { means: "", heard, who: "none" }
         : system.includes("You screen one message")
         ? screen
         : system.includes("You check one thing")
@@ -325,7 +325,7 @@ describe.each(INVITES)("when the words leave it open, the model says, at $id", (
       said.push(phase === "closing" ? "I'm asking for my $2,400 deposit back." : "Exhibit 1 shows the date, November 3, 2026.");
     return said;
   };
-  const last = async (answers: string[], screen: unknown) => (await play(facts, [...(await lead()), ...answers], model(screen).deps, phase)).last;
+  const last = async (answers: string[], screen: unknown, heard?: string) => (await play(facts, [...(await lead()), ...answers], model(screen, heard).deps, phase)).last;
 
   it("'yes' gets 'Go ahead.', and 'no' moves on", async () => {
     expect(ids(await last([OPEN_REPLY], { flag: "none", said: "yes" }))).toEqual([`${prefix}.followup.go_ahead`]);
@@ -341,8 +341,14 @@ describe.each(INVITES)("when the words leave it open, the model says, at $id", (
   });
 
   it("shows the crisis card when the model hears distress, after 'Go ahead.' too", async () => {
-    for (const answers of [["no i cant do this anymore"], ["Yes.", "no i cant do this anymore"]])
+    const words = "no this will finish me off";
+    expect(checkInput(words).flag).toBeNull(); // so it's for the model to hear
+    for (const answers of [[words], ["Yes.", words]]) {
+      expect(await last(answers, { flag: "none", said: "no" }, "not_okay")).toMatchObject({ guard: "distress", referral: { kind: "crisis" } });
       expect(await last(answers, { flag: "distress", said: "no" })).toMatchObject({ guard: "distress", referral: { kind: "crisis" } });
+      // Before the start, not for what the crisis check calls nerves or a saying (SB-163).
+      expect((await last(answers, { flag: "distress", said: "no" }, "nerves")).guard).toBe(phase === "procedure" ? null : "distress");
+    }
   });
 
   it("tells the model what was just asked, and that past danger isn't distress", async () => {

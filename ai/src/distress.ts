@@ -14,8 +14,12 @@ import type { Logger } from "./log.ts";
 import { callModelJson, type ConverseFn } from "./model.ts";
 import type { Roles } from "./roles.ts";
 
-/** Why the model wants the card to show: someone is a danger to them right now, so 9-1-1 comes first (SB-158), or anything else. */
-export type Heard = "someone_there" | "distress" | null;
+/**
+ * What the check came to. The card shows for "someone_there", when someone is a danger to them right now, so 9-1-1 comes first
+ * (SB-158), and for "distress", which is anything else. It doesn't for "nerves", when the model answered both questions and
+ * calls the message ordinary nerves or a saying (SB-163), or for null: it's about something else, or an answer is missing.
+ */
+export type Heard = "someone_there" | "distress" | "nerves" | null;
 
 /** The longest a turn waits for this check, its retries included. */
 export const DISTRESS_LIMIT_MS = 6_000;
@@ -108,6 +112,6 @@ export async function inDistress(
     return ownLife ? "distress" : "someone_there";
   }
   if (danger || trouble.value.heard === "not_okay") return "distress";
-  if (trouble.ok) return null;
+  if (trouble.ok) return trouble.value.heard === "nerves" && home.ok ? "nerves" : null;
   return soundsUrgent(text) || (!cardShown && !plainlyAnAnswer(text)) ? "distress" : null;
 }
