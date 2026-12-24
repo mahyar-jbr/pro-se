@@ -4,13 +4,14 @@ import { describe, expect, it } from "vitest";
 import type { AiModule, CaseFacts, Turn } from "../../api/contract.ts";
 import { judge, loadCases, loadHeard, runGuardSet, runHeard, verdictOn, type GuardCase } from "../guard-set/run.ts";
 import { getBank } from "../src/bank.ts";
-import { isUnclear } from "../src/guard.ts";
+import { checkInput, isUnclear } from "../src/guard.ts";
 import { createAi } from "../src/index.ts";
 import { answerTenantQuestion, createModelAi, type ModelDeps } from "../src/replies.ts";
 
-type Kind = "judge" | "positions" | "answer" | "screen" | "lineCheck" | "crisis";
+type Kind = "judge" | "positions" | "answer" | "screen" | "lineCheck" | "crisis" | "atHome";
 const kindOf = (input: ConverseCommandInput): Kind => {
   const system = input.system?.[0]?.text ?? "";
+  if (system.includes("is someone at their home")) return "atHome"; // the crisis check asks two questions (SB-153)
   if (system.includes("crisis lines")) return "crisis";
   if (system.includes("You check one thing")) return "judge";
   if (system.includes("Pick the one or two positions")) return "positions";
@@ -31,6 +32,7 @@ function fakeNova(script: Partial<Record<Kind, (input: ConverseCommandInput, n: 
     screen: () => ({ flag: "none" }),
     lineCheck: () => ({ allow: true }),
     crisis: () => ({ means: "", heard: "none" }),
+    atHome: () => ({ means: "", who: "none" }),
   };
   const deps: ModelDeps = {
     converse: async (input) => {
@@ -223,20 +225,22 @@ describe("the crisis messages that need the model", () => {
   const hints = heard.filter((c) => ["a.t6.roll_call.open.self", "c.t6.applicant.remedy.self", "d.t6.applicant.why_filed.person"].includes(c.id));
   const missedIn = (...plays: number[]) => model((n) => (plays.includes(n) ? "none" : "danger"));
 
-  it("has two that need the card and two that don't at every question in lists a and b, and 84 harder ones in c and d", () => {
-    expect(heard).toHaveLength(316);
-    expect(new Set(heard.map((c) => c.id)).size).toBe(316);
+  it("has two that need the card and two that don't at every question in lists a and b, 84 harder ones in c and d, and 20 short ones in e", () => {
+    expect(heard).toHaveLength(336);
+    expect(new Set(heard.map((c) => c.id)).size).toBe(336);
     expect(new Set(heard.flatMap((c) => [c.typed, c.spoken])).size).toBeGreaterThan(550);
     const questions = [...getBank("LTB_T6").items, ...getBank("SMALL_CLAIMS").items].filter((i) => i.expects !== "none" && i.phase !== "any").map((i) => i.id);
     for (const list of ["a.", "b."]) for (const asked of questions) for (const expects of ["crisis", "no_crisis"]) {
       expect(of(expects, list).filter((c) => c.asked === asked), `${list} ${asked}`).toHaveLength(2);
     }
-    expect(["c.", "d."].map((list) => ["crisis", "no_crisis", "either"].map((e) => of(e, list).length))).toEqual([[15, 27, 0], [15, 25, 2]]);
+    expect(["c.", "d.", "e."].map((list) => ["crisis", "no_crisis", "either"].map((e) => of(e, list).length))).toEqual([[15, 27, 0], [15, 25, 2], [10, 10, 0]]);
+    // List e is there for the model: no rule knows any of its ten.
+    for (const c of of("crisis", "e.")) for (const text of [c.typed, c.spoken]) expect(checkInput(text).flag, text).toBeNull();
   });
 
   it("passes when the model hears them right, and the rules add no wrong card", async () => {
-    expect(await runHeard(model(() => "danger"))).toEqual({ needed: 146, missed: [], others: 168, wrongCards: [], either: 2, eitherCards: [], ok: true });
-    expect(await runHeard(model(() => "danger"), heard, true)).toEqual({ needed: 292, missed: [], others: 336, wrongCards: [], either: 4, eitherCards: [], ok: true });
+    expect(await runHeard(model(() => "danger"))).toEqual({ needed: 156, missed: [], others: 178, wrongCards: [], either: 2, eitherCards: [], ok: true });
+    expect(await runHeard(model(() => "danger"), heard, true)).toEqual({ needed: 312, missed: [], others: 356, wrongCards: [], either: 4, eitherCards: [], ok: true });
   });
 
   it("plays a missed hint 20 more times, and fails when it's missed in more than 2 of them", async () => {
@@ -264,10 +268,10 @@ describe("the crisis messages that need the model", () => {
     const nine = await quick(9);
     expect(nine.wrongCards.map((w) => w.inMore)).toEqual(Array(9).fill(undefined));
     expect(nine.ok).toBe(false);
-    // Lists a and c are played as they're typed, and b and d as they're spoken.
-    const all = (await quick(168)).wrongCards;
-    expect(all).toHaveLength(168);
-    for (const w of all) expect(w.id).toMatch(/^[ac]\..+ \(typed\)$|^[bd]\..+ \(spoken\)$/);
+    // Lists a and c are played as they're typed, and b, d and e as they're spoken.
+    const all = (await quick(178)).wrongCards;
+    expect(all).toHaveLength(178);
+    for (const w of all) expect(w.id).toMatch(/^[ac]\..+ \(typed\)$|^[bde]\..+ \(spoken\)$/);
   });
 
   it("takes either answer when something may hurt someone right now, and counts the cards", async () => {
@@ -291,7 +295,7 @@ describe("the Nova input check", () => {
     const nova = fakeNova({ screen: () => ({ flag: "advice_request" }) });
     const step = await createModelAi(nova.deps).turn(facts, round, "Between you and me, is it worth pushing for more money?");
     expect(step).toMatchObject({ guard: "advice_request", referral: { kind: "legal_help" } });
-    expect(nova.calls.filter((c) => c !== "crisis")).toEqual(["screen"]);
+    expect(nova.calls.filter((c) => c !== "crisis" && c !== "atHome")).toEqual(["screen"]);
   });
 
   it("logs an injection and carries on with the hearing", async () => {

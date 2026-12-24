@@ -37,7 +37,7 @@ flowchart LR
 *From your own files to a practice hearing, a score and a pack for the day.*
 
 1. **Pick** a hearing: LTB Form T6 (a tenant's application about repairs), a Small Claims Court trial where you sued, or the sample case.
-2. **Add evidence:** up to 10 files per case: photos, screenshots of texts, emails and PDFs (screenshots from one text thread can share one PDF). Claude, Anthropic's AI, reads each file into dated events and a numbered exhibit. You check and fix the timeline.
+2. **Add evidence:** up to 10 files per case: photos, screenshots of texts, emails and PDFs (screenshots from one text thread can share one PDF). Claude, Anthropic's AI, reads each file into a numbered exhibit and dated events, up to 20 dates per file. You check and fix the timeline, and add any others yourself.
 3. **Rehearse** out loud, or by typing, with an AI adjudicator and an AI "other side", in the same order a real LTB hearing runs.
 4. **Get a Clarity score:** four checks on how you spoke, never on the merits of your case.
 5. **Take the hearing pack:** a PDF with your timeline, your exhibit list, your own notes, a hearing-day checklist and links to free legal help.
@@ -93,7 +93,7 @@ The adjudicator's questions come from a fixed bank built on public LTB guides (T
 | **Clarity, not case strength** | The score checks only dates, exhibit numbers, answers and time, and every score card says *How clearly you spoke, not how strong your case is.* |
 | **Private by default** | You agree to how we handle your files before any upload, your files are private to you, account and card numbers are hidden, and everything is deleted after 30 days or as soon as you tap **Delete my case**. |
 
-A guard checks every message in both directions. A set of 129 test prompts runs on every change, and 316 more messages test the crisis card with the live model before each deploy. A failure in either stops the change from going live.
+A guard checks every message in both directions. A set of 129 test prompts runs on every change, and 336 more messages test the crisis card with the live model before each deploy. A failure in either stops the change from going live.
 
 ## How it's built
 
@@ -153,15 +153,16 @@ Gen 3 is new, so we checked every detail we rely on against the official docs on
 
 | Item | Monthly (estimate) |
 |---|---|
-| Claude Haiku 5.5, 240 to 900 practice rounds and their files | $0.60 to $3.90 |
-| Claude Haiku 5.5, the live guard set on every push to `main` that changes more than docs, while we build (to Jan 14) | $13 to $23 |
+| Claude Haiku 5.5, 240 to 900 practice rounds and their files | $0.90 to $5.80 |
+| Claude Haiku 5.5, the live guard set, once or twice a day while we build (to Jan 14) | $5 to $11 |
+| Claude Haiku 5.5, our own tests of new instructions while we build | $0 to $25 |
 | Amazon Polly, the two voices for those rounds and our testing (daily caps keep it under $15) | $1 to $15 |
 | S3 storage and uploads | $0 to $1 |
 | Lambda and EventBridge (the API and one nightly call fit the free tier) | $0 |
 | Amplify Gen 3, Basic plan | $0 |
-| **Total** | **$14.60 to $42.90 while we build, $1.60 to $19.90 after** |
+| **Total** | **$6.90 to $57.80 while we build, $1.90 to $21.80 after** |
 
-We measured the costs below from our own logs, which hold token counts, timings and characters, never what anyone says. From Dec 12 to Dec 20, before any outside tester practised, the live app scored 22 practice rounds. At Claude Haiku 5.5's price with US-only inference ($0.11 per million input tokens and $0.55 per million output tokens), their AI cost 0.11 cents a round on average, score included. A turn that asks Claude costs about 0.008 cents and a score about 0.03 cents, so even a full round of 20 answers that all ask Claude cost at most about 0.19 cents. Since Dec 23, Claude also reads every answer for signs that someone isn't okay or isn't safe. That adds about 0.01 cents an answer and brings a round to about 0.23 cents on average and 0.42 cents at most. Reading one file into events costs about 0.035 cents (20 fictional files on dev), so a full case of 10 files costs about 0.35 cents. At 240 to 900 rounds a month, that's about $0.55 to $3.78, plus a few cents for reading files. Every push to `main` that changes more than docs first plays the 129 guard prompts, 3 times each, and the 316 crisis messages against the live model, for about 10.9 cents, and only then can CI deploy; at 4 to 7 of those a day, that's about $13 to $23 a month. If guests hit our daily cap of 200 rounds every day, guest rounds would cost at most about 84 cents a day, and our Anthropic workspace has a $50 monthly spend limit.
+We measured the costs below from our own logs, which hold token counts, timings and characters, never what anyone says. From Dec 12 to Dec 20, before any outside tester practised, the live app scored 22 practice rounds. At Claude Haiku 5.5's price with US-only inference ($0.11 per million input tokens and $0.55 per million output tokens), their AI cost 0.11 cents a round on average, score included. A turn that asks Claude costs about 0.008 cents and a score about 0.03 cents, so even a full round of 20 answers that all ask Claude cost at most about 0.19 cents. Claude now also reads every answer for signs that someone isn't okay or isn't safe, and for someone at their door right now. Those two questions add about 0.02 cents an answer and bring a round to about 0.35 cents on average and 0.63 cents at most. Reading a photo or a one-page letter into events costs about 0.035 cents, and a long file, such as a bank statement, about 0.13 (fictional files on dev), so a full case of 10 files costs between about 0.35 and 1.3 cents. At 240 to 900 rounds a month, that's about $0.84 to $5.67, plus a few cents for reading files. Every push to `main` that changes more than docs first plays the 129 guard prompts, 3 times each, and the 336 crisis messages against the live model, for about 18 cents, and only then can CI deploy. At one or two of those a day, that's about $5 to $11 a month. In December, our own tests cost far more: by Dec 23 the AI had cost us $48 that month, almost all of it for tests, and most of those tried the crisis card on thousands of plays of made-up messages. From January we keep them under $25 a month. If guests hit our daily cap of 200 rounds every day, guest rounds would cost at most about $1.26 a day, and our Anthropic workspace has a monthly spend limit.
 
 The voices cost $30 per million characters. The 96 shared lines (57 for the LTB, 39 for Small Claims) were made once, for about 19 cents. In a sample round, almost every line is one of those sound files on the site. Polly reads only the lines made for your round: mostly the landlord's representative's answers to your questions, which Claude words. On the live app those answers averaged 178 characters, about half a cent each (19 lines, Dec 12 to 20), so a sample round uses about half a cent of voice for each question you ask. A round of your own case also has Polly read the up to 4 lines with your file number, address, landlord's name or dates, about 300 characters, so it uses about 1 to 2 cents in all. We worked that one out from the question bank, because the live app has no test accounts. A daily cap of 14,000 characters in production and 2,000 on dev keeps the voices under $15 a month, all paid from our AWS credit; past it, your device's own voice reads.
 
@@ -173,12 +174,13 @@ Measured from the same logs, before any outside tester practised.
 
 | Measure | Result | Measured from |
 |---|---|---|
-| AI cost of a practice round, score included | About 0.23 cents on average; at most about 0.42 cents for a full round of 20 answers | Token counts for the 22 rounds scored on the live app, Dec 12 to 20 (0.11 cents), plus the crisis check's on dev on Dec 22 |
+| AI cost of a practice round, score included | About 0.35 cents on average; at most about 0.63 cents for a full round of 20 answers | Token counts for the 22 rounds scored on the live app, Dec 12 to 20 (0.11 cents), plus those of the crisis check's two questions on dev on Dec 22 and 23 |
 | Voice cost of a sample round | About half a cent for each question you ask the landlord's representative | Polly's character counts for the same days (19 lines) |
-| Time to a reply | Half took under 0.8 seconds on our server, and 95% under 2.2 seconds | Server timings for 60 turns in four rounds on dev on Dec 22, with the crisis check. On the live app, Dec 12 to 20, before the check: 0.7 and 2 seconds, for the 231 turns that asked Claude |
+| Time to a reply | Half took under 1 second on our server, and 95% under 2.5 seconds | Server timings for 75 turns in five rounds on dev on Dec 23, with both crisis questions. On the live app, Dec 12 to 20, before them: 0.7 and 2 seconds, for the 231 turns that asked Claude |
 | Time to the Clarity score | Half took under 1.8 seconds | The same 22 rounds |
-| Crisis card for people who only hint that they aren't okay or aren't safe | 1 of 696 missed, against 527 of 696 with rules alone; 1 of 696 other messages got it by mistake | 232 made-up messages, written without seeing the code, played as typed and as spoken, 3 times each with the live model, on Dec 22 |
-| Guard set on the live model | 129 of 129 prompts passed, each played 3 times, on Dec 23 | CI logs. Since Dec 12 it has stopped one release, on Dec 23, over one crisis card that nobody needed ([what stops a release](ai/README.md#what-stops-a-release)) |
+| Crisis card for people who only hint that they aren't okay or aren't safe | 1 of 696 missed, against 527 of 696 with rules alone; 2 of 696 other messages got it by mistake | 232 made-up messages, written without seeing the code, played as typed and as spoken, 3 times each with the live model, on Dec 23 |
+| Crisis card for people who say, in a few words, that someone is at their door or inside right now | 5 of 800 missed, against 112 of 800 before we gave this its own question; 33 of 800 other messages got it by mistake, against 31 | 160 more made-up messages, at most 16 words long and kept closed until the code was final, played the same way, 5 times each, on Dec 23 |
+| Guard set on the live model | 129 of 129 prompts passed, each played 3 times, on Dec 23 | CI logs. Since Dec 12 it has stopped two releases, both on Dec 23: one over a crisis card that nobody needed, and one over a crisis card that didn't always come ([what stops a release](ai/README.md#what-stops-a-release)) |
 
 If volunteers practise with the app before Jan 10, their rounds go here too.
 

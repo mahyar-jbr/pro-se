@@ -72,7 +72,7 @@ export async function signedEvidenceLink(storage: EvidenceStorage, userId: strin
   const seconds = evidenceLinkSeconds(deleteAfter);
   if (!(seconds > 0)) return;
   try {
-    return await storage.download(evidenceKey(userId, caseId, objectId, exhibit.contentType),
+    return await storage.download(evidenceKey(userId, caseId, objectId, exhibit.contentType), exhibit.contentType,
       `exhibit-${exhibit.number}.${evidenceExtensions[exhibit.contentType]}`, seconds);
   } catch {
     // A signing failure must not hide the case or log the key or URL.
