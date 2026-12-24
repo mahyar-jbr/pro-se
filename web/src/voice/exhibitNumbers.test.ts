@@ -20,6 +20,7 @@ it.each([
   ["that's exhibit to they said that Pest Control was booked", "that's Exhibit 2 they said that Pest Control was booked"],
   ["our messages are exhibit to I started the work", "our messages are Exhibit 2 I started the work"],
   ["that's exhibited to nobody came that week", "that's Exhibit 2 nobody came that week"],
+  ["Exhibit To they said no", "Exhibit 2 they said no"],
   ["it's exhibit number to it's dated November 10th", "it's Exhibit 2 it's dated November 10th"],
   ["that's exhibit for on November 24th the city sent a notice", "that's Exhibit 4 on November 24th the city sent a notice"],
 ])("takes to and for as numbers where they can't be words: %s", (heard, written) => expect(withExhibitNumbers([heard])).toBe(written));
