@@ -17,7 +17,7 @@ export const WHO_FOR = "For people in Ontario, Canada, who are going to a hearin
 export const SAMPLE_ROLE = "You're playing Sam Rivera, a tenant whose apartment had no heat from November\u00A03 to December\u00A014.";
 
 /** Minutes in a full round, as measured on the live app. When that changes, only this number does. */
-const ROUND_MINUTES = 10;
+const ROUND_MINUTES = 5;
 /** How long a round takes and how to finish early, on Before you start (SB-129). */
 export const ROUND_LENGTH = `A full round takes about ${ROUND_MINUTES}\u00A0minutes. After your first answer, you can end it early and still get a score.`;
 
