@@ -122,6 +122,43 @@ describe("callModelJson", () => {
   });
 });
 
+describe("a list that ran out of room (SB-151)", () => {
+  const List = z.object({ items: z.array(z.object({ n: z.number() })) });
+  type List = z.infer<typeof List>;
+  const ask = async (replies: [text: string, stopReason: string][], cutOff?: JsonCallOptions<List>["cutOff"]) => {
+    let calls = 0;
+    const { value, ok } = await callModelJson<List>({
+      ...(setup([]).options as unknown as JsonCallOptions<List>),
+      mode: "text",
+      schema: List,
+      fallback: { items: [] },
+      cutOff,
+      converse: async () => {
+        const [text, stopReason] = replies[calls++];
+        return { ...textReply(text), stopReason } as ConverseCommandOutput;
+      },
+    });
+    return { items: value.items.length, ok, calls };
+  };
+  const three = { close: "]}", enough: (v: List) => v.items.length >= 3 };
+  const cut = '{"items": [{"n": 1}, {"n": 2}, {"n": 3}, {"n": ';
+  const whole = '{"items": [{"n": 1}]}';
+
+  it("is an answer up to its last whole item, when that's enough", async () => {
+    expect(await ask([[cut, "max_tokens"]], three)).toEqual({ items: 3, ok: true, calls: 1 });
+  });
+
+  it("is a bad answer when it isn't enough, when the model stopped by itself, and when the caller doesn't take part of a list", async () => {
+    expect(await ask([[cut, "max_tokens"], [whole, "end_turn"]], { ...three, enough: (v) => v.items.length > 3 })).toEqual({ items: 1, ok: true, calls: 2 });
+    expect(await ask([[cut, "end_turn"], [whole, "end_turn"]], three)).toEqual({ items: 1, ok: true, calls: 2 });
+    expect(await ask([[cut, "max_tokens"], [whole, "end_turn"]])).toEqual({ items: 1, ok: true, calls: 2 });
+  });
+
+  it("doesn't change a whole answer, however short", async () => {
+    expect(await ask([[whole, "end_turn"]], three)).toEqual({ items: 1, ok: true, calls: 1 });
+  });
+});
+
 describe("buildConverseInput", () => {
   it("uses the US profile, the temperature and a forced tool whose schema Bedrock accepts", () => {
     const { options } = setup([]);
