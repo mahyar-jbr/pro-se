@@ -116,7 +116,7 @@ aws s3 cp "s3://${BUCKET}/usage/speech/$(date -u +%F).json" -
 
 The AI may cost $1.60 a day in production (`AppName=shadowbox`) and 40 cents on dev (SB-161, `api/src/ai-cap.ts`). The API adds up what each model call cost, from its tokens, in `usage/ai/<YYYY-MM-DD>.json` (UTC days) in the stack's own bucket, outside every user's folder. The file holds the day's total and each network's part, under a scrambled name that changes every day, never an address or any text. A lifecycle rule deletes it after a day.
 
-- **A normal turn isn't slower.** Each call is checked against the count its server saw last. The server reads and writes the count once per request, beside the request's own work, with `If-Match` on the ETag it read. So a day can go over by a few turns.
+- **A normal turn isn't slower.** Each call is checked against the count its server saw last. The server reads and writes the count once per request, while the request waits for the model's answer, with `If-Match` on the ETag it read. A new server starts with its second request, because its first still has connections to open. So a day can go over by a few turns.
 - **At three quarters of the cap**, everything but the crisis check stops until midnight UTC (7 PM in Toronto in winter). Rounds go on from the app's own lines, the score uses its rules, and files can't be read. The last quarter is kept for the crisis check. If that's used up too, the crisis rules still work.
 - **One network** can use a quarter of production's day at most. On dev it can use the whole day, because dev is for our tests.
 - **If the count can't be read or written**, the AI goes on, and the API logs an `ai_cap` line with the error's name.

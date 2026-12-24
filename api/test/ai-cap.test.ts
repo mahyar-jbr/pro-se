@@ -51,13 +51,14 @@ const answered = (inputTokens = 1_000, outputTokens = 100) => ({ usage: { inputT
 /** A call that ends in this error, after the count beside it. */
 const failing = (err: Error): ConverseFn => () => settled().then(() => Promise.reject(err));
 
-/** One server, with its own memory of the count. */
-function server(fake: ReturnType<typeof bucket>, more: Partial<AiCapDeps> = {}) {
+/** One server, with its own memory of the count. It has asked the model before, unless it's new. */
+function server(fake: ReturnType<typeof bucket>, { isNew = false, ...more }: Partial<AiCapDeps> & { isNew?: boolean } = {}) {
   const logs: AiCapLog[] = [], clock = { now: DAY };
   const cap = createAiCap({
     bucket: "fixture-bucket", cap: AI_DAILY_CAP.production, secret: "fictional-secret", client: fake.client,
-    log: (entry) => logs.push(entry), now: () => clock.now, pause: async () => {}, ...more,
+    log: (entry) => logs.push(entry), now: () => clock.now, pause: async () => {}, headStart: async () => {}, ...more,
   });
+  if (!isNew) void cap.meter(async () => answered(0, 0))({ modelId: undefined });
   // A model takes a second and the bucket takes a moment, so the count beside a call ends first
   const model = vi.fn<ConverseFn>(() => settled().then(() => answered()));
   const converse = cap.meter(model);
@@ -100,6 +101,39 @@ describe("the AI's daily cost cap", () => {
       });
       await settled();
       expect([fake.gets.length, fake.puts.length]).toEqual([done, done - 1]);
+    }
+  });
+
+  it("starts counting with a new server's second request, and leaves nothing out", async () => {
+    const fake = bucket(used(0.1)), { cap, call, ask } = server(fake, { isNew: true });
+    await cap.during(HOME, async () => {
+      await Promise.all([call(), call("crisis")]);
+      await call();
+    });
+    await settled();
+    expect([fake.gets.length, fake.puts.length]).toEqual([0, 0]);
+    await ask();
+    expect([fake.gets.length, fake.puts.length]).toEqual([1, 1]);
+    expect(fake.day().cost).toBe(100_000 + 3 * 165);
+  });
+
+  it("lets a call leave before it counts, and counts at once when the cap stops the call", async () => {
+    vi.useFakeTimers();
+    try {
+      const fake = bucket(used(1.6)), { cap, call, model } = server(fake, { headStart: undefined });
+      const turn = () => cap.during(HOME, () => call()).then(() => "ok", (err: Error) => err.name);
+      const first = turn();
+      await vi.advanceTimersByTimeAsync(99);
+      expect([model.mock.calls.length, fake.gets.length]).toEqual([1, 0]);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(fake.gets).toHaveLength(1);
+      expect(await first).toBe("ok");
+      const second = turn();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(fake.gets).toHaveLength(2);
+      expect([await second, model.mock.calls.length]).toEqual(["daily_cap", 1]);
+    } finally {
+      vi.useRealTimers();
     }
   });
 

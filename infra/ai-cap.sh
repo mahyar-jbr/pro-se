@@ -9,7 +9,7 @@
 set -euo pipefail
 app="${1:-}" dollars="${2:-}"
 case "$app" in shadowbox | shadowbox-dev) ;; *) echo "Usage: infra/ai-cap.sh <shadowbox|shadowbox-dev> [dollars]" >&2; exit 2 ;; esac
-if [ -n "$dollars" ] && ! node -e 'const d = Number(process.argv[1]); process.exit(d > 0 && d <= 10 ? 0 : 1)' "$dollars"; then
+if [ -n "$dollars" ] && ! node -e 'const d = Number(process.argv[1]); process.exit(d > 0 && d <= 10 ? 0 : 1)' -- "$dollars"; then
   echo "The cap is a number of dollars, more than 0 and up to 10." >&2
   exit 2
 fi
@@ -35,7 +35,7 @@ for _ in 1 2 3 4 5 6; do
     node - "$work/day.json" << 'NODE'
 const day = JSON.parse(require("node:fs").readFileSync(process.argv[2], "utf8")), parts = Object.values(day.networks);
 const money = (millionths) => `$${(millionths / 1e6).toFixed(2)}`;
-console.log(`${day.date} (UTC): ${money(day.cost)} so far, from ${parts.length} networks${parts.length ? `, ${money(Math.max(...parts))} at most from one` : ""}.`);
+console.log(`${day.date} (UTC): ${money(day.cost)} so far, from ${parts.length} network${parts.length === 1 ? "" : "s"}${parts.length ? `, ${money(Math.max(...parts))} at most from one` : ""}.`);
 console.log(`Today's cap: ${day.dollars ? `$${day.dollars}, set by hand` : "the usual one"}.${day.stoppedAt ? ` Reached at ${day.stoppedAt.slice(11, 16)} UTC.` : ""}`);
 NODE
     exit 0

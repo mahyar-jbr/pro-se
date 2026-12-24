@@ -10,7 +10,8 @@
  * everyone's.
  *
  * A turn never waits for the count. Each call is checked against the count this server saw last, and
- * each request adds what the one before it on this server cost, beside its own work. So a day can go
+ * each request adds what the one before it on this server cost, while it waits for its own answer. A new
+ * server starts with its second request, because its first still has connections to open. So a day can go
  * over by a few turns. If the count can't be read or written, the server goes on with what it knows and
  * tries again with the next request.
  *
@@ -26,8 +27,9 @@ import { networkOf } from "./rate-limits.ts";
 export type AiDailyCap = { dollars: number; networkPart: number };
 
 /**
- * Production's day holds more than its 200 guest rounds, and a month of such days with a month of our
- * own tests stays under the provider's limit. Dev is for our tests, so there one network may use it all.
+ * Production's day holds its 200 guest rounds, which usually cost about half a cent each, and a month of
+ * such days with a month of our own tests stays under the provider's limit. Dev is for our tests, so there
+ * one network may use it all.
  */
 export const AI_DAILY_CAP = {
   production: { dollars: 1.6, networkPart: 0.25 },
@@ -86,6 +88,8 @@ export type AiCapDeps = {
   attempts?: number;
   /** A short wait between tries. */
   pause?: (attempt: number) => Promise<void>;
+  /** The moment a request's call gets to leave before the count starts. */
+  headStart?: () => Promise<void>;
 };
 
 export type AiCap = {
@@ -100,6 +104,8 @@ export type AiCap = {
 const DAY_MS = 24 * 60 * 60_000;
 /** The longest one read or write of the count may take. */
 const S3_MS = 2_000;
+/** The count's work would slow a call that is still being sent, so it starts this much later. */
+const HEAD_START_MS = 100;
 const dateOf = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 const statusOf = (err: unknown) => (err as { $metadata?: { httpStatusCode?: number } } | null)?.$metadata?.httpStatusCode;
 const nameOf = (err: unknown) => (err instanceof Error ? err.name : "Error");
@@ -134,6 +140,7 @@ export function createAiCap(deps: AiCapDeps): AiCap {
   const now = deps.now ?? Date.now;
   const attempts = deps.attempts ?? 6;
   const pause = deps.pause ?? ((attempt: number) => new Promise<void>((done) => setTimeout(done, 10 + Math.random() * 40 * attempt)));
+  const headStart = deps.headStart ?? (() => new Promise<void>((done) => setTimeout(done, HEAD_START_MS)));
   const requests = new AsyncLocalStorage<{ network: string; counted: boolean }>();
 
   /** The count this server saw last. */
@@ -141,6 +148,8 @@ export function createAiCap(deps: AiCapDeps): AiCap {
   /** What this server's calls cost and isn't in the count yet, by network. */
   const unsent = new Map<string, number>();
   let counting: Promise<void> | undefined;
+  /** This server has asked the model before. */
+  let started = false;
   const said = new Set<string>();
 
   /** The day's cap, in millionths of a dollar. */
@@ -246,11 +255,15 @@ export function createAiCap(deps: AiCapDeps): AiCap {
       const spent = known(request.network);
       const over = spent.day >= spent.cap * part ? "day" : spent.network >= spent.cap * deps.cap.networkPart * part ? "network" : undefined;
       if (!request.counted) {
-        // Once a request, beside its work: nobody waits for it.
+        // Once a request, while it waits for its answer: nobody waits for the count. Not on a new server's
+        // first request, which it would slow by a third of a second.
         request.counted = true;
-        counting ??= count().finally(() => {
-          counting = undefined;
-        });
+        if (started) {
+          counting ??= (over ? count() : headStart().then(count)).finally(() => {
+            counting = undefined;
+          });
+        }
+        started = true;
       }
       if (over) {
         const once = `${seen.date} ${over} ${over === "network" ? request.network : ""} ${part}`;
