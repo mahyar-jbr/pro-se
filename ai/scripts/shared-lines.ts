@@ -1,17 +1,18 @@
 // The spoken lines that are the same for everyone (SB-88), for prerender-voices.ts and its test:
 // question-bank lines without slots, the fallbacks used when a slot is empty, the exhibit questions
-// for Exhibits 1 to 10, and every line filled with the fictional sample case.
+// for Exhibits 1 to 10, every line filled with the fictional sample case, and the guard's own lines (SB-171).
 import { readFileSync } from "node:fs";
 import type { CaseFacts } from "../../api/contract.ts";
 import { maskNumbers } from "../../db/mask.ts";
 import { getBank } from "../src/bank.ts";
+import { GUARD_LINES, safeLine } from "../src/guard.ts";
 import { fillLine } from "../src/hearing.ts";
 import { voiceKey, type VoicedSpeaker } from "../src/voice.ts";
 
 const seed = JSON.parse(readFileSync(new URL("../../sample/seed.json", import.meta.url), "utf8"));
 
 // The sample case as the API builds its facts: masked details, approved events, exhibits.
-const sample: CaseFacts = {
+export const sample: CaseFacts = {
   caseType: "LTB_T6",
   title: maskNumbers(seed.case.title ?? ""),
   details: Object.fromEntries(Object.entries(seed.case.details as Record<string, string>).map(([k, v]) => [k, maskNumbers(v)])),
@@ -39,6 +40,8 @@ export function sharedLines(): { speaker: VoicedSpeaker; text: string }[] {
         for (let n = 1; n <= 10; n++) add(speaker, fillLine(item, { ...none, exhibits: [{ number: n, title: "" }] }, []));
       }
     }
+    for (const line of Object.values(GUARD_LINES[caseType])) add("adjudicator", line);
   }
+  for (const speaker of ["adjudicator", "other_side"] as const) add(speaker, safeLine(speaker)); // instead of a blocked line
   return [...lines.values()];
 }

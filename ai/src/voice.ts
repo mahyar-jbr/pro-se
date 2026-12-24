@@ -1,7 +1,7 @@
 // Spoken replies (SB-88; D101, D104). The adjudicator and the landlord's representative speak
 // with Amazon Polly's generative voices, Matthew and Danielle. Lines that are the same for everyone
-// (bank lines without slots, their fallbacks, the exhibit questions and every line filled with
-// the fictional sample case) are made once as static files under web/public/voice by
+// (bank lines without slots, their fallbacks, the exhibit questions, the guard's own lines and every
+// line filled with the fictional sample case) are made once as static files under web/public/voice by
 // scripts/prerender-voices.ts. The API makes the rest on request, up to a daily cap on characters,
 // keeps them in memory for ten minutes at most so a replay costs nothing, and never stores them
 // anywhere. One log line per request carries the voice, the characters billed and the time,
