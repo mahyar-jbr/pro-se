@@ -18,6 +18,7 @@ export function createAi(): AiModule {
 
 export { createModelAi, type ModelDeps } from "./replies.ts";
 export { ReaderError } from "./reader.ts";
+export { checkModel, type ModelCheck } from "./check.ts";
 export { maskNumbers } from "./mask.ts";
 export { AI_PROVIDER, NOVA_MODEL_ID, NOVA_REGION, modelFor, type AiProvider } from "./config.ts";
 export { callModelJson, type ConverseFn, type JsonCallOptions, type JsonCallResult } from "./model.ts";

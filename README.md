@@ -123,7 +123,7 @@ Your browser turns speech into text, so each turn of a practice hearing is one H
 | AWS Systems Manager Parameter Store | Holds the AI model's API key as an encrypted SecureString that only the API can read |
 | Amazon S3 | Private storage for evidence and hearing packs, one folder per user |
 | Amazon Polly | The voices of the adjudicator and the landlord's representative: generative Matthew and Danielle, in us-east-1. The 100 lines that are the same for everyone (61 for the LTB, 39 for Small Claims) are made once and served as files; the API speaks the rest, up to a daily cap |
-| Amazon EventBridge | Every night: starts a Lambda that checks the app is healthy and within the free plan's limits, emails us if not, and deletes expired cases |
+| Amazon EventBridge | Every night: starts a Lambda that checks that the app is healthy, its AI answers and it's within the free plan's limits, emails us if not, and deletes expired cases |
 | AWS Budgets and Cost Anomaly Detection | Email alerts at $25, $50 and $100 a month after our AWS credit, and at $60, $120 and $160 of gross cost before it, so we hear long before the credit runs out; plus an alert for any unusual spend from $5 |
 | AWS Agent Toolkit, Amplify skill | Installed and used to build the app: its tested steps set up the Gen 3 app, sign-in, migrations and deploys. Proof of the install and each step it guided: [docs/proof/](docs/proof/) |
 

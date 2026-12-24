@@ -1,10 +1,11 @@
 // The Pro Se API runs behind the Lambda Function URL, which sets CORS.
 // The local entry point can register scripted routes.
 import { Hono } from "hono";
-import { createAi } from "../../ai/src/index.ts";
+import { createAi, type ModelCheck } from "../../ai/src/index.ts";
 import type { Speak } from "../../ai/src/voice.ts";
 import { createGuest } from "../../db/guest.ts";
 import type { AiModule, HealthRes } from "../contract.ts";
+import { registerAiCheck } from "./ai-check.ts";
 import { registerCaseRoutes } from "./case-routes.ts";
 import { registerEvidenceRoutes, type EvidenceDeps } from "./evidence-routes.ts";
 import { createGuestRpc } from "./guest-data-api.ts";
@@ -54,10 +55,12 @@ async function checkBackend(env: AppEnv): Promise<HealthRes["db"]> {
 
 /**
  * Create the Hono app, optionally registering routes supplied by the local server. POST /speech
- * exists only when `speak` is given (Polly in AWS; tests pass a fake).
+ * exists only when `speak` is given (Polly in AWS; tests pass a fake), and POST /ai-check only when
+ * `checkAi` is.
  */
 export function createApp(env: AppEnv, registerLocalRoutes?: (app: Hono) => void,
-  ai: Pick<AiModule, "openRound" | "turn" | "score"> = createAi(), speak?: Speak, evidence?: EvidenceDeps, caseStorage?: CaseStorage, packStorage?: PackStorage) {
+  ai: Pick<AiModule, "openRound" | "turn" | "score"> = createAi(), speak?: Speak, evidence?: EvidenceDeps, caseStorage?: CaseStorage, packStorage?: PackStorage,
+  checkAi?: () => Promise<ModelCheck>) {
   const app = new Hono();
 
   if (registerLocalRoutes) registerLocalRoutes(app);
@@ -70,6 +73,7 @@ export function createApp(env: AppEnv, registerLocalRoutes?: (app: Hono) => void
     registerHearingRoutes(app, env, access, ai);
     registerScoreRoutes(app, env, access, ai.score);
     if (speak) registerSpeechRoutes(app, env, access, speak);
+    if (checkAi) registerAiCheck(app, env, checkAi);
     const guestRpc = createGuestRpc(env);
     app.post("/guest", async (c) => {
       c.header("Cache-Control", "no-store");

@@ -1,7 +1,7 @@
 // Tests for the nightly check: quiet when healthy or when a sleeping backend wakes for the
 // second try, an alert when the database or the API is down twice.
 import { describe, expect, it } from "vitest";
-import { RETRY_AFTER_MS, runNightly } from "../src/nightly.ts";
+import { asksTheModel, RETRY_AFTER_MS, runNightly } from "../src/nightly.ts";
 
 /** Each /health call gets the next answer; the last one repeats. */
 function setup(...answers: (Response | Error)[]) {
@@ -131,4 +131,95 @@ it("alerts instead of treating an old or incomplete purge response as drained", 
   expect(await runNightly({ ...deps, purgeSecret: "fixture" }))
     .toMatchObject({ alerted: true, purge: { error: true } });
   expect(alerts).toHaveLength(1);
+});
+
+describe("asking the model (SB-157)", () => {
+  const no = (error: string) => Response.json({ answers: false, error });
+  const yes = () => Response.json({ answers: true });
+
+  /** /health answers `health`; each /ai-check call gets the next answer, and the last one repeats. */
+  function night(health: Response | Error, ...answers: (Response | Error)[]) {
+    const { deps, alerts, waits } = setup(health);
+    const asked: RequestInit[] = [];
+    const send: typeof fetch = async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/purge")) return batch(1, false);
+      const answer = url.endsWith("/ai-check") ? answers[Math.min(asked.push(init ?? {}) - 1, answers.length - 1)] : health;
+      if (answer instanceof Error) throw answer;
+      return answer.clone();
+    };
+    return { run: (over = {}) => runNightly({ ...deps, fetch: send, aiSecret: "fictional-secret", ...over }), alerts, waits, asked };
+  }
+
+  it("stays quiet when the model answers, and asks with the stack's secret", async () => {
+    const { run, alerts, waits, asked } = night(ok(), yes());
+    expect(await run()).toEqual({ healthy: true, status: 200, alerted: false, ai: { answers: true } });
+    expect(asked).toHaveLength(1);
+    expect(asked[0]).toMatchObject({ method: "POST", redirect: "error", headers: { "X-Purge-Secret": "fictional-secret" } });
+    expect([alerts, waits]).toEqual([[], []]);
+  });
+
+  it("stays quiet when the model only missed the first try", async () => {
+    for (const first of [no("overloaded_error"), new Error("socket hang up"), Response.json({}, { status: 502 })]) {
+      const { run, alerts, waits, asked } = night(ok(), first, yes());
+      expect(await run()).toMatchObject({ alerted: false, ai: { answers: true } });
+      expect([asked.length, waits, alerts]).toEqual([2, [RETRY_AFTER_MS], []]);
+    }
+  });
+
+  it("emails us when the model gives no answer twice, with the reason and what to do first", async () => {
+    const steps: [Response | Error, string, string][] = [
+      [no("own_spend_limit"), "own_spend_limit", "Our own monthly limit is used up. Raise it"],
+      [no("credits_used_up"), "credits_used_up", "The credits have run out"],
+      [no("billing_error"), "billing_error", "problem with billing"],
+      [no("enforced_spend_limit_reached"), "enforced_spend_limit_reached", "comes back on the 1st"],
+      [no("authentication_error"), "authentication_error", "infra/README.md"],
+      [no("key_AccessDeniedException"), "key_AccessDeniedException", "infra/README.md"],
+      [no("not_found_error"), "not_found_error", "ai/src/config.ts"],
+      [no("overloaded_error"), "overloaded_error", "status page"],
+      [no("http_502"), "http_502", "status page"],
+      [no("api_error"), "api_error", "status page"],
+      [no("TimeoutError"), "TimeoutError", "status page"],
+      [Response.json({ error: { code: "not_found" } }, { status: 404 }), "api_404", "rolled back"],
+      [new Error("socket hang up"), "unreachable", "status page"],
+    ];
+    for (const [answer, reason, step] of steps) {
+      const { run, alerts, asked } = night(ok(), answer);
+      expect(await run()).toMatchObject({ healthy: true, alerted: true, ai: { answers: false, error: reason } });
+      expect(asked).toHaveLength(2);
+      expect(alerts).toHaveLength(1);
+      expect(alerts[0].subject).toBe("Shadowbox: the AI isn't answering");
+      expect(alerts[0].message).toContain(`asked the live app's AI twice and got no answer: ${reason}.`);
+      expect(alerts[0].message, reason).toContain(step);
+      expect(alerts[0].message).toContain("crisis card");
+    }
+  });
+
+  it("puts nothing but a plain name in the email", async () => {
+    for (const odd of [{ answers: false, error: "see https://example.com" }, { answers: false, error: { message: "private words" } }, { answers: "yes" }, {}]) {
+      const { run, alerts } = night(ok(), Response.json(odd));
+      expect(await run()).toMatchObject({ ai: { answers: false, error: "unknown" } });
+      expect(JSON.stringify(alerts)).not.toMatch(/example\.com|private words|fictional-secret/);
+    }
+  });
+
+  it("still asks when only the database is down, and doesn't when the API is", async () => {
+    const database = night(down(), no("own_spend_limit"));
+    expect(await database.run()).toMatchObject({ healthy: false, alerted: true, ai: { answers: false } });
+    expect(database.alerts.map((a) => a.subject)).toEqual(["Shadowbox: /health failed", "Shadowbox: the AI isn't answering"]);
+    const api = night(new Error("timeout"), no("own_spend_limit"));
+    expect(await api.run()).toEqual({ healthy: false, status: "unreachable", alerted: true });
+    expect([api.asked.length, api.alerts.length]).toEqual([0, 1]);
+  });
+
+  it("isn't hidden by a purge that went well, and doesn't stop one", async () => {
+    const { run, alerts } = night(ok(), no("own_spend_limit"));
+    expect(await run({ purgeSecret: "fictional-secret" })).toMatchObject({ alerted: true, purge: { deletedCases: 1 }, ai: { answers: false } });
+    expect(alerts).toHaveLength(1);
+  });
+
+  it("asks on the live app, and elsewhere only in a dry run", () => {
+    expect([asksTheModel("shadowbox", false), asksTheModel("shadowbox-dev", false), asksTheModel("", false)]).toEqual([true, false, false]);
+    expect([asksTheModel("shadowbox", true), asksTheModel("shadowbox-dev", true)]).toEqual([true, true]);
+  });
 });
