@@ -41,9 +41,12 @@ const APPROVED_CHECKLIST = [
   "If both sides agree, a Dispute Resolution Officer may help you try to settle on the day.",
 ];
 
+let visits = 0;
+
+/** Each time is a new visit, with its own place in the history: the pack opens where that place left it. */
 function renderPack(id: string) {
   render(
-    <MemoryRouter initialEntries={[`/cases/${id}/pack`]}>
+    <MemoryRouter initialEntries={[{ pathname: `/cases/${id}/pack`, key: `visit-${++visits}` }]}>
       <main tabIndex={-1}>
         <Routes>
           <Route path="cases/:id/pack" element={<Pack />} />

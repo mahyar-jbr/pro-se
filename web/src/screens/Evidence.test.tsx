@@ -18,7 +18,7 @@ vi.mock("../lib/photos", async (importOriginal) => {
     prepareFile: async (file: File) => {
       if (file.name === photos.slow.name) await photos.slow.until;
       if (file.name === photos.broken) throw new original.FileProblem("This photo couldn't be opened here. Save it as a JPEG and try again.");
-      if (!/^(photo|screenshot)$/.test(original.fileKind(file) ?? "")) return original.prepareFile(file);
+      if (original.fileKind(file) !== "photo") return original.prepareFile(file);
       return { blob: file, name: original.jpegName(file.name), type: "image/jpeg" };
     },
   };
@@ -116,13 +116,18 @@ const newFileFailures = [
   { name: "fail-unreadable.pdf", reason: "unreadable", message: "We couldn't read this file. Try a clearer copy, or add the events yourself." },
 ];
 
-async function saveFailedPdf(name: string) {
+/** A file that's in the case already, uploaded and read, when the person opens it. */
+async function saveFile(name: string) {
   const file = pdf(name);
   const link = await api("POST /evidence/upload-url", {
     body: { caseId, fileName: name, contentType: "application/pdf", sizeBytes: file.size, sha256: name },
   });
   await mock.upload(link.upload, file, name, () => {});
-  const { exhibit } = await api("POST /evidence/:exhibitId/read", { params: { exhibitId: link.exhibitId } });
+  return (await api("POST /evidence/:exhibitId/read", { params: { exhibitId: link.exhibitId } })).exhibit;
+}
+
+async function saveFailedPdf(name: string) {
+  const exhibit = await saveFile(name);
   expect(exhibit.status).toBe("failed");
   return exhibit;
 }
@@ -151,13 +156,24 @@ it("uploads and reads each file, two at a time, then offers the timeline", async
   expect(await screen.findByRole("link", { name: "Check your timeline" }, { timeout: 3000 })).toBeTruthy();
   const rows = evidence().getAllByRole("listitem").map((li) => li.textContent);
   // Each card: its sticker, title, kind and status; then the empty sleeve for the next file
-  expect(rows).toEqual(["Exhibit 1ThermostatPhotoRead", "Exhibit 2Hydro billPDFRead", "Exhibit 3Text to managerPhotoRead", "Add a file"]);
+  expect(rows).toEqual(["Exhibit 1ThermostatPhotoReadView", "Exhibit 2Hydro billPDFReadView", "Exhibit 3Text to managerPhotoReadView", "Add a file"]);
   expect(maxAtOnce).toBe(2);
   expect(mock.uploads.map((u) => u.fields["Content-Type"])).toEqual(["application/pdf", "image/jpeg", "image/jpeg"]); // as they came in
   expect(await screen.findByText("3 of 10 files")).toBeTruthy();
   // The panel's own status, not the app bar's offline line (empty while online)
   const said = screen.getAllByRole("status").map((s) => s.textContent ?? "");
   expect(said.some((t) => t.includes("added as Exhibit"))).toBe(true);
+});
+
+it("calls a screenshot a photo from the start, so its card doesn't turn into another one once it's read", async () => {
+  const release = holdUploads("texts");
+  const { input } = renderEvidence();
+  await screen.findByRole("heading", { name: "No files yet" });
+  await userEvent.upload(input(), new File(["png"], "texts.png", { type: "image/png" }));
+  const card = () => evidence().getAllByRole("listitem")[0]!.textContent;
+  await vi.waitFor(() => expect(card()).toBe("Exhibit 1texts.pngPhotoUploading…"), { timeout: 3000 });
+  release();
+  await vi.waitFor(() => expect(card()).toBe("Exhibit 1TextsPhotoReadView"), { timeout: 3000 });
 });
 
 describe("Files added together are numbered in the order they were picked", () => {
@@ -173,7 +189,7 @@ describe("Files added together are numbered in the order they were picked", () =
     expect(linkCalls).toBe(0); // the lease is ready, and waits for the photo's number
     shrunk();
     await screen.findByRole("link", { name: "Check your timeline" }, { timeout: 3000 });
-    expect(rows()).toEqual(["Exhibit 1Big photoPhotoRead", "Exhibit 2LeasePDFRead", "Exhibit 3NoticePDFRead", "Add a file"]);
+    expect(rows()).toEqual(["Exhibit 1Big photoPhotoReadView", "Exhibit 2LeasePDFReadView", "Exhibit 3NoticePDFReadView", "Add a file"]);
   });
 
   it("and one that can't be opened neither holds up the rest nor lets them past", async () => {
@@ -186,12 +202,12 @@ describe("Files added together are numbered in the order they were picked", () =
     await aMoment();
     expect(linkCalls).toBe(0);
     shrunk();
-    await vi.waitFor(() => expect(rows()).toContain("Exhibit 2LeasePDFRead"), { timeout: 3000 });
-    expect(rows()).toContain("Exhibit 1Big photoPhotoRead");
+    await vi.waitFor(() => expect(rows()).toContain("Exhibit 2LeasePDFReadView"), { timeout: 3000 });
+    expect(rows()).toContain("Exhibit 1Big photoPhotoReadView");
     // The photo chosen in its place gets the next number
     await userEvent.click(evidence().getByRole("button", { name: "Choose another file for broken.jpg" }));
     await userEvent.upload(replacement(), jpg("screenshot.jpg"));
-    await vi.waitFor(() => expect(rows()).toContain("Exhibit 3ScreenshotPhotoRead"), { timeout: 3000 });
+    await vi.waitFor(() => expect(rows()).toContain("Exhibit 3ScreenshotPhotoReadView"), { timeout: 3000 });
   });
 });
 
@@ -205,7 +221,7 @@ describe("A file we can't use", () => {
     fireEvent.change(input(), { target: { files: [pdf("lease.pdf"), word("notes.docx")] } }); // as when the picker shows all files
     expect(await screen.findByRole("link", { name: "Check your timeline" }, { timeout: 3000 })).toBeTruthy();
     // It says why, nothing calls it a PDF, and trying the same file again isn't offered
-    expect(rows()).toEqual(["Exhibit 1LeasePDFRead", "notes.docxDidn't uploadPro\u00A0Se takes photos, screenshots and PDFs.Choose another file", "Add a file"]);
+    expect(rows()).toEqual(["Exhibit 1LeasePDFReadView", "notes.docxDidn't uploadPro\u00A0Se takes photos, screenshots and PDFs.Choose another file", "Add a file"]);
     const button = evidence().getByRole("button", { name: "Choose another file for notes.docx" });
     const row = button.closest("li");
     await userEvent.click(button);
@@ -213,7 +229,7 @@ describe("A file we can't use", () => {
     expect(document.activeElement).toBe(row);
     expect(row?.textContent).toContain("notes.jpg");
     expect(screen.queryByRole("link", { name: "Check your timeline" })).toBeNull(); // until this one is read too
-    await vi.waitFor(() => expect(rows()).toEqual(["Exhibit 1LeasePDFRead", "Exhibit 2NotesPhotoRead", "Add a file"]), { timeout: 3000 });
+    await vi.waitFor(() => expect(rows()).toEqual(["Exhibit 1LeasePDFReadView", "Exhibit 2NotesPhotoReadView", "Add a file"]), { timeout: 3000 });
     expect(document.activeElement).toBe(row);
     expect(await screen.findByRole("link", { name: "Check your timeline" })).toBeTruthy();
     expect(linkCalls).toBe(2);
@@ -234,6 +250,60 @@ describe("A file we can't use", () => {
   });
 });
 
+describe("A file that gives 20 dates, the most we list", () => {
+  const line = "We list up to 20 dates from each file. Add any others you need yourself.";
+  const cards = () => evidence().getAllByRole("listitem");
+  const said = () => screen.getAllByRole("status").map((s) => s.textContent);
+
+  it("says so on its card and to a screen reader, right after the read, and not for a file with 19", async () => {
+    const release = holdUploads("slow");
+    const { input } = renderEvidence();
+    await screen.findByRole("heading", { name: "No files yet" });
+    await userEvent.upload(input(), [pdf("statement-35-dates.pdf"), pdf("slow.pdf")]);
+    expect(await within(await screen.findByRole("list", { name: "Your evidence" })).findByText(line)).toBeTruthy(); // the other file is still on its way
+    expect(cards()[0]!.textContent).toBe(`Exhibit 1Statement 35 datesPDFReadView${line}`);
+    expect(said()).toContain(`statement-35-dates.pdf added as Exhibit 1. ${line}`);
+    release();
+    await screen.findByRole("link", { name: "Check your timeline" });
+
+    await userEvent.upload(input(), [pdf("letter-19-dates.pdf")]);
+    await vi.waitFor(() => expect(said()).toContain("letter-19-dates.pdf added as Exhibit 3."));
+    await screen.findByText("3 of 10 files");
+    expect(cards().map((li) => li.textContent!.includes(line))).toEqual([true, false, false, false]);
+  });
+
+  it("still says so on its card when the person comes back to the case, and isn't announced again", async () => {
+    await saveFile("statement-35-dates.pdf");
+    await saveFile("letter-19-dates.pdf");
+    renderEvidence();
+    await screen.findByRole("list", { name: "Your evidence" });
+    expect(cards().map((li) => li.textContent!.includes(line))).toEqual([true, false, false]);
+    expect(said().join("")).not.toContain(line);
+  });
+
+  it("never counts dates the person added, or changed, as the file's own", async () => {
+    await saveFile("letter-19-dates.pdf");
+    await saveFile("statement-35-dates.pdf");
+    const { timeline } = await api("GET /cases/:id", { params: { id: caseId } });
+    const events = timeline.map(({ id: _id, ...e }) => e);
+    const own = { date: "2026-12-01", what: "I called the office.", source: "user", approved: false } as const;
+    // One more for the letter by hand, and one of the statement's moved to it: an edited event is the person's
+    const moved = { ...events.at(-1)!, exhibitNumber: 1, source: "user" } as const;
+    await api("PUT /cases/:id/timeline", { params: { id: caseId }, body: { events: [...events.slice(0, -1), moved, { ...own, exhibitNumber: 1 }] } });
+    renderEvidence();
+    await screen.findByRole("list", { name: "Your evidence" });
+    expect(evidence().queryByText(line)).toBeNull();
+  });
+
+  it("says so after a saved file is read again too, with that file's result", async () => {
+    await saveFailedPdf("fail-read-35-dates.pdf");
+    renderEvidence();
+    await userEvent.click(await screen.findByRole("button", { name: "Try again for exhibit 1" }));
+    expect(await evidence().findByText(line)).toBeTruthy();
+    expect(said()).toContain(`Fail read 35 dates added as Exhibit 1. ${line}`);
+  });
+});
+
 it("checks the 10-file limit before asking for any upload link", async () => {
   const { input } = renderEvidence();
   await screen.findByRole("heading", { name: "No files yet" });
@@ -248,10 +318,12 @@ it("retries only the reading when a newly uploaded file has a network failure", 
   await userEvent.upload(input(), [pdf("fail-read-lease.pdf")]);
   expect(await screen.findByText("We couldn't read this file just now. Try again.", { exact: true })).toBeTruthy();
   expect(evidence().getByText("Couldn't read")).toBeTruthy();
+  expect(evidence().queryByRole("link", { name: /^View/ })).toBeNull(); // nothing to open until it's read
   expect(screen.getAllByRole("status").map((status) => status.textContent)).toContain("fail-read-lease.pdf couldn't be read.");
   await userEvent.click(screen.getByRole("button", { name: "Try again for fail-read-lease.pdf" }));
   expect(await evidence().findByText("Fail read lease")).toBeTruthy();
   await vi.waitFor(() => expect(evidence().getByText("Read")).toBeTruthy());
+  expect(evidence().getByRole("link", { name: "View exhibit 1 (opens in a new tab)" })).toBeTruthy();
   expect(linkCalls).toBe(1);
   expect(mock.uploads).toHaveLength(1);
 });

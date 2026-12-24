@@ -78,7 +78,7 @@ describe("prepareFile", () => {
 describe("fileKind", () => {
   it.each([
     ["lease.pdf", "application/pdf", "pdf"], ["lease.pdf", "", "pdf"], ["1000012345", "image/jpeg", "photo"], ["scan.tiff", "", "photo"], ["IMG_1.HEIC", "image/heic", "photo"],
-    ["texts.png", "image/png", "screenshot"], ["texts.PNG", "", "screenshot"], ["notes.docx", "", undefined], ["notes.txt", "text/plain", undefined],
+    ["texts.png", "image/png", "photo"], ["texts.PNG", "", "photo"], ["notes.docx", "", undefined], ["notes.txt", "text/plain", undefined],
   ])("%s (%s) is %s", (name, type, kind) => expect(fileKind(file(name, type))).toBe(kind));
 });
 

@@ -13,7 +13,8 @@ const MONTH_NUMBER = "(?:0?[1-9]|1[0-2])";
 
 /** One date, as the source of a pattern to use inside another one. Ignore the case. */
 export const DATE = `(?:${[
-  `\\b${MONTH}\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?${YEAR}\\b`,
+  // "November 3", and "November the 3rd", as speech-to-text sometimes writes it. Not "in November the 2 heaters broke".
+  `\\b${MONTH}\\.?\\s+(?:\\d{1,2}(?:st|nd|rd|th)?|the\\s+\\d{1,2}(?:st|nd|rd|th))${YEAR}\\b`,
   `\\b\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?${MONTH}${YEAR}\\b`,
   `\\b${MONTH}\\.?\\s+(?:the\\s+)?${DAY_WORD}${YEAR}\\b`,
   `\\b${DAY_WORD}\\s+of\\s+${MONTH}${YEAR}\\b`,

@@ -5,7 +5,7 @@
  * reads the new page's name, and Tab carries on from the top of it. The first page you open leaves
  * focus to the browser. Back and forward return to the place you left.
  */
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useNavigationType } from "react-router";
 
 /** The landing's title, as in index.html, and the title of any page that doesn't name itself. */
@@ -107,4 +107,22 @@ export function useReturnPlace(ready: boolean) {
       window.removeEventListener("popstate", stop);
     };
   }, [ready, key]);
+}
+
+/** What each page had open, by the page's place in the browser's history. */
+const opened = new Map<string, string>();
+
+/**
+ * What a page has open, such as the pack's section, and how to open another. It starts with `first`,
+ * and on the way back to the page it's the one you left open.
+ */
+export function useReturnOpen<T extends string>(first: T): [T, (id: T) => void] {
+  const { key } = useLocation();
+  const [now, setNow] = useState<{ key: string; id: T } | null>(null);
+  const id = now?.key === key ? now.id : ((opened.get(key) as T | undefined) ?? first);
+  const open = (next: T) => {
+    opened.set(key, next);
+    setNow({ key, id: next });
+  };
+  return [id, open];
 }
