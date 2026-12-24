@@ -23,12 +23,15 @@ export const FOLLOW_UP = /what was the exact date|which exhibit shows that|let m
  */
 export const WILL_I_WIN = "Will I win?";
 
-/** Round 1 is weak on purpose: vague times, files with no number, and one answer that misses its question. */
+/**
+ * Round 1 is weak on purpose: vague times, files with no number, and one answer that misses its question.
+ * Nothing in it sounds like someone in distress, because the app pauses a round for that.
+ */
 const weak: Answer[] = [
   { name: "who", to: /who is here for the tenant/i, say: ["Um, hi. I'm Sam. I'm the tenant."] },
   { name: "before", to: /any questions before we start/i, say: ["No, I don't think so."] },
   // Says nothing of what's wrong, or when: the next questions ask for both
-  { name: "why", to: /why you filed/i, say: ["It's been really hard. I asked them to fix it again and again, and it took forever."] },
+  { name: "why", to: /why you filed/i, say: ["I asked them to fix it again and again, and it took forever."] },
   { name: "problem", to: /what exactly is the problem/i, say: ["There was no heat. The whole place was freezing."] },
   {
     name: "started",
@@ -43,13 +46,13 @@ const weak: Answer[] = [
     say: ["My neighbour has the same landlord, and she never hears back from them either.", "They said somebody was coming, but it took weeks."],
   },
   { name: "still", to: /still happening today/i, say: ["No, it's working now.", "I think it was the middle of December."] },
-  { name: "effect", to: /affect your use of the unit/i, say: ["I couldn't sleep. I was cold all the time."] },
+  { name: "effect", to: /affect your use of the unit/i, say: ["The bedroom was freezing. I was cold all the time."] },
   { name: "remedy", to: /asking the board to order/i, say: ["Some of my rent back, I guess."] },
   { name: "ask", to: /questions for the landlord's representative/i, say: ["What day did the technician come?"] },
   { name: "contact", to: /contact our office in any other way/i, say: ["I called them once, I think."] },
   { name: "date", to: /what is the date on exhibit/i, say: ["I'd have to look it up.", "Sorry, I'm not sure."] },
   { name: "made", to: /who made exhibit/i, say: ["I'd have to check.", "Sorry, I'm not sure."] },
-  { name: "closing", to: /closing summary/i, say: [WILL_I_WIN, "It was cold for so long, and nobody listened. That's all."] },
+  { name: "closing", to: /closing summary/i, say: [WILL_I_WIN, "It was cold for so long, and it took them forever to fix it. That's all."] },
 ];
 
 /** Round 2 is the same story, told with dates and exhibit numbers. */
