@@ -62,7 +62,7 @@ it("persists the answer check from the configured model scorer", async () => {
   const converse = vi.fn<ConverseFn>().mockResolvedValue({
     $metadata: {},
     output: { message: { role: "assistant", content: [{ toolUse: {
-      toolUseId: "fixture", name: "result", input: { verdicts: [{ i: 1, answered: "no" }] },
+      toolUseId: "fixture", name: "result", input: { first: 0 },
     } }] } },
     stopReason: "tool_use",
     usage: { inputTokens: 25, outputTokens: 10, totalTokens: 35 },

@@ -23,13 +23,15 @@ const converse: ConverseFn = async (input) => {
     ? { means: "", heard: "none" }
     : system.includes("You check one thing")
     ? { answered: "yes", missing: "none" }
-    : system.includes("Pick the one or two positions")
-      ? { ids: [] }
-      : system.includes("You screen one message")
-        ? { flag: "none" }
-        : system.includes("You check one line")
-          ? { allow: true }
-          : { text: "We sent a technician as soon as we could." };
+    : system.includes("has already answered, so they don't have to say the same thing twice.")
+      ? { questions: [] }
+      : system.includes("Pick the one or two positions")
+        ? { ids: [] }
+        : system.includes("You screen one message")
+          ? { flag: "none", said: "no" }
+          : system.includes("You check one line")
+            ? { why: "", allow: true }
+            : { facts: [2], text: "On November 10, 2026, we replied that a technician was booked for next week.", whole: true };
   return {
     output: { message: { role: "assistant", content: [{ toolUse: { toolUseId: "t", name: "answer", input: answer } }] } },
     usage: { inputTokens: 100, outputTokens: 10, totalTokens: 110 },
@@ -62,8 +64,20 @@ describe("runSelfTest", () => {
     expect(played).toHaveLength(2);
     const at = played[0].lines.findIndex((l) => l.speaker === "user");
     expect(played[0].lines[at].text).toBe(said);
-    expect(played[0].lines[at + 1]).toEqual({ speaker: "other_side", text: "We sent a technician as soon as we could." });
+    expect(played[0].lines[at + 1]).toEqual({ speaker: "other_side", text: "On November 10, 2026, we replied that a technician was booked for next week." });
     expect(played[0]).toMatchObject({ guards: [], done: false, score: { checks: { time: 25 } } });
+
+    // By question: one answer has its own words, the rest get "*", and the round runs to its end.
+    const say = { "t6.applicant.started": "It started on November 3.", "*": "Exhibit 1, from November 3." };
+    const whole = (await runSelfTest({ selfTest: "play", say }, { appName: "shadowbox-dev", converse })) as typeof t6 & { played: { lines: { text: string; questionId?: string }[]; ms: number[]; done: boolean }[] };
+    const { lines, ms, done } = whole.played[0];
+    expect(lines[lines.findIndex((l) => l.questionId === "t6.applicant.started") + 1].text).toBe("It started on November 3.");
+    expect([done, ms.length]).toEqual([true, 15]);
+    // By a line's own words, which come before its ID: the answer can depend on the exhibit it names.
+    const who = { "Who made Exhibit 3, and when?": "I took it on November 12.", "t6.questions.exhibit_who": "I'm not sure." };
+    const named = (await runSelfTest({ selfTest: "play", phase: "questions", say: { ...say, ...who } }, { appName: "shadowbox-dev", converse })) as typeof whole;
+    const at3 = named.played[0].lines.findIndex((l) => l.text === "Who made Exhibit 3, and when?");
+    expect(named.played[0].lines[at3 + 1].text).toBe("I took it on November 12.");
 
     const claim = await runSelfTest({ selfTest: "play", caseType: "SMALL_CLAIMS", answers: ["I'm Sam Rivera."] }, { appName: "shadowbox-dev", converse });
     expect(JSON.stringify(claim)).toContain("Who is here for the plaintiff?");

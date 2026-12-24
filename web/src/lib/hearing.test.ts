@@ -87,9 +87,33 @@ describe("markParts", () => {
     ]);
   });
 
+  // The score counts the same ones: both read api/dates.ts and api/exhibits.ts, which have tests of their own (ai/test)
+  it.each(["november third", "twenty-first of november", "November the 3rd, 2026", "3 November 2026", "May 2024", "2026-11-03", "11/3"])("marks a date as it's heard or typed: %s", (date) => {
+    expect(markParts(`The heat went off on ${date} and I sent exhibit two.`)).toEqual(["The heat went off on ", { date }, " and I sent ", { exhibit: "exhibit two" }, "."]);
+  });
+
+  it.each(["exhibit seventeen", "exhibit number three", "Exhibit No. 4", "exhibit #5"])("marks an exhibit as it's heard or typed: %s", (exhibit) => {
+    expect(markParts(`My photo is ${exhibit}, from May 2.`)).toEqual(["My photo is ", { exhibit }, ", from ", { date: "May 2" }, "."]);
+  });
+
+  it("gives each number in a list its own sticker", () => {
+    expect(markParts("They're exhibits one, two and three.")).toEqual(["They're ", { exhibit: "exhibits one" }, ", ", { exhibit: "two" }, " and ", { exhibit: "three" }, "."]);
+  });
+
+  it("leaves a number plain when it isn't one of the case's exhibits", () => {
+    expect(markParts("Exhibits 9 and 2 show it, not Exhibit 7.", [1, 2, 3])).toEqual(["Exhibits 9 and ", { exhibit: "2" }, " show it, not Exhibit 7."]);
+    expect(markParts("That's Exhibit 1.", [])).toEqual(["That's Exhibit 1."]);
+  });
+
+  it("keeps an exhibit's number out of the date after it", () => {
+    expect(markParts("In Exhibit 1 December 3 is on the photo.")).toEqual(["In ", { exhibit: "Exhibit 1" }, " ", { date: "December 3" }, " is on the photo."]);
+    expect(markParts("Exhibit 3 may be hard to read.")).toEqual([{ exhibit: "Exhibit 3" }, " may be hard to read."]);
+  });
+
   it("leaves plain words alone", () => {
     expect(markParts("I'm Sam Rivera, the tenant.")).toEqual(["I'm Sam Rivera, the tenant."]);
     expect(markParts("May I ask a question?")).toEqual(["May I ask a question?"]);
+    expect(markParts("You may first tell them. The heat has to be on 24/7.")).toEqual(["You may first tell them. The heat has to be on 24/7."]);
   });
 });
 

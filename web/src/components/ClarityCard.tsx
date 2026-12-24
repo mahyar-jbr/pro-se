@@ -145,7 +145,7 @@ export function ClarityChecks(props: { score: ScoreRes; titleId?: string }) {
 const TURNS = ["-0.7deg", "0.6deg", "-0.4deg"];
 
 /** The scorer's notes for next time: the person's own words on taped slips, and what to change under each. */
-export function ClarityNotes(props: { score: ScoreRes; round?: number }) {
+export function ClarityNotes(props: { score: ScoreRes; round?: number; exhibits?: readonly number[] }) {
   const titleId = useId();
   if (props.score.highlights.length === 0) return null;
   return (
@@ -157,7 +157,7 @@ export function ClarityNotes(props: { score: ScoreRes; round?: number }) {
         // Two notes can quote the same answer, so the position is the key.
         <figure key={i} className="sb-quote" style={{ ["--sb-t" as string]: TURNS[i] } as CSSProperties}>
           <blockquote className="sb-slip">
-            “<Marked text={h.quote} />”
+            “<Marked text={h.quote} exhibits={props.exhibits} />”
           </blockquote>
           <figcaption>{h.note}</figcaption>
         </figure>

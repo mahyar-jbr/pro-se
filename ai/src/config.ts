@@ -45,6 +45,18 @@ export function modelFor(job: AiJob, provider: AiProvider = AI_PROVIDER, env: No
   return env.ANTHROPIC_MODEL || ANTHROPIC_JOB_MODELS[job] || ANTHROPIC_MODEL;
 }
 
+/** Dollars per million tokens. Claude's are the prices with US inference, and Nova's are Bedrock's. */
+export const MODEL_PRICES: Record<string, { input: number; output: number }> = {
+  [ANTHROPIC_MODEL]: { input: 0.11, output: 0.55 },
+  [NOVA_MODEL_ID]: { input: 0.33, output: 2.75 },
+};
+
+/** What a model's tokens cost. One that isn't listed counts as the dearest, so the daily cap (SB-161) comes sooner, not later. */
+export function priceOf(model: string | undefined): { input: number; output: number } {
+  const prices = Object.values(MODEL_PRICES);
+  return MODEL_PRICES[model ?? ""] ?? { input: Math.max(...prices.map((p) => p.input)), output: Math.max(...prices.map((p) => p.output)) };
+}
+
 /** Every line the model writes for the user uses Canadian spelling (D76). */
 export const CANADIAN_SPELLING =
   "Use Canadian spelling: colour, centre, mould, cheque, and practise as a verb (practice as a noun).";

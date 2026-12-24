@@ -8,6 +8,7 @@ AWS resources Pro Se runs in its own account, in us-east-1, as CloudFormation an
 | `ci-role.yaml` | GitHub's OIDC provider and the role CI's guard-live job assumes to run the guard test set against the live model before every deploy (D91). It trusts only this repository's `guard-live` environment, which accepts `main` only, and may only read the Anthropic key's one SSM parameter and call Nova 2 Lite through the `us.` profile |
 | `deploy-role.yaml` | The role CI's "Deploy production" job assumes to run `aws amplifygen3 deploy -e production`. Only this repository's `production` environment can assume it |
 | `deploy-site-copy.sh` (a script, no template) | Builds the site with production's settings and uploads it to `pro-se`, the app behind the public address. See [The Pro Se address](#the-pro-se-address) |
+| `ai-cap.sh` (a script, no template) | Shows what the AI has cost today, and can raise its daily cap for that day. See [The AI's daily cost cap](#the-ais-daily-cost-cap) |
 | `api-deploy-role.yaml` (+ `deploy-api-code.sh`) | The role CI's "Deploy the API" job assumes to put new code on the API stacks' Lambdas: update the code, publish a version, move the `live` alias. Nothing else. Only this repository's `api-production` environment can assume it |
 
 ## Signing in to AWS
@@ -27,8 +28,8 @@ The CLI refreshes the credentials by itself while the login session lasts. When 
 
 One stack per Amplify Gen 3 app: `shadowbox-dev-api` for the dev app and `shadowbox-api` for production. Each holds:
 
-- **The API:** the Hono app in `api/` on one Lambda, behind a Function URL with CORS for the app's addresses only. Every deploy publishes a version and points the `live` alias at it.
-- **The evidence bucket:** private, encrypted, HTTPS only, with CORS for pre-signed POST uploads from the app. A lifecycle rule deletes anything under `cases/` after 61 days, as a backstop to the nightly purge.
+- **The API:** the Hono app in `api/` on one Lambda, behind a Function URL with CORS for the app's addresses only. Every deploy publishes a version and points the `live` alias at it. It runs at most 50 requests at once in production and 10 on dev.
+- **The evidence bucket:** private, encrypted, HTTPS only, with CORS for pre-signed POST uploads from the app. A lifecycle rule deletes anything under `cases/` after 61 days, as a backstop to the nightly purge, and another deletes the AI's daily counts after a day.
 - **The nightly check:** a Lambda that EventBridge Scheduler runs at 3 AM Toronto time. It calls `/health` and emails the alert address through SNS if it fails.
 
 The API may call Nova 2 Lite only through the `us.` inference profile, so prompts stay in US Regions.
@@ -84,6 +85,8 @@ For the dev app, use `--app shadowbox-dev --env preview`. Until that row exists,
 
 The stack's `AiProvider` picks where the API's model calls go (D90), set as `AI_PROVIDER` on the Lambda: `anthropic` for Claude through the Anthropic API, or `nova` for Nova 2 Lite on Bedrock. It defaults to `nova`, so a stack changes provider only when its own deploy says so. The Anthropic key lives only in the SSM SecureString `/shadowbox/anthropic-api-key` in us-east-1, in the Shadowbox workspace of the Claude Console (a monthly spend limit, US-only inference). The API role may read that one parameter and nothing else in SSM; the Lambda reads it once per container and never logs it. Every request also asks for US-only inference (`inference_geo: "us"`).
 
+When that limit or the credits are used up, the app finishes rounds on its own lines, and the nightly check emails us "the AI isn't answering" with the reason (SB-157).
+
 Mahyar stores or replaces the key himself, at a hidden prompt, so it never lands in shell history, a file or a message:
 
 ```bash
@@ -109,6 +112,25 @@ BUCKET=$(aws cloudformation describe-stacks --stack-name shadowbox-api \
 aws s3 cp "s3://${BUCKET}/usage/speech/$(date -u +%F).json" -
 ```
 
+### The AI's daily cost cap
+
+The AI may cost $1.60 a day in production (`AppName=shadowbox`) and 40 cents on dev (SB-161, `api/src/ai-cap.ts`). The API adds up what each model call cost, from its tokens, in `usage/ai/<YYYY-MM-DD>.json` (UTC days) in the stack's own bucket, outside every user's folder. The file holds the day's total and each network's part, under a scrambled name that changes every day, never an address or any text. A lifecycle rule deletes it after a day.
+
+- **A normal turn isn't slower.** Each call is checked against the count its server saw last. The server reads and writes the count once per request, while the request waits for the model's answer, with `If-Match` on the ETag it read. A new server starts with its second request, because its first still has connections to open. So a day can go over by a few turns.
+- **At three quarters of the cap**, everything but the crisis check stops until midnight UTC (7 PM in Toronto in winter). Rounds go on from the app's own lines, the score uses its rules, and files can't be read. The last quarter is kept for the crisis check. If that's used up too, the crisis rules still work.
+- **One network** can use a quarter of production's day at most. On dev it can use the whole day, because dev is for our tests.
+- **If the count can't be read or written**, the AI goes on, and the API logs an `ai_cap` line with the error's name.
+- **We hear about it the next morning.** The nightly check emails us when the cap was reached, or when the count can't be read.
+
+To see today's cost, or to raise the cap for today only, on a day when many people practise:
+
+```bash
+infra/ai-cap.sh shadowbox      # today's cost and cap
+infra/ai-cap.sh shadowbox 3    # today's cap is now $3
+```
+
+The usual caps are in `api/src/ai-cap.ts`. The live checks below don't count toward them.
+
 ### Nova's Region
 
 The API calls Nova 2 Lite through the `us.` profile, which keeps prompts in US Regions wherever it's called from. It calls from us-east-1 unless the stack's `NovaRegion` says otherwise (`us-east-1`, `us-east-2` or `us-west-2`, set as `NOVA_REGION` on the Lambda). A new account can get Nova access and quotas in one US Region before another (check with `aws bedrock get-foundation-model-availability --region <r> --model-id amazon.nova-2-lite-v1:0` and the Bedrock quotas in Service Quotas). To switch, add `NovaRegion=<r>` to the `sam deploy` above, update the CI role stack (`ci-role.yaml`, which already allows all three), and set the repo variable for the live guard set: `gh variable set NOVA_REGION --body <r>`.
@@ -128,7 +150,7 @@ It never changes the template or the settings (backend, secrets, origins): those
 
 ### Run the nightly check by hand
 
-Pass `{"dryRun":true}`, so it logs what it would email instead of emailing:
+Pass `{"dryRun":true}`, so it logs what it would email instead of emailing. It also asks the stack's AI one made-up question (about 0.02 cents). On dev, a dry run is the only time it does:
 
 ```bash
 FN=$(aws cloudformation describe-stack-resource --stack-name shadowbox-dev-api \
@@ -154,7 +176,9 @@ aws lambda invoke --function-name "${FN}:live" --cli-binary-format raw-in-base64
 #   {"selfTest":"turns","count":20}        median turn time and schema checks (SB-17)
 #   {"selfTest":"play","phase":"respondent_case","answers":["Why did the technician not come?"],"runs":5}
 #       made-up answers played from any part of the hearing, with the lines that came back; add
-#       "caseType":"SMALL_CLAIMS" for a fictional claim or "score":true for the score (SB-127)
+#       "caseType":"SMALL_CLAIMS" for a fictional claim or "score":true for the score (SB-127);
+#       "say":{"t6.applicant.started":"On November 3.","*":"No."} answers by the question's ID or its
+#       own words instead of in order, so a round that leaves questions out still gets the right answers (SB-126)
 ```
 
 ### Roll back the API

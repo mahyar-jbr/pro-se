@@ -18,6 +18,7 @@ With no API address set, `npm run dev` uses a mock backend that runs in the brow
 |---|---|
 | "should I ..." or "will I win" | The free legal help card |
 | "test distress" | The crisis card, and the round pauses |
+| "test danger" | The same card with "Call 9-1-1" first, as when someone is at the door |
 | (your 2nd answer) | Two replies in a row: the other side, then the adjudicator |
 | (your 5th answer) | The end of the round, then Between rounds with its Clarity score |
 | "test 429", "test error", "test offline" | A rate limit, a server error, a dropped connection |
@@ -112,4 +113,4 @@ Tests sit next to the code they test, as `*.test.ts(x)`. The design system (prin
 - **Use the tokens,** not raw colors or sizes. Add a pair to `check-contrast.mjs` for every new color combination.
 - **Icons are Lucide** (`lucide-react`), always next to words. Fonts are self-hosted from npm; their licenses are in `public/licenses/`.
 - **Every control can be used with a keyboard,** has a name, and shows the focus ring.
-- **Dates are calendar days.** Use `lib/dates.ts`, never `new Date("YYYY-MM-DD")`.
+- **Dates are calendar days.** Use `lib/dates.ts`, never `new Date("YYYY-MM-DD")`. What counts as a date in someone's words lives in `../api/dates.ts`, and an exhibit in `../api/exhibits.ts`, both shared with the score.

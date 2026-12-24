@@ -99,7 +99,7 @@ describe("a Small Claims round", () => {
     const { turns } = play(claim);
     const at = turns.findIndex((t) => t.questionId === "sc.respondent.handoff");
     expect(turns.slice(at + 1, at + 3).map((t) => [t.speaker, t.text])).toEqual([
-      ["other_side", "My records show the plaintiff first raised this with me on August 4, 2026."],
+      ["other_side", "My records show the plaintiff first raised this with me on September 15, 2026."],
       ["other_side", "I don't agree with how the plaintiff has described what happened."],
     ]);
   });
@@ -181,11 +181,12 @@ describe("the guard in a Small Claims round", () => {
 });
 
 describe("the model's prompts in a Small Claims round", () => {
-  type Kind = "judge" | "positions" | "answer" | "screen" | "lineCheck" | "crisis";
+  type Kind = "judge" | "already" | "positions" | "answer" | "screen" | "lineCheck" | "crisis";
   const kindOf = (input: ConverseCommandInput): Kind => {
     const system = input.system?.[0]?.text ?? "";
     if (system.includes("crisis lines")) return "crisis";
     if (system.includes("You check one thing")) return "judge";
+    if (system.includes("has already answered, so they don't have to say the same thing twice.")) return "already";
     if (system.includes("Pick the one or two positions")) return "positions";
     if (system.includes("You screen one message")) return "screen";
     if (system.includes("You check one line")) return "lineCheck";
@@ -193,10 +194,11 @@ describe("the model's prompts in a Small Claims round", () => {
   };
   const replies: Record<Kind, unknown> = {
     judge: { answered: "yes", missing: "none" },
-    positions: { ids: ["sc.other.first_contact"] },
-    answer: { text: "I'd have to check my records for that." },
-    screen: { flag: "none" },
-    lineCheck: { allow: true },
+    already: { questions: [] },
+    positions: { ids: ["sc.other.first_contact"], told: 2, fixed: 0 },
+    answer: { facts: [2], text: "On September 15, 2026, you emailed me that no work had started.", whole: false },
+    screen: { flag: "none", said: "it" },
+    lineCheck: { why: "", allow: true },
     crisis: { means: "", heard: "none" },
   };
   const tool = (input: unknown): ConverseCommandOutput =>
@@ -231,11 +233,12 @@ describe("the model's prompts in a Small Claims round", () => {
       deps,
     );
 
-    expect(new Set(seen.map((s) => s.kind))).toEqual(new Set(["judge", "positions", "screen", "answer", "lineCheck", "crisis"]));
+    expect(new Set(seen.map((s) => s.kind))).toEqual(new Set(["judge", "already", "positions", "screen", "answer", "lineCheck", "crisis"]));
     for (const s of seen) {
       expect(s.system).not.toMatch(/landlord|tenant|\bBoard\b|Landlord and Tenant/i);
     }
     expect(seen.find((s) => s.kind === "judge")!.system).toMatch(/practice trial.*plaintiff's answer.*deputy judge's question/);
+    expect(seen.find((s) => s.kind === "already")!.system).toMatch(/practice trial.*the deputy judge's next questions the plaintiff has already answered/);
     expect(seen.find((s) => s.kind === "positions")!.system).toMatch(/You play the defendant in a practice trial at Ontario's Small Claims Court\./);
     expect(seen.find((s) => s.kind === "answer")!.system).toMatch(/what the judge will decide/);
     expect(seen.find((s) => s.kind === "answer")!.user).toMatch(/PLAINTIFF'S QUESTION:/);
@@ -250,12 +253,12 @@ describe("fair answers in a Small Claims round (SB-127)", () => {
       const value = system.includes("crisis lines")
         ? { means: "", heard: "none" }
         : system.includes("You screen one message")
-        ? { flag: screen }
+        ? { flag: screen, said: "it" }
         : system.includes("You check one thing")
           ? judge
           : system.includes("You check one line")
-            ? { allow: true }
-            : { text: "I planned to start in September." };
+            ? { why: "", allow: true }
+            : { facts: [2], text: "On September 15, 2026, you emailed me that no work had started.", whole: false };
       return {
         output: { message: { role: "assistant", content: [{ toolUse: { toolUseId: "t", name: "answer", input: value as never } }] } },
         usage: { inputTokens: 300, outputTokens: 10, totalTokens: 310 },

@@ -23,6 +23,8 @@ type Result = { status: 200; body: RoundStepRes } | {
 };
 
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+/** The longest answer a person can send, and the most of it save_hearing_turn keeps. */
+const maxAnswerChars = 4000;
 const phases: readonly Phase[] = ["roll_call", "procedure", "applicant_case", "respondent_case", "questions", "closing"];
 const fail = (status: Exclude<Result["status"], 200>, code: ApiError["error"]["code"], message: string): Result =>
   ({ status, body: { error: { code, message } } });
@@ -58,10 +60,17 @@ function turnRequest(body: unknown): TurnReq | undefined {
   if (!record(body) || Object.keys(body).some((key) => !["roundId", "clientTurnId", "text", "spokenMs"].includes(key))) return;
   const { roundId, clientTurnId, text, spokenMs } = body;
   if (typeof roundId !== "string" || !uuid.test(roundId) || typeof clientTurnId !== "string" || !uuid.test(clientTurnId) ||
-    typeof text !== "string" || text.length > 4000 || !text.trim() || text.includes("\0")) return;
+    typeof text !== "string" || text.length > maxAnswerChars || !text.trim() || text.includes("\0")) return;
   if (spokenMs !== undefined && (typeof spokenMs !== "number" || !Number.isInteger(spokenMs) ||
     spokenMs < 0 || spokenMs > 900_000)) return;
-  return { roundId, clientTurnId, text: maskNumbers(text.trim()), spokenMs };
+  // PostgreSQL refuses half of a surrogate pair, such as an emoji cut in two.
+  const whole = text.trim().replace(/[\uD800-\uDFFF]/gu, "\uFFFD");
+  return { roundId, clientTurnId, text: maskNumbers(whole), spokenMs };
+}
+
+/** What's saved of an answer: hiding its numbers can make it longer than the database takes, and that would lose the turn. */
+function savedAnswer(request: TurnReq): TurnReq {
+  return { ...request, text: Array.from(request.text).slice(0, maxAnswerChars).join("") };
 }
 
 /**
@@ -137,8 +146,9 @@ export async function takeHearingTurn(store: HearingStore, ai: HearingAI, body: 
     if (userTurns >= LIMITS.userTurnsPerRound) return closed();
     // An answer belongs to the transcript against which the AI processed it.
     const lastSeq = turns.at(-1)?.seq ?? 0;
+    // The AI, with its crisis check, always hears the whole answer.
     const step = await ai.turn(caseFacts(snapshot), { phase, turns }, request.text);
-    const result = await store.save(request, lastSeq,
+    const result = await store.save(savedAnswer(request), lastSeq,
       numberedStep(step, lastSeq + 2, userTurns + 1 === LIMITS.userTurnsPerRound));
     if (!result) return missing();
     if (result.status === "saved") return success(result.response);
