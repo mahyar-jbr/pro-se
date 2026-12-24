@@ -180,17 +180,17 @@ let saysWhenDone: boolean | null = null;
  * Chrome's online speech service works more slowly than people talk. In a long session it falls behind,
  * and what it hasn't got to when the session stops is lost: the last sentence, for 17 of 18 people
  * reading for 50 seconds (SB-159). So every few seconds a new session takes over, at a pause, while the
- * one before it settles its words. After six seconds it takes a pause of 0.3 seconds, later a shorter
- * one, and after twelve none.
+ * one before it settles its words. After five seconds it takes a pause of 0.3 seconds, later a shorter
+ * one, and after ten none.
  */
-const HAND_OVER_FROM = 6000;
-const HAND_OVER_BY = 12_000;
-const pauseNeeded = (age: number) => Math.max(0, (HAND_OVER_BY - age) * 0.05);
+const HAND_OVER_FROM = 5000;
+const HAND_OVER_BY = 10_000;
+const pauseNeeded = (age: number) => Math.max(0, (HAND_OVER_BY - age) * 0.06);
 /** When the page opens its own mic, to know the room and the voice by the first hand-over. */
-const OPEN_MIC_AFTER = 3000;
+const OPEN_MIC_AFTER = 2000;
 
-/** One of the browser's sessions, and what it has heard. */
-type Session = { rec: RecognitionLike; since: number; settled: string; guessing: string; leaving: boolean; ended: boolean };
+/** One of the browser's sessions, and what it has heard. `lent`: it listens to the page's mic, not to its own. */
+type Session = { rec: RecognitionLike; lent: boolean; since: number; settled: string; guessing: string; leaving: boolean; ended: boolean };
 
 /**
  * One answer, or the rest of one that was interrupted (`before`). Browsers end a session after a
@@ -256,7 +256,8 @@ export class Listener {
 
   private openSession(Recognition: RecognitionCtor) {
     const rec = new Recognition();
-    const session: Session = { rec, since: getEnv().now(), settled: "", guessing: "", leaving: false, ended: false };
+    const track = this.mic?.track.readyState === "live" ? this.mic.track : null;
+    const session: Session = { rec, lent: track !== null, since: getEnv().now(), settled: "", guessing: "", leaving: false, ended: false };
     this.sessions.push(session);
     rec.lang = LANG;
     rec.continuous = true;
@@ -286,10 +287,10 @@ export class Listener {
     }
     rec.onerror = (e) => {
       // Once another session listens, this one can only lose its last words: no reason to stop the person
-      if (this.listening && session === this.sessions.at(-1) && listenProblem(e.error)) {
-        this.listening = false;
-        this.opts.onProblem(e.error);
-      }
+      if (!this.listening || session !== this.sessions.at(-1) || !listenProblem(e.error)) return;
+      if (session.lent) return this.closeMic(); // it may not take the page's mic: the next one gets its own
+      this.listening = false;
+      this.opts.onProblem(e.error);
     };
     rec.onaudioend = () => {
       if (!this.listening) this.closeMic();
@@ -303,7 +304,7 @@ export class Listener {
       if (this.listening && session === this.sessions.at(-1)) this.openSession(Recognition);
       else if (this.sessions.every((s) => s.ended)) this.settling?.done();
     };
-    if (this.mic?.track.readyState === "live") rec.start(this.mic.track);
+    if (track) rec.start(track);
     else rec.start();
   }
 

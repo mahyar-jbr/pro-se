@@ -296,11 +296,11 @@ describe("Listener, on a long answer in Chrome on a computer", () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  it("starts a new session at a pause after six seconds, and keeps every word in its place", async () => {
+  it("starts a new session at a pause after five seconds, and keeps every word in its place", async () => {
     const listener = listen();
     const first = FakeRecognition.latest;
     const stop = slowToSettle(first);
-    await vi.advanceTimersByTimeAsync(5000);
+    await vi.advanceTimersByTimeAsync(4000);
     mic.quiet(900); // too soon
     await vi.advanceTimersByTimeAsync(1000);
     mic.quiet(280); // too short
@@ -332,17 +332,17 @@ describe("Listener, on a long answer in Chrome on a computer", () => {
     expect(mic).toMatchObject({ opened: 1, closed: 1 });
   });
 
-  it("takes a shorter pause the longer it waits, and none after twelve seconds", async () => {
+  it("takes a shorter pause the longer it waits, and none after ten seconds", async () => {
     listen();
     const stops = [slowToSettle(FakeRecognition.latest)];
-    await vi.advanceTimersByTimeAsync(9000);
+    await vi.advanceTimersByTimeAsync(7500);
     mic.quiet(140);
     expect(stops[0]).not.toHaveBeenCalled();
     mic.quiet(160);
     expect(stops[0]).toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(0);
     stops.push(slowToSettle(FakeRecognition.latest));
-    await vi.advanceTimersByTimeAsync(11_900);
+    await vi.advanceTimersByTimeAsync(9900);
     mic.quiet(0);
     expect(stops[1]).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(100);
@@ -374,7 +374,7 @@ describe("Listener, on a long answer in Chrome on a computer", () => {
     expect(listener.heard?.text).toBe("that's Exhibit 3 my photo");
   });
 
-  it("listens on when only the session before has a problem", async () => {
+  it("listens on when the session before has a problem, or when the browser won't take the page's mic", async () => {
     const problems: string[] = [];
     const listener = new Listener({ onDevice: false, onText: () => {}, onProblem: (code) => problems.push(code) });
     listener.start();
@@ -384,14 +384,20 @@ describe("Listener, on a long answer in Chrome on a computer", () => {
     mic.quiet(400);
     await vi.advanceTimersByTimeAsync(0);
     first.fail("network");
+    const lent = FakeRecognition.latest;
+    lent.fail("audio-capture");
+    expect(mic.closed).toBe(1);
+    lent.endByItself();
+    const own = FakeRecognition.latest;
+    expect([lent.track, own.started, own.track]).toEqual([mic.track, true, undefined]);
     expect(problems).toEqual([]);
-    FakeRecognition.latest.fail("network");
-    expect(problems).toEqual(["network"]);
+    own.fail("audio-capture");
+    expect(problems).toEqual(["audio-capture"]);
   });
 
   it("opens the page's mic only for a long answer that isn't heard on the device, never in the mic check", async () => {
     const short = listen();
-    await vi.advanceTimersByTimeAsync(2900);
+    await vi.advanceTimersByTimeAsync(1900);
     await short.stop();
     listen(true);
     new Listener({ onDevice: false, onText: () => {}, onProblem: () => {}, onSound: () => {} }).start();
