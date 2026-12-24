@@ -196,7 +196,10 @@ export async function api<K extends RouteKey>(route: K, options: CallOptions<K>)
   const url = config.baseUrl + buildPath(route.slice(space + 1), options.params as Record<string, string> | undefined);
 
   const guest = loadGuest();
-  const headers: Record<string, string> = { Accept: "application/json", ...(await whoHeaders(guest)) };
+  // Making a guest is the one call that's nobody's yet, and the sample case waits for it. So it goes out
+  // at once, not after the sign-in client's file.
+  const who = route === "POST /guest" ? {} : await whoHeaders(guest);
+  const headers: Record<string, string> = { Accept: "application/json", ...who };
   if (options.body !== undefined) headers["Content-Type"] = "application/json";
 
   const controller = new AbortController();

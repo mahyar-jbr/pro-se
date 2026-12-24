@@ -1,4 +1,6 @@
 /** What people see while the backend wakes: it sleeps when nobody uses it, and one wake took 30 seconds. */
+import { readFileSync } from "node:fs";
+import { URL as NodeURL, fileURLToPath } from "node:url";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { App } from "./App";
@@ -155,6 +157,27 @@ it("opens when a dropped connection comes back, and says so when it doesn't", as
   await pass(45);
   expect(screen.getByRole("alert").textContent).toContain(MESSAGES.network);
   expect(screen.getByRole("link", { name: "Go to the start" })).toBeTruthy();
+});
+
+it.each(PAGES)("$name loads without its footer, so nothing is thrown down the page when it opens", async ({ path, loading, there }) => {
+  const styles = document.head.appendChild(document.createElement("style"));
+  styles.textContent = readFileSync(fileURLToPath(new NodeURL("./styles/layout.css", import.meta.url)), "utf8");
+  const footer = () => getComputedStyle(document.querySelector(".sb-footer")!).visibility;
+  try {
+    wakesAfter(15_000);
+    await open(path);
+    await pass(9);
+    expect(screen.getByText(loading)).toBeTruthy();
+    expect(footer()).toBe("hidden");
+    await pass(2); // a wait this long says so, and gets its links back
+    expect(screen.getByText("Still working on it.")).toBeTruthy();
+    expect(footer()).toBe("visible");
+    await pass(8);
+    expect(there()).toBeTruthy();
+    expect(footer()).toBe("visible");
+  } finally {
+    styles.remove();
+  }
 });
 
 it("shows a refusal at once, and doesn't ask again", async () => {

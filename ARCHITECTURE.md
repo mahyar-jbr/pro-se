@@ -214,6 +214,8 @@ sequenceDiagram
 
 The landing page calls `/health` as it loads, so a sleeping backend is usually awake by the time someone starts the sample case. When waking takes longer, the sample case and My cases keep trying quietly for about 45 seconds before they show an error (SB-166). That's safe to repeat: My cases only reads, the daily limits count rounds, not guests, and a copy of the sample case that nobody received is deleted after 24 hours like any other. As a backup to the nightly purge, `POST /guest` also deletes up to 20 expired cases.
 
+Someone who opens the sample case from a link hasn't been through the landing page. So every page starts connecting to the API while its own files are still arriving, and making a guest is the one call that doesn't wait for the sign-in client (SB-168). The connection sends nothing, so the backend stays asleep until there's a call to answer.
+
 ## 5. The practice hearing
 
 ```mermaid

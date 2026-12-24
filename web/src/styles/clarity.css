@@ -244,6 +244,11 @@
   transition: none;
 }
 
+/* What's under the score waits for it too, so the card doesn't push it down the page */
+.between--loading .between__later {
+  visibility: hidden;
+}
+
 @media (min-width: 960px) {
   .between__rest .sb-room {
     left: auto;
