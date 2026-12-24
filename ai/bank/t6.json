@@ -1,15 +1,16 @@
 {
   "version": 1,
   "caseType": "LTB_T6",
-  "about": "Practice hearing lines for a Form T6 (tenant application about maintenance), in the order of an LTB video hearing. Items of kind question and statement run in the order listed: a line that expects \"none\" runs straight into the next one, and a line that expects a user turn ends the step. Items of kind position, answer and followup are pools: the hearing logic picks a position or two for the landlord's side (after the handoff), an answer when the tenant asks the other side a question, and a followup when an answer misses the question. Code fills each slot from the approved case facts and uses the fallback when a slot has no value. Nothing here advises, judges or predicts.",
+  "about": "Practice hearing lines for a Form T6 (tenant application about maintenance), in the order of an LTB video hearing. Items of kind question and statement run in the order listed: a line that expects \"none\" runs straight into the next one, and a line that expects a user turn ends the step. Items of kind position, answer and followup are pools: the hearing logic picks a position or two for the landlord's side (after the handoff), an answer when the tenant asks the other side a question, and a followup when an answer misses the question. The adjudicator can leave out a question with answeredBy, which says what counts as an answer, when the person has already answered it: the aside says so, once, and a line with insteadOf is asked in that question's place when all that's missing is the exhibit number. An aside with repliesTo is said when the person answers that question with one of their own. When all they say to a question with invites is yes, the followup go_ahead comes first and the question stays open. Code fills each slot from the approved case facts and uses the fallback when a slot has no value. Nothing here advises, judges or predicts.",
   "slotFields": {
     "details.fileNumber": "The case's LTB file number, if the user gave one",
     "details.unitAddress": "The rental unit's address, if the user gave one",
     "details.tenantName": "The tenant's name, if the user gave one",
     "details.landlordName": "The landlord's name, if the user gave one",
-    "timeline.first.date": "The date of the earliest approved event",
-    "timeline.last.date": "The date of the latest approved event",
-    "exhibit.number": "The number of an exhibit the hearing logic picks, one the user hasn't mentioned yet if possible"
+    "timeline.told.date": "The date of the event that says the other side was first told about the problem. When none does, the line names no date",
+    "timeline.fixed.date": "The date of the event that says the problem was fixed. When none does, the line isn't said",
+    "exhibit.withoutDate": "The number of an exhibit whose date the user hasn't given, one they haven't mentioned yet if possible. When they've given every date, the question is left out",
+    "exhibit.withoutMaker": "The number of an exhibit the user hasn't said who made, one they haven't mentioned yet if possible. When they've said it for all of them, the question is left out"
   },
   "sources": {
     "hearing-day": {
@@ -87,6 +88,7 @@
       "speaker": "adjudicator",
       "kind": "question",
       "expects": "answer",
+      "invites": true,
       "text": "When you mention a document or a photo, please give its exhibit number. Do you have any questions before we start?",
       "slots": {},
       "source": "evidence-direction"
@@ -107,6 +109,7 @@
       "speaker": "adjudicator",
       "kind": "question",
       "expects": "answer",
+      "answeredBy": "any words that say what is wrong in the unit, such as no heat or a leak",
       "text": "What exactly is the problem in the unit?",
       "slots": {},
       "source": "t6-form"
@@ -117,6 +120,7 @@
       "speaker": "adjudicator",
       "kind": "question",
       "expects": "answer",
+      "answeredBy": "the date the problem started, such as 'since May 1', 'from May 1 to May 9' or 'it broke on May 1'; the date they told someone, or of an inspection, isn't that",
       "text": "When did the problem start?",
       "slots": {},
       "source": "t6-form"
@@ -127,9 +131,21 @@
       "speaker": "adjudicator",
       "kind": "question",
       "expects": "answer",
+      "answeredBy": "the date the tenant told the landlord, or someone who works for the landlord, and how, such as by text or phone; a message from the landlord to the tenant isn't that",
       "text": "When did you first tell the landlord about the problem, and how?",
       "slots": {},
       "source": "maintenance-brochure"
+    },
+    {
+      "id": "t6.applicant.told_exhibit",
+      "phase": "applicant_case",
+      "speaker": "adjudicator",
+      "kind": "question",
+      "expects": "answer",
+      "insteadOf": "t6.applicant.told_landlord",
+      "text": "You said when you first told the landlord. Which exhibit shows that?",
+      "slots": {},
+      "source": "evidence-direction"
     },
     {
       "id": "t6.applicant.landlord_response",
@@ -137,6 +153,7 @@
       "speaker": "adjudicator",
       "kind": "question",
       "expects": "answer",
+      "answeredBy": "anything the landlord or their people did after hearing about it, or that they did nothing",
       "text": "What did the landlord do after you told them?",
       "slots": {},
       "source": "maintenance-brochure"
@@ -147,6 +164,7 @@
       "speaker": "adjudicator",
       "kind": "question",
       "expects": "answer",
+      "answeredBy": "that it still goes on now, or the date it stopped; 'it's fixed now' isn't enough without the date",
       "text": "Is the problem still happening today? If it stopped, on what date?",
       "slots": {},
       "source": "t6-form"
@@ -157,6 +175,7 @@
       "speaker": "adjudicator",
       "kind": "question",
       "expects": "answer",
+      "answeredBy": "how it changed what they did at home, such as a room they couldn't use or meals they couldn't cook; naming the problem isn't that",
       "text": "How did the problem affect your use of the unit?",
       "slots": {},
       "source": "t6-form"
@@ -167,6 +186,7 @@
       "speaker": "adjudicator",
       "kind": "question",
       "expects": "answer",
+      "answeredBy": "anything they ask the Board to order, such as repairs or money back",
       "text": "What are you asking the Board to order?",
       "slots": {},
       "source": "t6-form"
@@ -187,6 +207,7 @@
       "speaker": "adjudicator",
       "kind": "question",
       "expects": "question",
+      "invites": true,
       "text": "Do you have any questions for the landlord's representative?",
       "slots": {},
       "source": "hearing-day"
@@ -219,7 +240,7 @@
       "expects": "answer",
       "text": "I have a question for the tenant. What is the date on Exhibit {exhibitNumber}?",
       "slots": {
-        "exhibitNumber": "exhibit.number"
+        "exhibitNumber": "exhibit.withoutDate"
       },
       "fallback": "I have a question for the tenant. Do you have any documents or photos that show the dates you mentioned?",
       "source": "evidence-direction"
@@ -232,7 +253,7 @@
       "expects": "answer",
       "text": "Who made Exhibit {exhibitNumber}, and when?",
       "slots": {
-        "exhibitNumber": "exhibit.number"
+        "exhibitNumber": "exhibit.withoutMaker"
       },
       "fallback": "Who made the documents or photos you mentioned, and when?",
       "source": "evidence-direction"
@@ -298,14 +319,45 @@
       "source": "hearing-day"
     },
     {
+      "id": "t6.followup.go_ahead",
+      "phase": "any",
+      "speaker": "adjudicator",
+      "kind": "followup",
+      "expects": "answer",
+      "text": "Go ahead.",
+      "slots": {},
+      "source": "hearing-day"
+    },
+    {
+      "id": "t6.aside.before_start",
+      "phase": "procedure",
+      "speaker": "adjudicator",
+      "kind": "aside",
+      "expects": "none",
+      "repliesTo": "t6.procedure.exhibits_and_questions",
+      "text": "Thank you. I'll explain each part as we get to it.",
+      "slots": {},
+      "source": "hearing-day"
+    },
+    {
+      "id": "t6.aside.already_answered",
+      "phase": "applicant_case",
+      "speaker": "adjudicator",
+      "kind": "aside",
+      "expects": "none",
+      "text": "Thank you. You've already answered some of my questions.",
+      "slots": {},
+      "source": "hearing-day"
+    },
+    {
       "id": "t6.other.first_told",
       "phase": "respondent_case",
       "speaker": "other_side",
       "kind": "position",
       "expects": "none",
-      "text": "Our records show we were first told about the problem on {firstDate}.",
+      "text": "Our records show we were first told about the problem on {toldDate}.",
       "slots": {
-        "firstDate": "timeline.first.date"
+        "toldDate": "timeline.told.date"
       },
       "fallback": "We acted once we were told about the problem.",
       "source": "hearing-day"
@@ -356,9 +408,9 @@
       "speaker": "other_side",
       "kind": "position",
       "expects": "none",
-      "text": "The problem was fixed on {lastDate}.",
+      "text": "The problem was fixed on {fixedDate}.",
       "slots": {
-        "lastDate": "timeline.last.date"
+        "fixedDate": "timeline.fixed.date"
       },
       "fallback": "The problem has been fixed.",
       "source": "hearing-day"

@@ -39,7 +39,7 @@ Needs the AWS CLI, the AWS SAM CLI and Pro Se's AWS account. Bundle from the rep
 
 ```bash
 # 1. Bundle the Lambda code into api/dist
-npm ci --prefix api && npm run bundle --prefix api
+npm ci --prefix ai && npm ci --prefix api && npm run bundle --prefix api
 
 # 2. Read the backend's URL and publishable key for the app
 aws amplifygen3 backend info -e production --app shadowbox --output json
@@ -154,7 +154,9 @@ aws lambda invoke --function-name "${FN}:live" --cli-binary-format raw-in-base64
 #   {"selfTest":"turns","count":20}        median turn time and schema checks (SB-17)
 #   {"selfTest":"play","phase":"respondent_case","answers":["Why did the technician not come?"],"runs":5}
 #       made-up answers played from any part of the hearing, with the lines that came back; add
-#       "caseType":"SMALL_CLAIMS" for a fictional claim or "score":true for the score (SB-127)
+#       "caseType":"SMALL_CLAIMS" for a fictional claim or "score":true for the score (SB-127);
+#       "say":{"t6.applicant.started":"On November 3.","*":"No."} answers by the question's ID or its
+#       own words instead of in order, so a round that leaves questions out still gets the right answers (SB-126)
 ```
 
 ### Roll back the API
@@ -238,6 +240,7 @@ aws cloudformation describe-stacks --stack-name shadowbox-api-deploy-role --regi
 
 # A repo variable switches each job on, once its role and the AWS side are ready.
 gh variable set AI_PROVIDER --body anthropic  # the model the stacks use (D90), for the guard set
+# After changing AI_PROVIDER, press "Run workflow" on main: a push that only changes docs won't play the guard set.
 gh variable set GUARD_LIVE --body on          # once that model answers: every deploy then waits for the live guard set
 gh variable set DEPLOY_PRODUCTION --body on   # once the production app exists
 gh variable set DEPLOY_API --body on          # once both API stacks exist

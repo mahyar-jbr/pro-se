@@ -279,6 +279,31 @@
   pointer-events: none;
 }
 
+/* On a phone the wall's clock would hang right behind the name in the bar, so the room starts lower and
+   comes out of the night under the bar. The shade at its foot moves down with it. */
+@media (max-width: 599.98px) {
+  .landing-hero__room {
+    --lower: 1.75rem;
+  }
+
+  .landing-hero__still,
+  .landing-hero__loop {
+    object-position: 50% var(--lower);
+  }
+
+  .landing-hero__room::after {
+    background: linear-gradient(
+      180deg,
+      var(--night) var(--lower),
+      color-mix(in srgb, var(--night) 45%, transparent) calc(var(--lower) + 1rem),
+      transparent calc(var(--lower) + 2.5rem),
+      transparent calc(46% + var(--lower)),
+      color-mix(in srgb, var(--night) 86%, transparent) calc(78% + var(--lower)),
+      var(--night) 100%
+    );
+  }
+}
+
 .landing-hero > .sb-appbar {
   position: absolute;
   top: 0;
@@ -341,6 +366,32 @@
   color: var(--cover-soft);
   font-size: var(--text-label);
   line-height: 1.5rem;
+}
+
+/* A phone with little height (the smallest iPhone, or a small Android under its address bar): the
+   words come a size smaller and closer together, so the first button is still in view. The room is
+   as wide as the phone, so its least height goes by the width too: the adjudicator's face stays
+   clear of the headline. */
+@media (max-width: 599.98px) and (max-height: 40rem) {
+  .landing-hero__room {
+    max-height: max(57vw, 100vh - 21.25rem);
+    max-height: max(57vw, 100svh - 21.25rem);
+  }
+
+  .hero {
+    gap: var(--space-2);
+  }
+
+  .hero__title {
+    font-size: 2.25rem;
+    line-height: 2.5rem;
+  }
+
+  .hero__lead,
+  .hero__who {
+    font-size: var(--text-label);
+    line-height: 1.5rem;
+  }
 }
 
 .landing .page--under {

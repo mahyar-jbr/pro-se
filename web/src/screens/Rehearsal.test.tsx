@@ -115,13 +115,39 @@ it("on a laptop, puts the hearing room and the parts at the top of the right pag
     expect(document.querySelector(".sb-masthead .sb-room")).toBeNull(); // not on the cover as well
     expect(within(caseSide).getByRole("heading", { name: "Your timeline" })).toBeTruthy();
     expect(within(caseSide).getAllByRole("listitem").length).toBeGreaterThan(6); // six checked events and the exhibits
-    expect(within(caseSide).getByRole("list", { name: "Your exhibits" })).toBeTruthy();
+    expect(within(within(caseSide).getByRole("list", { name: "Your exhibits" })).getAllByRole("link", { name: /^View exhibit \d/ })).toHaveLength(6);
     // Both pages scroll on their own on a laptop, so the keys can reach them.
     expect(caseSide.tabIndex).toBe(0);
     expect(screen.getByRole("region", { name: /^Round \d+$/ }).tabIndex).toBe(0);
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+it("opens your own files from a round too, each through the app's own address", async () => {
+  configureApi({
+    getAuthToken: async () => "user-token",
+    // The API's links to a person's own files are signed, and they run out
+    fetch: async (input, init) => {
+      const response = await mock(input, init);
+      return new Response((await response.text()).replace(/"blob:[^"]*"/g, '"https://files.example.test/a-file?signed=1"'), response);
+    },
+  });
+  caseId = (await api("POST /cases", { body: { type: "LTB_T6", title: "No heat", consent: true } })).id;
+  const { exhibitId, upload } = await api("POST /evidence/upload-url", {
+    body: { caseId, fileName: "Letter.pdf", contentType: "application/pdf", sizeBytes: 8, sha256: "a-letter" },
+  });
+  await mock.upload(upload, new Blob(["%PDF-1.4"], { type: "application/pdf" }), "Letter.pdf", () => {});
+  await api("POST /evidence/:exhibitId/read", { params: { exhibitId } });
+  await api("PUT /cases/:id/timeline", {
+    params: { id: caseId },
+    body: { events: [{ date: "2026-11-03", what: "The letter came.", exhibitNumber: 1, source: "ai", approved: true }] },
+  });
+  await startRound();
+  await userEvent.click(screen.getByRole("button", { name: "More" }));
+  await userEvent.click(await screen.findByRole("button", { name: /^Exhibits \(1\)/ }));
+  const view = within(await screen.findByRole("dialog", { name: "Your exhibits" })).getByRole("link", { name: "View exhibit 1 (opens in a new tab)" });
+  expect(view.getAttribute("href")).toBe(`/cases/${caseId}/exhibits/1`);
 });
 
 it("sends the user back to the timeline when nothing is checked", async () => {

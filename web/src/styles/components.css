@@ -856,7 +856,13 @@ textarea.sb-field__input { min-height: 132px; resize: vertical; }
 .sb-file__title { margin: 0; font-size: 1rem; line-height: 1.375rem; font-weight: 640; overflow-wrap: anywhere; }
 .sb-file__meta { margin: 0; font-size: 0.9375rem; line-height: 1.375rem; color: var(--ink-soft); }
 .sb-file__date { white-space: nowrap; }
-.sb-file > .sb-chip { margin-top: var(--space-1); }
+.sb-file__foot { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); margin-top: var(--space-1); }
+/* View opens the file in a new tab. On a card it covers the whole sheet, so a tap on the picture opens the file too. */
+.sb-view { color: inherit; text-decoration: none; }
+.sb-view__word { text-decoration: underline 1px; text-underline-offset: 0.22em; transition: text-decoration-thickness var(--duration-press) var(--ease-out); }
+@media (hover: hover) and (pointer: fine) { .sb-view:hover .sb-view__word { text-decoration-thickness: 2px; } }
+.sb-file .sb-view { font-size: 1rem; line-height: 1.5rem; }
+.sb-file .sb-view::after { content: ""; position: absolute; inset: 0; z-index: 5; }
 .sb-file__actions { display: grid; justify-items: start; justify-self: stretch; gap: var(--space-2); margin-top: var(--space-1); container-type: inline-size; }
 /* A file's fix fills its sheet's width, so in a narrow column "Choose another file" breaks once, evenly; in the narrowest it goes without its icon */
 .sb-file__actions > .sb-btn { justify-self: stretch; padding: var(--space-2) var(--space-3); text-wrap: balance; }
@@ -940,8 +946,9 @@ textarea.sb-field__input { min-height: 132px; resize: vertical; }
 
 /* ---------- Timeline: one ruled row for every event ---------- */
 
-/* The date and what happened on the left; the exhibit's sticker over Edit on the right. A row still
-   to check is washed with the highlighter, out to the page's edge, so the eye finds what's left. */
+/* The date, with the exhibit's sticker and View at the end of its line; under them what happened,
+   with Edit beside it. A row still to check is washed with the highlighter, out to the page's edge,
+   so the eye finds what's left. */
 .sb-timeline { display: grid; margin: 0; padding: 0; list-style: none; max-width: var(--page-max); }
 .sb-event {
   --sb-event-bleed: var(--space-4);
@@ -957,12 +964,14 @@ textarea.sb-field__input { min-height: 132px; resize: vertical; }
   padding-inline: var(--sb-event-bleed);
   background: linear-gradient(90deg, rgb(255 226 74 / var(--tocheck-a)), rgb(255 226 74 / 0) 70%);
 }
-.sb-event__date { grid-column: 1; font-weight: 680; font-variant-numeric: tabular-nums; line-height: 1.5rem; }
+.sb-event__head { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--space-3); }
+.sb-event__date { font-weight: 680; font-variant-numeric: tabular-nums; line-height: 1.5rem; }
+/* The sticker is part of the link. Its tap area fills the row above and stops where Edit begins. */
+.sb-event .sb-view { position: relative; display: inline-flex; align-items: center; gap: var(--space-2); line-height: 1.5rem; }
+.sb-event .sb-view::after { content: ""; position: absolute; inset: -14px -8px -6px; }
 .sb-event__what { grid-column: 1; margin: 0; overflow-wrap: anywhere; text-wrap: pretty; }
 .sb-event__tags { grid-column: 1; display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 0; }
-.sb-event__side { grid-column: 2; grid-row: 1 / span 3; display: grid; justify-items: end; align-content: start; gap: var(--space-2); }
-.sb-event__side .exhibit-tab { margin-top: 1px; }
-.sb-event__edit { margin: 0; background: var(--shade); }
+.sb-event__edit { grid-column: 2; grid-row: 2 / span 2; margin: 0; background: var(--shade); }
 @media (hover: hover) and (pointer: fine) { .sb-event__edit:hover { background: var(--rule); } }
 /* Pencil until you check it, ink once you have (the round's words work the same way). A row read
    from your files that still needs a look is in pencil: ink-soft with a dotted line, 7.9:1 on
@@ -1829,10 +1838,10 @@ textarea.sb-field__input { min-height: 132px; resize: vertical; }
    thirteen ink bars beside it in your blue. Flat until the mic opens; a slow breathe while it
    listens; up when the recognizer hears sound or speech, a pulse for each piece of words; grey and
    dimmed when nothing came or the mic can't be used. Never a loudness meter, never red. */
-.sb-micscene { position: relative; overflow: hidden; aspect-ratio: 3 / 2; border-radius: 8px; background: var(--scene); container-type: inline-size; }
+.sb-micscene { position: relative; overflow: hidden; width: 100%; aspect-ratio: 3 / 2; border-radius: 8px; background: var(--scene); container-type: inline-size; }
 .sb-micscene__art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: filter var(--duration-slow) var(--ease-move); }
-.sb-micscene__ring { position: absolute; left: 42.5%; top: 47.5%; width: 12cqw; height: 12cqw; margin: -6cqw 0 0 -6cqw; border: 0.6cqw solid var(--you); border-radius: 50%; opacity: 0; }
-.sb-micscene__bars { position: absolute; left: 49%; top: 36%; display: flex; align-items: center; gap: 1.1cqw; height: 20%; }
+.sb-micscene__ring { position: absolute; left: 42.5%; top: calc(50% - 1.7cqw); width: 12cqw; height: 12cqw; margin: -6cqw 0 0 -6cqw; border: 0.6cqw solid var(--you); border-radius: 50%; opacity: 0; }
+.sb-micscene__bars { position: absolute; left: 49%; top: calc(50% - 9.3cqw); display: flex; align-items: center; gap: 1.1cqw; height: 13.3cqw; }
 .sb-micscene__bars i { display: block; width: 1.1cqw; height: calc(var(--h) * 2%); min-height: 4%; border-radius: 99px; background: var(--you); opacity: 0.9; transform: scaleY(0.12); transform-origin: 50% 50%; transition: transform 80ms linear, background-color 300ms var(--ease-out); }
 .sb-micscene--listen .sb-micscene__ring { animation: sb-ping 1.6s var(--ease-out) infinite; }
 .sb-micscene--listen .sb-micscene__bars i,
@@ -1899,12 +1908,21 @@ textarea.sb-field__input { min-height: 132px; resize: vertical; }
 .sb-slip__words--empty { color: var(--slip-hint); }
 .sb-slip__guess { color: var(--ink-soft); }
 
+/* On a phone a shorter window keeps less of the scene, cut evenly from its top and foot, so the button
+   under the words stays in view. The mic and its bars are placed from the middle, so they stay on the
+   picture. The shortest windows, and large text, have no room for it. */
+@media (max-width: 959.98px) { .sb-masthead .sb-micscene { max-height: calc(100svh - 25.5rem); } }
+@media (max-width: 23.4rem) { .sb-masthead .sb-micscene { max-height: calc(100svh - 31rem); } }
+@media (max-width: 959.98px) and (max-height: 30.48rem), (max-width: 23.4rem) and (max-height: 35.48rem) {
+  .sb-masthead__body:has(> .sb-micscene) { display: none; }
+}
+
+/* On a laptop the binder lies open, as on Before you start: the words and the buttons on the left
+   page, the scene on the right, so there's always a button in view on a short window */
 @media (min-width: 960px) {
-  .sb-micscene { max-width: 960px; margin-inline: auto; aspect-ratio: 1.93 / 1; }
-  .sb-micscene__ring { left: 31.3%; top: 48%; width: 7cqw; height: 7cqw; margin: -3.5cqw 0 0 -3.5cqw; border-width: 0.35cqw; }
-  .sb-micscene__bars { left: 36.5%; top: 39%; height: 18%; gap: 0.7cqw; }
-  .sb-micscene__bars i { width: 0.7cqw; }
-  .sb-miccheck__actions { justify-items: stretch; }
+  .sb-micscene { box-shadow: var(--shadow-paper); }
+  .binder-spread__page.sb-miccheck { justify-items: stretch; padding-block: 36px 40px; text-align: start; }
+  .sb-miccheck__actions { justify-items: stretch; text-align: center; }
 }
 
 /* ---------- Clarity card and its ruler ---------- */

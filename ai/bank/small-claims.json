@@ -1,14 +1,15 @@
 {
   "version": 1,
   "caseType": "SMALL_CLAIMS",
-  "about": "Practice trial lines for Ontario Small Claims Court, as the plaintiff (the person who sued), in the trial's order from docs/small-claims.md: roll call, procedure, the plaintiff's opening and evidence, the defendant's questions to the plaintiff, the defendant's side, then closings, plaintiff first. Items of kind question and statement run in the order listed: a line that expects \"none\" runs straight into the next one, and a line that expects a user turn ends the step. Items of kind position, answer and followup are pools: the hearing logic picks a position or two for the defendant (after the handoff), an answer when the plaintiff asks the defendant a question, and a followup when an answer misses the question. Code fills each slot from the approved case facts and uses the fallback when a slot has no value. Nothing here advises, judges or predicts.",
+  "about": "Practice trial lines for Ontario Small Claims Court, as the plaintiff (the person who sued), in the trial's order from docs/small-claims.md: roll call, procedure, the plaintiff's opening and evidence, the defendant's questions to the plaintiff, the defendant's side, then closings, plaintiff first. Items of kind question and statement run in the order listed: a line that expects \"none\" runs straight into the next one, and a line that expects a user turn ends the step. Items of kind position, answer and followup are pools: the hearing logic picks a position or two for the defendant (after the handoff), an answer when the plaintiff asks the defendant a question, and a followup when an answer misses the question. The deputy judge can leave out a question with answeredBy, which says what counts as an answer, when the person has already answered it, and the aside says so, once. An aside with repliesTo is said when the person answers that question with one of their own. When all they say to a question with invites is yes, the followup go_ahead comes first and the question stays open. Code fills each slot from the approved case facts and uses the fallback when a slot has no value. Nothing here advises, judges or predicts.",
   "slotFields": {
     "details.fileNumber": "The claim number (\"Claim No.\") on the Plaintiff's Claim, if the user gave one",
     "details.plaintiffName": "The plaintiff's name, or their company's, as on the claim, if the user gave one",
     "details.defendantName": "The defendant's name, as on the claim, if the user gave one",
-    "timeline.first.date": "The date of the earliest approved event",
-    "timeline.last.date": "The date of the latest approved event",
-    "exhibit.number": "The number of an exhibit the hearing logic picks, one the user hasn't mentioned yet if possible"
+    "timeline.told.date": "The date of the event that says the other side was first told about the problem. When none does, the line names no date",
+    "timeline.fixed.date": "The date of the event that says the problem was fixed. When none does, the line isn't said",
+    "exhibit.withoutDate": "The number of an exhibit whose date the user hasn't given, one they haven't mentioned yet if possible. When they've given every date, the question is left out",
+    "exhibit.withoutMaker": "The number of an exhibit the user hasn't said who made, one they haven't mentioned yet if possible. When they've said it for all of them, the question is left out"
   },
   "sources": {
     "trial-steps": {
@@ -90,6 +91,7 @@
       "speaker": "adjudicator",
       "kind": "question",
       "expects": "answer",
+      "invites": true,
       "text": "When you refer to a document, please give its exhibit number. Do you have any questions before we start?",
       "slots": {},
       "source": "trial-steps"
@@ -130,6 +132,7 @@
       "speaker": "adjudicator",
       "kind": "question",
       "expects": "answer",
+      "answeredBy": "the date it happened",
       "text": "When did it happen?",
       "slots": {},
       "source": "claim-form"
@@ -140,6 +143,7 @@
       "speaker": "adjudicator",
       "kind": "question",
       "expects": "answer",
+      "answeredBy": "what the defendant did or didn't do that led to the claim, such as not paying or not finishing the work",
       "text": "What did the defendant do, or not do, that led to this claim?",
       "slots": {},
       "source": "claim-form"
@@ -160,6 +164,7 @@
       "speaker": "adjudicator",
       "kind": "question",
       "expects": "answer",
+      "answeredBy": "the amount of money or the goods they want, and a reason",
       "text": "How much money are you claiming, or what goods do you want returned, and why?",
       "slots": {},
       "source": "claim-form"
@@ -191,7 +196,7 @@
       "kind": "question",
       "expects": "answer",
       "text": "I have a question for the plaintiff. What is the date on Exhibit {exhibitNumber}?",
-      "slots": { "exhibitNumber": "exhibit.number" },
+      "slots": { "exhibitNumber": "exhibit.withoutDate" },
       "fallback": "I have a question for the plaintiff. Do you have any documents that show the dates you mentioned?",
       "source": "trial-steps"
     },
@@ -202,7 +207,7 @@
       "kind": "question",
       "expects": "answer",
       "text": "Who made Exhibit {exhibitNumber}, and when?",
-      "slots": { "exhibitNumber": "exhibit.number" },
+      "slots": { "exhibitNumber": "exhibit.withoutMaker" },
       "fallback": "Who made the documents you mentioned, and when?",
       "source": "trial-steps"
     },
@@ -222,6 +227,7 @@
       "speaker": "adjudicator",
       "kind": "question",
       "expects": "question",
+      "invites": true,
       "text": "Do you have any questions for the defendant?",
       "slots": {},
       "source": "trial-steps"
@@ -252,6 +258,7 @@
       "speaker": "adjudicator",
       "kind": "question",
       "expects": "answer",
+      "invites": true,
       "text": "Plaintiff, is there anything new in that closing you want to answer? Please keep it short.",
       "slots": {},
       "source": "trial-steps"
@@ -298,13 +305,44 @@
       "source": "trial-steps"
     },
     {
+      "id": "sc.followup.go_ahead",
+      "phase": "any",
+      "speaker": "adjudicator",
+      "kind": "followup",
+      "expects": "answer",
+      "text": "Go ahead.",
+      "slots": {},
+      "source": "trial-steps"
+    },
+    {
+      "id": "sc.aside.before_start",
+      "phase": "procedure",
+      "speaker": "adjudicator",
+      "kind": "aside",
+      "expects": "none",
+      "repliesTo": "sc.procedure.exhibits_and_questions",
+      "text": "Thank you. I'll explain each part as we get to it.",
+      "slots": {},
+      "source": "trial-steps"
+    },
+    {
+      "id": "sc.aside.already_answered",
+      "phase": "applicant_case",
+      "speaker": "adjudicator",
+      "kind": "aside",
+      "expects": "none",
+      "text": "Thank you. You've already answered some of my questions.",
+      "slots": {},
+      "source": "trial-steps"
+    },
+    {
       "id": "sc.other.first_contact",
       "phase": "respondent_case",
       "speaker": "other_side",
       "kind": "position",
       "expects": "none",
-      "text": "My records show the plaintiff first raised this with me on {firstDate}.",
-      "slots": { "firstDate": "timeline.first.date" },
+      "text": "My records show the plaintiff first raised this with me on {toldDate}.",
+      "slots": { "toldDate": "timeline.told.date" },
       "fallback": "I dealt with this once the plaintiff raised it with me.",
       "source": "defence-form"
     },

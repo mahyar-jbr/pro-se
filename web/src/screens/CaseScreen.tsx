@@ -10,11 +10,11 @@ import { CalendarRibbon } from "../components/CalendarRibbon";
 import { CaseData } from "../components/CaseData";
 import { CaseHeader } from "../components/casebits";
 import { EvidencePanel } from "../components/EvidencePanel";
-import { AppBar, Masthead, TabPanel, Tabs } from "../components/frame";
+import { ActionBar, AppBar, Masthead, TabPanel, Tabs } from "../components/frame";
 import { Loading, Notice, StatusChip } from "../components/notices";
 import { Sheet } from "../components/overlays";
 import { Timeline } from "../components/Timeline";
-import { useWide } from "../components/useWide";
+import { useShort, useWide } from "../components/useWide";
 import { byDay, mediumDay, todayInToronto } from "../lib/dates";
 import { usePageTitle, useReturnPlace } from "../components/newPage";
 
@@ -233,12 +233,16 @@ function TimelinePage(props: { c: CaseRes }) {
 
 /**
  * The Rehearse tab. Once the timeline is checked: the hearing room and Start a new round, which
- * opens Before you start, then the rounds so far and the hearing pack card; on a laptop the binder
- * lies open, the room on the left page. Before that, one page: the empty room and the way to the
- * timeline.
+ * opens Before you start, then the rounds so far and the hearing pack card. A phone keeps the start in
+ * the bar at the window's edge; on its side it's too short for that, so the start follows the room. On a
+ * laptop the binder lies open, the room and the start on the left page. Before that, one page: the
+ * empty room and the way to the timeline.
  */
 function PracticePanel(props: { c: CaseRes; isSample: boolean }) {
   const { c, isSample } = props;
+  const wide = useWide();
+  const short = useShort();
+  const pinned = !wide && !short;
   const checked = (useLocation().state as { checked?: boolean } | null)?.checked === true;
   const byHistory = useNavigationType() === "POP";
   const statusRef = useRef<HTMLElement>(null);
@@ -291,36 +295,43 @@ function PracticePanel(props: { c: CaseRes; isSample: boolean }) {
     );
   }
 
+  const start = (
+    <ButtonLink size="lg" full to={`/cases/${c.id}/before`} state={{ caseType: c.type }} viewTransition>
+      Start a new round
+    </ButtonLink>
+  );
+
   return (
-    <div className="practice case-spread case-spread--5-7">
-      <div className="case-spread__page practice__page">
-        {checked && (
-          <Notice kind="done" className="practice__status" focusable ref={statusRef}>
-            <p>Timeline saved. You can start practising.</p>
-          </Notice>
-        )}
-        <img className="practice__room" src="/art/room/hearing-room.svg" alt="" width={1200} height={600} decoding="async" />
-        <ButtonLink size="lg" full to={`/cases/${c.id}/before`} state={{ caseType: c.type }} viewTransition>
-          Start a new round
-        </ButtonLink>
+    <>
+      <div className="practice case-spread case-spread--5-7">
+        <div className="case-spread__page practice__page">
+          {checked && (
+            <Notice kind="done" className="practice__status" focusable ref={statusRef}>
+              <p>Timeline saved. You can start practising.</p>
+            </Notice>
+          )}
+          <img className="practice__room" src="/art/room/hearing-room.svg" alt="" width={1200} height={600} decoding="async" />
+          {!pinned && start}
+        </div>
+        <div className="case-spread__page practice__page">
+          {roundList}
+          <section className="pack-card" aria-labelledby="pack-title">
+            <img src="/art/scenes/pack.svg" alt="" width={256} height={170} loading="lazy" decoding="async" />
+            <div className="pack-card__body">
+              <h2 id="pack-title">Hearing pack</h2>
+              <p>Your timeline, exhibit list and notes on one page, to print or keep on your phone.</p>
+              <Link to={`/cases/${c.id}/pack`}>See your hearing pack</Link>
+            </div>
+          </section>
+          {note}
+        </div>
+        <span className="sb-rings case-spread__rings" aria-hidden="true">
+          <i />
+          <i />
+          <i />
+        </span>
       </div>
-      <div className="case-spread__page practice__page">
-        {roundList}
-        <section className="pack-card" aria-labelledby="pack-title">
-          <img src="/art/scenes/pack.svg" alt="" width={256} height={170} loading="lazy" decoding="async" />
-          <div className="pack-card__body">
-            <h2 id="pack-title">Hearing pack</h2>
-            <p>Your timeline, exhibit list and notes on one page, to print or keep on your phone.</p>
-            <Link to={`/cases/${c.id}/pack`}>See your hearing pack</Link>
-          </div>
-        </section>
-        {note}
-      </div>
-      <span className="sb-rings case-spread__rings" aria-hidden="true">
-        <i />
-        <i />
-        <i />
-      </span>
-    </div>
+      {pinned && <ActionBar>{start}</ActionBar>}
+    </>
   );
 }

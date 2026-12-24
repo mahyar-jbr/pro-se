@@ -12,6 +12,9 @@
 //   {"selfTest":"play","phase":"respondent_case","answers":["Why did the technician not come?"],"runs":5}
 //       these made-up answers, played from that part of the hearing, with the lines that came back
 //       (SB-127). "caseType":"SMALL_CLAIMS" plays a fictional claim; "score":true adds the score.
+//       "say":{"t6.applicant.started":"On November 3.","*":"No."} answers by question instead, so a
+//       round that leaves questions out still gets the right answers (SB-126). A line's own words work
+//       too, for a question that names an exhibit: {"Who made Exhibit 2, and when?":"I did, on May 1."}
 //
 // Results are counts, timings and dates; only "play" returns lines, all about a fictional case,
 // and none are logged. Every model call also logs its own line of counts.
@@ -34,8 +37,9 @@ export type SelfTestEvent = {
   selfTest: (typeof TESTS)[number];
   siteUrl?: string;
   count?: number;
-  /** For "play": what to say, from which part, how many times, and whether to score it. */
+  /** For "play": what to say (in order, or by the question that waits, as its words or its ID), from which part, how many times, and whether to score it. */
   answers?: string[];
+  say?: Record<string, string>;
   phase?: Phase;
   caseType?: CaseType;
   runs?: number;
@@ -167,24 +171,30 @@ export async function runSelfTest(
   if (event.selfTest === "play") {
     const ai = createModelAi({ converse, log });
     const facts = event.caseType === "SMALL_CLAIMS" ? CLAIM : sampleFacts();
-    const answers = (event.answers ?? []).slice(0, LIMITS.userTurnsPerRound);
+    const { answers = [], say = {} } = event;
     const playOnce = async () => {
       const turns: Turn[] = [];
       const guards: string[] = [];
+      const ms: number[] = [];
       let step = await ai.openRound(facts, { startPhase: event.phase });
       const save = (replies: { speaker: Turn["speaker"]; text: string; questionId?: string }[]) => {
         for (const r of replies) turns.push({ seq: turns.length + 1, ...r });
       };
       save(step.replies);
-      for (const text of answers) {
-        if (step.roundDone) break;
+      for (let n = 0; n < LIMITS.userTurnsPerRound && !step.roundDone; n++) {
+        const waits = turns.at(-1);
+        const text = answers[n] ?? say[waits?.text ?? ""] ?? say[waits?.questionId ?? ""] ?? say["*"];
+        if (!text) break;
+        const started = Date.now();
         step = await ai.turn(facts, { phase: step.phase, turns: [...turns] }, text);
+        ms.push(Date.now() - started);
         if (step.guard) guards.push(step.guard);
         save([{ speaker: "user", text }, ...step.replies]);
       }
       return {
         lines: turns.map(({ speaker, text, questionId }) => ({ speaker, text, ...(questionId ? { questionId } : {}) })),
         guards,
+        ms,
         done: step.roundDone,
         ...(event.score ? { score: await ai.score({ caseType: facts.caseType, transcript: turns, exhibits: facts.exhibits }) } : {}),
       };
@@ -203,7 +213,7 @@ export async function runSelfTest(
   const ai = createModelAi({ converse, log, getFile });
   const exhibits = event.selfTest === "image" ? seed.exhibits.filter((x) => x.file.endsWith(".jpg")).slice(0, 1) : seed.exhibits;
 
-  const results: { exhibit: number; seconds: number; events?: number; textChars?: number; problems: string[] }[] = [];
+  const results: { exhibit: number; seconds: number; events?: number; problems: string[] }[] = [];
   for (const ex of exhibits) {
     const input: ReadEvidenceInput = {
       caseType: seed.case.type,
@@ -225,8 +235,10 @@ export async function runSelfTest(
     if (ex.date && out.date !== ex.date) problems.push(`date ${out.date ?? "none"} instead of ${ex.date}`);
     for (const e of seed.events.filter((e) => e.exhibitNumber === ex.number))
       if (!out.events.some((o) => o.date === e.date)) problems.push(`missed the event on ${e.date}`);
-    if (ex.maskedText.includes("[hidden]") && !out.maskedText.includes("[hidden]")) problems.push("didn't hide the account number");
-    results.push({ exhibit: ex.number, seconds, events: out.events.length, textChars: out.maskedText.length, problems });
+    // The hydro bill shows an account number. Nothing we keep may hold it.
+    const kept = [out.title, out.summary, ...out.events.map((e) => e.what)].join("\n").replace(/\d{4}-\d{2}-\d{2}/g, "");
+    if (/\d(?:[ -]?\d){7}/.test(kept)) problems.push("showed a long number");
+    results.push({ exhibit: ex.number, seconds, events: out.events.length, problems });
   }
   return {
     ok: results.every((r) => r.problems.length === 0) && !logs.some((l) => l.outcome === "fallback"),

@@ -7,7 +7,7 @@ import { MemoryRouter, Route, Routes } from "react-router";
 import { Upload } from "lucide-react";
 import { FOOTER_NOTE } from "../copy";
 import { Button } from "./Button";
-import { ExhibitItem, usableExhibits } from "./casebits";
+import { ExhibitItem, ViewExhibit, usableExhibits } from "./casebits";
 import { Checkbox, Choice, TextField } from "./fields";
 import { ActionBar, AppBar, Footer, Masthead, TabPanel, Tabs } from "./frame";
 import { EmptyState, Notice, StatusChip } from "./notices";
@@ -325,6 +325,35 @@ it("shows a file on its way as the state it's in: faded while uploading, under t
     </ul>,
   );
   expect(item().className).not.toMatch(/sb-file--(failed|reading|uploading)/);
+});
+
+it("opens an exhibit's file in a new tab: the sample's at once, a person's own through the app, and nothing where there's no file", () => {
+  const link = () => screen.getByRole("link", { name: "View exhibit 2 (opens in a new tab)" });
+  const { container, rerender } = render(<ViewExhibit caseId="case-1" exhibit={{ number: 2, fileUrl: "/sample/exhibit-2.png" }} />);
+  expect(link().textContent).toBe("View");
+  expect(link().getAttribute("href")).toBe("/sample/exhibit-2.png");
+  expect(link().getAttribute("target")).toBe("_blank");
+  expect(link().getAttribute("rel")).toBe("noreferrer");
+
+  // A row of the timeline puts the exhibit's sticker in the link
+  const sticker = <span>Exhibit 2</span>;
+  rerender(
+    <ViewExhibit caseId="case-1" exhibit={{ number: 2, fileUrl: "https://files.example.test/a-file?signed=1" }}>
+      {sticker}
+    </ViewExhibit>,
+  );
+  expect(link().textContent).toBe("View Exhibit 2"); // the words of its name, for voice control
+  expect(link().getAttribute("href")).toBe("/cases/case-1/exhibits/2"); // it asks for a fresh link there
+  expect(link().getAttribute("rel")).toBe("opener"); // so its tab starts with this tab's sign-in
+  expect(container.innerHTML).not.toContain("signed="); // the link that runs out isn't on the page
+
+  rerender(
+    <ViewExhibit caseId="case-1" exhibit={{ number: 2 }}>
+      {sticker}
+    </ViewExhibit>,
+  );
+  expect(screen.queryByRole("link")).toBeNull();
+  expect(screen.getByText("Exhibit 2")).toBeTruthy();
 });
 
 it("lights the room for how the round feels, and says waiting and paused in its name", async () => {

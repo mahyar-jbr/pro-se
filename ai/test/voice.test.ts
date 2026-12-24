@@ -1,6 +1,8 @@
 // Spoken replies (SB-88): the voices, the shared key, the short memory and logs without text.
+import { readdirSync, readFileSync } from "node:fs";
 import type { SynthesizeSpeechCommand } from "@aws-sdk/client-polly";
 import { describe, expect, it } from "vitest";
+import { sharedLines } from "../scripts/shared-lines.ts";
 import { createSpeech, MAX_SPOKEN_CHARS, SPEECH_CACHE_MS, SpeechCapReached, voiceKey, VOICES, type SpeechLog } from "../src/voice.ts";
 
 const LINE = "Our records show we were first told about the problem on November 3, 2026.";
@@ -114,5 +116,23 @@ describe("speech", () => {
     await expect(speak("adjudicator", "  ")).rejects.toThrow(RangeError);
     await expect(speak("adjudicator", "x".repeat(MAX_SPOKEN_CHARS + 1))).rejects.toThrow(RangeError);
     expect(calls).toHaveLength(0);
+  });
+});
+
+describe("the lines made ahead of time", () => {
+  it("include both exhibit questions for Exhibits 1 to 10, in both case types", () => {
+    const texts = sharedLines().map((l) => l.text);
+    for (let n = 1; n <= 10; n++) {
+      for (const who of ["tenant", "plaintiff"]) expect(texts).toContain(`I have a question for the ${who}. What is the date on Exhibit ${n}?`);
+      expect(texts).toContain(`Who made Exhibit ${n}, and when?`);
+    }
+  });
+
+  // A line without its file still speaks, but through POST /speech, so every round would use up the day's cap.
+  it("have a sound file each, and there are no others", () => {
+    const folder = new URL("../../web/public/voice/", import.meta.url);
+    const keys = sharedLines().map(({ speaker, text }) => voiceKey(speaker, text)).sort();
+    expect(JSON.parse(readFileSync(new URL("manifest.json", folder), "utf8")).keys).toEqual(keys);
+    expect(readdirSync(folder).filter((f) => f.endsWith(".mp3")).sort()).toEqual(keys.map((key) => `${key}.mp3`));
   });
 });

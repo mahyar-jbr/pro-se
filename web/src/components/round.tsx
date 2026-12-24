@@ -29,7 +29,7 @@ import { byDay, hearingLine, shortDay } from "../lib/dates";
 import { markParts, partsFor, partsTitle, speakerName, timecode } from "../lib/hearing";
 import { useTheme } from "../lib/theme";
 import { Button, Spinner } from "./Button";
-import { ExhibitItem, ExhibitList, Stub, exhibitLook } from "./casebits";
+import { ExhibitItem, ExhibitList, Stub, ViewExhibit, exhibitLook } from "./casebits";
 import { CastSeat, useCastArt, type MouthSource } from "./cast";
 import { TextField } from "./fields";
 
@@ -710,10 +710,13 @@ export function AnswerDock(props: {
  * order; on a phone the exhibits are a tap away in More instead.
  */
 export function CasePage(props: {
+  caseId: string;
   hearingDate?: string;
   today: string;
   events: TimelineEvent[];
   exhibits: Exhibit[];
+  /** View on one of the exhibits was used: its file is opening in a new tab. */
+  onOpenFile?: () => void;
   held?: boolean;
   caseType?: CaseType;
 }) {
@@ -763,6 +766,7 @@ export function CasePage(props: {
                 title={x.title}
                 meta={x.date ? shortDay(x.date) : undefined}
                 status={{ tone: x.status === "read" ? "done" : "neutral", text: x.status === "read" ? "Read" : "Uploaded" }}
+                view={<ViewExhibit caseId={props.caseId} exhibit={x} onOpen={props.onOpenFile} />}
               />
             ))}
           </ExhibitList>

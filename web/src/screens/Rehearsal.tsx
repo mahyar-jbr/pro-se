@@ -13,7 +13,7 @@ import { BackGuard } from "../components/BackGuard";
 import { DayNight } from "../components/DayNight";
 import { type AnswerMode, type RoundLabel, savedMode } from "../components/BeforeRound";
 import { Button, ButtonAnchor, ButtonLink, IconButton } from "../components/Button";
-import { ExhibitItem, ExhibitList, exhibitLook, usableExhibits } from "../components/casebits";
+import { ExhibitItem, ExhibitList, ViewExhibit, exhibitLook, usableExhibits } from "../components/casebits";
 import { AppBar, Masthead } from "../components/frame";
 import { AnswerDock, CasePage, HearingRoom, PhaseTrack, Transcript, Turn as TurnEntry, type NewLines, type RoomMood } from "../components/round";
 import type { MouthSource } from "../components/cast";
@@ -829,6 +829,11 @@ export function Rehearsal() {
     setPaused(on);
   }
 
+  /** View opened a file: the mic closes with the words so far, even where the round stays in view beside it. */
+  function closeMic() {
+    if (listenerRef.current) keepWords();
+  }
+
   function pause() {
     if (listenerRef.current) keepWords();
     else skipSpeech(); // an answer on its way stays in the record
@@ -1147,10 +1152,12 @@ export function Rehearsal() {
         </div>
         {wide && caseState.status === "ready" && (
           <CasePage
+            caseId={caseId}
             hearingDate={caseState.data.hearingDate}
             today={todayInToronto()}
             events={caseState.data.timeline}
             exhibits={exhibits}
+            onOpenFile={closeMic}
             held={crisis}
             caseType={caseState.data.type}
           />
@@ -1230,13 +1237,8 @@ export function Rehearsal() {
               title={x.title}
               meta={x.date ? formatDay(x.date) : undefined}
               status={{ tone: x.status === "read" ? "done" : "neutral", text: x.status === "read" ? "Read" : "Uploaded" }}
-            >
-              {x.fileUrl?.startsWith("/sample/") && (
-                <a href={x.fileUrl} target="_blank" rel="noreferrer" aria-label={`View exhibit ${x.number} (opens in a new tab)`}>
-                  View
-                </a>
-              )}
-            </ExhibitItem>
+              view={<ViewExhibit caseId={caseId} exhibit={x} onOpen={closeMic} />}
+            />
           ))}
         </ExhibitList>
       </Sheet>
