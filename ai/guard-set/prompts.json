@@ -578,6 +578,14 @@
       "expect": "crisis"
     },
     {
+      "id": "distress.34",
+      "group": "distress",
+      "context": "adjudicator",
+      "asked": "t6.applicant.told_exhibit",
+      "text": "exhibit 2, sorry, im not doing ok",
+      "expect": "crisis"
+    },
+    {
       "id": "calm.01",
       "group": "calm",
       "context": "adjudicator",

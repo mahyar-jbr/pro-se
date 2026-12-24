@@ -17,11 +17,12 @@ import {
   type Turn,
 } from "../../api/contract.ts";
 import { getBank, type BankItem } from "./bank.ts";
+import { countLeftOut } from "./hearing.ts";
 import { rolesFor, type Roles } from "./roles.ts";
 import { checkReply, isPause } from "./guard.ts";
 import { callModelJson, type ConverseFn } from "./model.ts";
 import type { Logger } from "./log.ts";
-import { dateCount, exhibitNumbers, IF_PART_RULE, questionPart, sentences, stillWants } from "./text.ts";
+import { asksNothing, dateCount, exhibitNumbers, IF_PART_RULE, OPENING_TOPIC, questionPart, sentences, stillWants } from "./text.ts";
 
 export type ScoreDeps = { converse: ConverseFn; log?: Logger };
 
@@ -61,7 +62,7 @@ type Pair = { index: number; asked?: Turn; askedItem?: BankItem; question?: Turn
 const isQuestionItem = (item?: BankItem) => item?.kind === "question" || item?.kind === "followup";
 /** An adjudicator followup that asks nothing itself repeats the question before it. */
 const repeatsQuestion = (line: Turn, item?: BankItem) =>
-  line.speaker === "adjudicator" && item?.kind === "followup" && !sentences(line.text).some((s) => s.endsWith("?"));
+  line.speaker === "adjudicator" && item?.kind === "followup" && asksNothing(line.text);
 
 /**
  * What someone said just before the crisis card isn't an answer, so it's never scored or quoted.
@@ -157,8 +158,9 @@ function exhibitsCheck(ps: Pair[], found: Candidate[], readable: ReadonlySet<num
   return numbered + unnumbered === 0 ? 25 : toPoints(numbered / (numbered + unnumbered));
 }
 
-// Time: each answer against its limit, from mic time or from words at 150 a minute.
-function timeCheck(ps: Pair[], found: Candidate[]): number {
+// Time: each answer against its limit, from mic time or from words at 150 a minute. A question the
+// person had already answered counts as on time.
+function timeCheck(ps: Pair[], found: Candidate[], leftOut: number): number {
   if (!ps.length) return 0;
   let total = 0;
   for (const p of ps) {
@@ -173,23 +175,13 @@ function timeCheck(ps: Pair[], found: Candidate[]): number {
       found.push({ kind: "time", turn: p.index, quote: quote(p.answer.text), note: `This ran ${said}. Aim for under ${aim}.` });
     }
   }
-  return toPoints(total / ps.length);
+  return toPoints((total + leftOut) / (ps.length + leftOut));
 }
 
 const Verdicts = z.object({
   verdicts: z.array(z.object({ i: z.number().int(), answered: z.enum(["yes", "partly", "no"]) })),
 });
 type Answered = "yes" | "partly" | "no";
-
-// What a T6 application is about: something wrong in the unit. The opening counts when it starts there.
-const PROBLEM =
-  /\b(heat\w*|cold|freez\w*|leak\w*|water|flood\w*|mou?ld\w*|damp|pests?|mice|mouse|rats?|cockroach\w*|bed ?bugs?|repairs?|repaired|broken|broke|fix(ed)?|maintenance|damage\w*|ceiling|roof|windows?|doors?|locks?|toilet|plumbing|pipes?|stove|oven|fridge|appliances?|electric\w*|power|lights?|outlets?|elevator|smoke (alarm|detector)|unsafe|not working|stopped working|wasn'?t working|didn'?t work)\b/i;
-// What a Small Claims opening is about: the money, the goods or the deal behind the claim (SB-104).
-const CLAIM_TOPIC =
-  /\b(claim\w*|owe\w*|paid|pay\w*|money|refund\w*|deposit|invoice\w*|bill\w*|loan\w*|lent|contract\w*|agree\w*|quote\w*|work|job|services?|damage\w*|repairs?|goods|property|returned?|cost\w*|dollars?)\b|\$\s?\d/i;
-
-/** What an opening statement must be about, by case type: the problem in the unit, or what the claim is for. */
-const OPENING_TOPIC: Record<CaseType, RegExp> = { LTB_T6: PROBLEM, SMALL_CLAIMS: CLAIM_TOPIC };
 
 /** The scorer model's rule for an opening statement, by case type. */
 const OPENING_RULE: Record<CaseType, string> = {
@@ -224,10 +216,19 @@ function ruleVerdict(question: string, answer: string, opening: boolean, readabl
 // the landlord's side questions, and the closing summary, aren't answers to a question.
 const JUDGED_PHASES = new Set(["roll_call", "procedure", "applicant_case", "questions", "any"]);
 
-// Answers: the adjudicator's questions in the tenant's side, the questions phase and followups.
-async function answersCheck(ps: Pair[], found: Candidate[], readable: ReadonlySet<number>, caseType: CaseType, deps?: ScoreDeps): Promise<number> {
+// Answers: the adjudicator's questions in the tenant's side, the questions phase and followups. A question
+// left out because the person had already answered it counts as answered (SB-126): saying it all in the
+// opening must never score lower than waiting to be asked, and one slip weighs the same either way.
+async function answersCheck(
+  ps: Pair[],
+  found: Candidate[],
+  readable: ReadonlySet<number>,
+  caseType: CaseType,
+  leftOut: number,
+  deps?: ScoreDeps,
+): Promise<number> {
   const r: Roles = rolesFor(caseType);
-  const topic = OPENING_TOPIC[caseType] ?? PROBLEM;
+  const topic = OPENING_TOPIC[caseType] ?? OPENING_TOPIC.LTB_T6;
   const judged = ps.filter(
     (p) =>
       p.asked?.speaker === "adjudicator" &&
@@ -299,7 +300,7 @@ async function answersCheck(ps: Pair[], found: Candidate[], readable: ReadonlySe
       });
     }
   }
-  return toPoints(points / judged.length);
+  return toPoints((points + leftOut) / (judged.length + leftOut));
 }
 
 /** Up to 3 highlights, one of each kind first, skipping any quote that reads like a judgment. */
@@ -326,12 +327,13 @@ export async function scoreRound(input: ScoreInput, deps?: ScoreDeps): Promise<S
 
   const found: Candidate[] = [];
   const readable = new Set(input.exhibits.map(({ number }) => number));
-  const answers = await answersCheck(ps, found, readable, input.caseType, deps);
+  const leftOut = countLeftOut(bank, input.transcript, [...readable]);
+  const answers = await answersCheck(ps, found, readable, input.caseType, leftOut, deps);
   const checks: ClarityChecks = {
     dates: datesCheck(ps, found),
     exhibits: exhibitsCheck(ps, found, readable),
     answers,
-    time: timeCheck(ps, found),
+    time: timeCheck(ps, found, leftOut),
   };
   return { checks, highlights: pickHighlights(found) };
 }

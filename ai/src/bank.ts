@@ -4,7 +4,7 @@ import type { CaseType, Phase } from "../../api/contract.ts";
 import t6 from "../bank/t6.json" with { type: "json" };
 import smallClaims from "../bank/small-claims.json" with { type: "json" };
 
-type BankKind = "question" | "statement" | "position" | "answer" | "followup";
+type BankKind = "question" | "statement" | "position" | "answer" | "followup" | "aside";
 type BankExpects = "opening" | "answer" | "question" | "none";
 
 export type BankItem = {
@@ -13,6 +13,13 @@ export type BankItem = {
   speaker: "adjudicator" | "other_side";
   kind: BankKind;
   expects: BankExpects;
+  /**
+   * What a person has to have said for this question to count as answered, in words for the model. The
+   * adjudicator then leaves it out (SB-126). A question without it is always asked.
+   */
+  answeredBy?: string;
+  /** Asked in that question's place when all its answer leaves out is the exhibit number (SB-126). */
+  insteadOf?: string;
   text: string;
   /** Placeholder name to the case or timeline field that fills it. */
   slots: Record<string, string>;
@@ -44,12 +51,12 @@ export function getBank(caseType: CaseType): Bank {
   return bank;
 }
 
-/** Lines that run in order: questions and statements. */
+/** Lines that run in order: questions and statements. One asked instead of another has no place of its own. */
 export function sequenceOf(bank: Bank): BankItem[] {
-  return bank.items.filter((i) => i.kind === "question" || i.kind === "statement");
+  return bank.items.filter((i) => (i.kind === "question" || i.kind === "statement") && !i.insteadOf);
 }
 
-/** Lines the hearing logic picks from when it needs one: positions, answers or followups. */
-export function poolOf(bank: Bank, kind: "position" | "answer" | "followup"): BankItem[] {
+/** Lines the hearing logic picks from when it needs one: positions, answers, followups or asides. */
+export function poolOf(bank: Bank, kind: "position" | "answer" | "followup" | "aside"): BankItem[] {
   return bank.items.filter((i) => i.kind === kind);
 }

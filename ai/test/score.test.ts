@@ -198,7 +198,7 @@ describe("answers", () => {
   });
 
   it("keeps the model's verdict for which exhibit, with the rules only as the fallback", async () => {
-    const which = transcript([["t6.followup.which_exhibit", "Exhibit three, the photo of the ceiling."]]);
+    const which = transcript([["t6.followup.which_exhibit", "The third one, the photo of the ceiling."]]);
     let seen = "";
     const deps = fakeNova((text) => {
       seen = text;
@@ -206,8 +206,19 @@ describe("answers", () => {
     });
     expect((await score(which, deps)).checks.answers).toBe(25);
     expect(seen).toContain("Which exhibit shows that?");
-    // Rules alone don't read "three" as a number.
+    // Rules alone don't read "the third one" as a number.
     expect((await score(which)).checks.answers).toBeLessThan(25);
+  });
+
+  it("counts an exhibit number that speech-to-text wrote as a word (SB-126)", async () => {
+    const say = (exhibit: string) =>
+      transcript([
+        ["t6.followup.which_exhibit", `${exhibit}, the photo of the ceiling.`],
+        ["t6.applicant.told_landlord", `On November 3 I texted the property manager, that's ${exhibit}.`],
+      ]);
+    const digits = (await score(say("Exhibit 3"))).checks;
+    expect(digits.exhibits).toBeGreaterThan(0);
+    for (const spoken of ["exhibit three", "exhibit number three"]) expect((await score(say(spoken))).checks, spoken).toEqual(digits);
   });
 });
 

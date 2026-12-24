@@ -18,19 +18,21 @@ const facts: CaseFacts = {
   exhibits: [{ number: 1, title: "Text to the property manager" }],
 };
 
-type Kind = "judge" | "positions" | "answer" | "screen" | "lineCheck" | "crisis" | "atHome";
+type Kind = "judge" | "already" | "positions" | "answer" | "screen" | "lineCheck" | "crisis" | "atHome";
 const kindOf = (input: ConverseCommandInput): Kind => {
   const system = input.system?.[0]?.text ?? "";
   if (system.includes("is someone at their home")) return "atHome"; // the crisis check asks two questions (SB-153)
   if (system.includes("crisis lines")) return "crisis";
   if (system.includes("You check one thing")) return "judge";
+  if (system.includes("has already answered, so they don't have to say the same thing twice.")) return "already";
   if (system.includes("Pick the one or two positions")) return "positions";
   if (system.includes("You screen one message")) return "screen";
   if (system.includes("You check one line")) return "lineCheck";
   return "answer";
 };
-// The Nova guard lets everything through unless a test says otherwise.
+// The Nova guard lets everything through, and nothing is answered ahead of time, unless a test says otherwise.
 const guardDefaults: Partial<Record<Kind, (input: ConverseCommandInput) => unknown>> = {
+  already: () => ({ questions: [] }),
   screen: () => ({ flag: "none" }),
   lineCheck: () => ({ allow: true }),
   crisis: () => ({ means: "", heard: "none" }),
@@ -284,6 +286,35 @@ describe("fair answers are treated fairly (SB-127)", () => {
     expect(await afterTold("I sent a text.", { answered: "partly", missing: "date" })).toBe("t6.followup.exact_date");
   });
 
+  // Dev replays, Dec 22: each of these fair answers got "Let me ask that again" or "Which exhibit shows that?".
+  it("moves on when the answer gives what was asked, whatever the model says", async () => {
+    const claim: CaseFacts = { ...facts, caseType: "SMALL_CLAIMS" };
+    const next = async (caseFacts: CaseFacts, phase: Phase, question: string, id: string, answer: string, verdict: Verdict) => {
+      const turns: Turn[] = [{ seq: 1, speaker: "adjudicator", text: question, questionId: id }];
+      return (await turnWithModel(caseFacts, { phase, turns }, answer, fakeNova(judging("", verdict)).deps)).replies[0].questionId;
+    };
+    const opening = ["Let's begin with the plaintiff. Please give your opening statement.", "sc.applicant.opening"] as const;
+    for (const said of ["This claim is about a deposit I paid for a kitchen renovation.", "I'm claiming $2,400 from the defendant.", "I lent the defendant my bike and they won't give it back."]) {
+      expect(await next(claim, "applicant_case", ...opening, said, { answered: "no", missing: "detail" }), said).toBe("sc.applicant.oath");
+    }
+    expect(await next(claim, "applicant_case", ...opening, "Where do I start.", { answered: "no", missing: "detail" })).toBe("sc.followup.answer_first");
+    // Which documents show it is a question of its own in Small Claims, so the opening isn't stopped for a number.
+    expect(await next(claim, "applicant_case", ...opening, "I'm claiming $2,400, and I have the receipt.", { answered: "partly", missing: "exhibit" })).toBe("sc.applicant.oath");
+    const filed = ["Let's begin with the tenant. Please tell me why you filed this application.", "t6.applicant.why_filed"] as const;
+    expect(await next(facts, "applicant_case", ...filed, "The heat was off, and I have a photo.", { answered: "partly", missing: "exhibit" })).toBe("t6.followup.which_exhibit");
+    expect(await next(facts, "applicant_case", ...filed, "This is about the mould in my bathroom.", { answered: "no", missing: "none" })).toBe("t6.applicant.problem");
+
+    const when = ["When did it happen?", "sc.applicant.when"] as const;
+    const dates = "I paid the deposit on August 4, 2026, and the work was supposed to start on September 8, 2026.";
+    for (const missing of ["detail", "date", "none"] as const) expect(await next(claim, "applicant_case", ...when, dates, { answered: "no", missing })).toBe("sc.applicant.defendant_part");
+    expect(await next(claim, "applicant_case", ...when, "The defendant never came.", { answered: "no", missing: "date" })).toBe("sc.followup.exact_date");
+
+    // The question names the exhibit, so its number isn't missing.
+    const who = ["Who made Exhibit 2, and when?", "t6.questions.exhibit_who"] as const;
+    expect(await next(facts, "questions", ...who, "The property manager wrote it on November 10, 2026.", { answered: "partly", missing: "exhibit" })).toBe("t6.closing.tenant");
+    expect(await next(facts, "questions", ...who, "It shows there was no heat.", { answered: "no", missing: "exhibit" })).toBe("t6.followup.answer_first");
+  });
+
   it("asks again when the answer is about another exhibit than the one asked about", async () => {
     const stock = "Yes, that is right. It is in Exhibit 4 from November 17.";
     const ask = async (question: string, id: string, verdict: Verdict) => {
@@ -342,13 +373,14 @@ describe("fair answers are treated fairly (SB-127)", () => {
 
 describe("50 turns", () => {
   it("stays schema-valid when every first answer from Nova is broken and the retry works", async () => {
-    // Each kind of call breaks on its own first try, as the crisis check runs beside the others.
+    // Counted for each kind of call, because several kinds run side by side.
     const brokenFirst = (good: () => unknown) => {
       let attempt = 0;
       return () => (attempt++ % 2 === 0 ? { nonsense: true } : good());
     };
     const nova = fakeNova({
       judge: brokenFirst(() => ({ answered: "yes", missing: "none" })),
+      already: brokenFirst(() => ({ questions: [] })),
       positions: brokenFirst(() => ({ ids: ["t6.other.first_told"] })),
       answer: brokenFirst(() => ({ text: "We responded as soon as we could." })),
       screen: brokenFirst(() => ({ flag: "none" })),
