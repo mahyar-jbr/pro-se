@@ -62,13 +62,14 @@ Pro Se is a web app on AWS Amplify Gen 3's free Basic plan, in an AWS account of
 | A Basic backend pauses after 7 days without use, and only a CLI command resumes it | Gen 3 (confirmed Dec 7; measured Dec 8: only calls to the backend count as use, not page traffic) | The nightly check's `/health` runs a database query on the backend every night, so it is never 7 days unused, and the check emails us the same day if `/health` fails |
 | Builds share 5 vCPU-hours a month across the whole AWS account; 2 environments per app; 2 backends per account | Gen 3 (confirmed Dec 7) | Pro Se has its own AWS account; a static front end with no server rendering; deploy on push off for previews; tests run in GitHub Actions, not in the Amplify build |
 | Auth emails (password reset) from the shared sender: 5 requests a minute per address (then `429` `over_request_rate_limit` with `X-Retry-After`), one email a minute per address (a faster request still gets `200`, with no email), 100 a day per AWS account across all backends, dev and production together (then none until the next UTC day), and none to test domains such as example.com | Gen 3 quotas and auth email docs (checked Dec 11) | In the tester week (Dec 16 to 21), at most one reset check on dev. On Dec 11 every reset that answered `200` arrived within seconds; Gmail groups them in one conversation, so open the whole thread. Reset tests use a real inbox, never example.com |
-| A branch database that reaches 1 GB pauses the backend | Gen 3 (confirmed Dec 7) | At most about 1,500 characters of text kept per file; guests copy rows, never files; guest rows deleted after 24 hours; the nightly check watches database size |
+| A branch database that reaches 1 GB pauses the backend | Gen 3 (confirmed Dec 7) | A file's own text isn't kept, only a title, a summary and up to 20 dated events; guests copy rows, never files; guest rows deleted after 24 hours; the nightly check watches database size |
 | A rollback doesn't undo migrations, and Basic has no point-in-time restore | Gen 3 (confirmed Dec 7) | Migrations only add; a database dump before any risky one |
 | AWS turned down Nova 2 Lite access twice for our new account (Dec 9 and Dec 10: "build usage history") | AWS support case | Claude Haiku 5.5 through the Anthropic API does every model call (D90). Nova stays ready behind the `AI_PROVIDER` setting, through the `us.` inference profile, which keeps prompts in US Regions |
 | Prompts must stay in the US, as the consent screen says | Our privacy promise | Every request to Claude asks for US-only inference (`inference_geo: "us"`), and the Shadowbox workspace allows nothing else: a request for global inference is refused (tested Dec 10) |
 | Neither model reads HEIC photos | Claude and Nova docs (confirmed Dec 7 and Dec 10) | The browser converts and shrinks photos to JPEG before upload |
 | No Canadian region | Gen 3 (confirmed Dec 7) | Everything runs in us-east-1. Said plainly on the consent screen: files are stored with AWS in the United States |
 | Free tier only | Hackathon rules | Basic plan, never Pro, so every limit above is a hard stop |
+| A new AWS account runs at most 10 Lambda requests at once, for all its functions together | AWS (found Dec 22, when our dev app went past it) | AWS raised ours to 1,000 on Dec 23, at no cost. Our own API stops at 50 at once, and dev's at 10, so a flood of requests can't run up a big bill |
 | The app must be live during judging | Hackathon rules | A nightly health check with an email alert, a sample case with no account, typed mode when there is no microphone |
 | A spend cap can take an app offline | Our choice | Budget alerts at $25, $50 and $100, a second budget that counts cost before credits ($60, $120 and $160), and a cost anomaly alert, no hard stop; rate limits per user and per guest instead |
 | Practice, never advice | The line, rule 1 | Code runs the hearing from a fixed question bank, a guard checks both sides of every turn, and advice requests get a referral card |
@@ -116,16 +117,16 @@ sequenceDiagram
     B->>S: POST the file
     B->>A: POST /evidence/:exhibitId/read
     A->>N: file and reader prompt
-    N-->>A: title, date, summary, text, events (JSON)
+    N-->>A: title, date, summary, events (JSON)
     A->>A: mask numbers, check the JSON
-    A->>D: save exhibit text and events, not yet approved
+    A->>D: save the title, summary and events, not yet approved
     A-->>B: exhibit and events
     U->>B: fixes the timeline, taps Looks right
     B->>A: PUT /cases/:id/timeline
 ```
 *Files never pass through our backend on the way in. The user approves every event before rehearsal uses it.*
 
-Each file keeps at most about 1,500 characters of masked text. If the user leaves while a file is being read, the Evidence screen reads any file still marked uploaded or failed when it opens again, two at a time.
+Each file gives up to 20 dates. A longer file, such as a bank statement, keeps the first 20 in its own order, because choosing the dates that matter would be judging evidence. In a list, each row is an event; in a chat, each day is. Each event is a sentence or two, kept whole, because half a sentence can say something the file doesn't. The reader is told to call people "they", because a name doesn't show whether someone is a man or a woman. The user adds any others. Claude copies no text out of the file. If the user leaves while a file is being read, the Evidence screen reads any file still marked uploaded or failed when it opens again, two at a time.
 
 ### One rehearsal turn
 
@@ -268,7 +269,7 @@ Tap to talk and tap to stop, with no auto-listen. The mic stays off while a repl
 
 | Job | Called by | Input | Output (JSON) | Temperature |
 |---|---|---|---|---|
-| Evidence reader | `POST /evidence/:exhibitId/read` | One file, case type, exhibit number | Title, date, summary under 40 words, at most about 1,500 characters of masked text, dated events under 25 words each | 0 |
+| Evidence reader | `POST /evidence/:exhibitId/read` | One file, case type, exhibit number | Title, date, short summary, up to 20 dates per file (the first 20 in the file's own order), each with one sentence. The prompt asks for under 40 words in the summary and under 25 in a sentence; code keeps up to 80 and 60, and ends what it cuts in "…" | 0 |
 | Adjudicator follow-up | `ai.turn`, only when an answer misses the question or leaves out a date or exhibit number it needs (never one the person already gave) | Case summary, exhibit list, last 6 turns, the question asked | One short follow-up question | 0.3 |
 | Other side | `ai.turn`, in the landlord's side and in questions | Role prompt, case summary, exhibit list, last 6 turns, the other side's responses for the phase | Text, response ID | 0.5 |
 | Scorer | `POST /score` | Full transcript, exhibit numbers and titles | Answers check per question, up to 3 highlights | 0 |
@@ -475,7 +476,7 @@ stateDiagram-v2
 ```
 *A file's life: it is never kept past its delete date, and the user can end it at any time.*
 
-**S3 layout.** No public access. Upload forms and download links last 5 minutes.
+**S3 layout.** No public access. Upload forms and links to files last 5 minutes. A person's own file opens in the browser, always as one of the four types we accept. The hearing pack downloads.
 
 ```
 cases/<userId>/<caseId>/exhibits/<exhibitId>.<ext>
@@ -488,7 +489,7 @@ ops/usage-alerts.json
 
 The sample case's six files are fictional and public, so the web app serves them as static files. Guests never get file copies.
 
-**Masking.** Before any text is saved (exhibit text, events, turns), rules replace numbers that look like a SIN (9 digits), a card (13 to 19 digits that pass a Luhn check) or a bank account (5 to 12 digits next to words like account or transit) with `[hidden]`. A file or claim number is kept as typed only in its own field. If the rules would hide it, the roll call uses its line without a number. The reader prompt also masks anything the rules miss. Names and addresses stay, because they are part of the user's own case and private to them. Photos are re-encoded in the browser before upload, which also drops location data.
+**Masking.** Before any text is saved (exhibit titles and summaries, events, turns), rules replace numbers that look like a SIN (9 digits), a card (13 to 19 digits that pass a Luhn check) or a bank account (5 to 12 digits next to words like account or transit) with `[hidden]`. A file or claim number is kept as typed only in its own field. If the rules would hide it, the roll call uses its line without a number. The reader prompt also masks anything the rules miss. Names and addresses stay, because they are part of the user's own case and private to them. Photos are re-encoded in the browser before upload, which also drops location data.
 
 **Retention.**
 
@@ -508,7 +509,7 @@ The full types are in [`api/contract.ts`](api/contract.ts): version 1, signed of
 
 **How the API is reached.** The API lives at its Lambda's Function URL, a different address from the web app, with CORS that allows only our app's addresses. A signed-in user's calls carry their Better Auth token as `Authorization: Bearer`.
 
-**How sign-in works (D79).** The browser signs up, signs in and out, and reads its session through Gen 3's own client, `createClient(AMPLIFY_BACKEND_URL, AMPLIFY_BACKEND_PUBLISHABLE_KEY)`, which the build inlines (both are public by design). The backend is on another address, so the client works in token mode: it keeps the session in the tab's `sessionStorage` and sends it in a header, with no cookies across sites, so Safari works and closing the tab signs out, which matters on shared computers at libraries and clinics. Its 15-minute token, `session.access_token`, which the client renews, is what the browser sends to our API. The API checks each token's signature against the backend's public keys (`/auth/jwks`) before it uses the user's id, for S3 folders and rate limits, and passes the same token on to the Data API, so Postgres row-level security decides which rows each user can read. Gen 3's routes can't proxy `/api/auth` on the site's own address to the backend, so there is no same-origin sign-in. Guests send `X-Guest-Token`. Only guest routes and `/purge` use the service role, which skips row-level security, and those routes check ownership in code.
+**How sign-in works (D79).** The browser signs up, signs in and out, and reads its session through Gen 3's own client, `createClient(AMPLIFY_BACKEND_URL, AMPLIFY_BACKEND_PUBLISHABLE_KEY)`, which the build inlines (both are public by design). The backend is on another address, so the client works in token mode: it keeps the session in the tab's `sessionStorage` and sends it in a header, with no cookies across sites, so Safari works and closing the tab signs out, which matters on shared computers at libraries and clinics. View opens a person's own file in a new tab that starts with a copy of the session, and clears it as the file opens. If the browser saves the file instead, that tab stays signed in until it's closed. The session's 15-minute token, `session.access_token`, which the client renews, is what the browser sends to our API. The API checks each token's signature against the backend's public keys (`/auth/jwks`) before it uses the user's id, for S3 folders and rate limits, and passes the same token on to the Data API, so Postgres row-level security decides which rows each user can read. Gen 3's routes can't proxy `/api/auth` on the site's own address to the backend, so there is no same-origin sign-in. Guests send `X-Guest-Token`. Only guest routes and `/purge` use the service role, which skips row-level security, and those routes check ownership in code.
 
 **How the API writes (D77).** A user's token works on the Data API directly too, so row-level security alone can't tell a write from the browser from one the API checked, and a user could skip the API's masking, guard and upload checks. So the browser can only read, and every write goes through the API as a narrow database function for one job, such as saving a turn or saving a score once. Each function:
 
@@ -545,7 +546,7 @@ A direct insert, update or delete from the browser fails, and so does calling a 
 - `TurnReq.clientTurnId`, so a retried turn isn't saved twice.
 - Time is decided per turn: `spokenMs` (how long the mic was open) when present, otherwise the word count.
 - The AI module exports `openRound`, `turn`, `readEvidence` and `score`. `turn` runs the guard, the hearing logic and the replies; the route masks the user's text first, then loads and saves.
-- `Exhibit.fileUrl`: a static path for the sample case, a 5-minute signed link for real cases.
+- `Exhibit.fileUrl`: a static path for the sample case, a 5-minute signed link for real cases. Ask for the case again to get a fresh link.
 - `notes` on cases; `GET /cases` to list your cases; `PATCH /cases/:id` to edit the title, hearing date and notes, and to extend the delete date once.
 - `POST /score` ends an open round first, and returns the saved score if the round was already scored.
 - `POST /rounds` with no approved events returns `invalid_input` ("Check your timeline first").
@@ -563,11 +564,11 @@ A direct insert, update or delete from the browser fails, and so does calling a 
 | Instructions hidden inside uploaded evidence | The reader prompt treats files as data, never instructions, and files reach the model under neutral names, never the user's file name. The guard checks every reply. Injection prompts are in the test set |
 | Anyone can call the API's public address | Signed-in routes need the user's token and read through row-level security; guest routes need a guest token and have their own limits; `/purge` needs a shared secret |
 | Advice leaking into replies | Code runs the hearing from a fixed question bank; rules and a model check on both sides; the guard test set blocks merges; every tester is asked "Did anything feel like legal advice?" |
-| Personal numbers in stored text | Masking by rules first, then by the reader prompt, before anything is saved; at most about 1,500 characters kept per file |
+| Personal numbers in stored text | Masking by rules first, then by the reader prompt, before anything is saved; a file's own text isn't copied or kept |
 | Case details in the lines AWS's voice service reads | Only the adjudicator's and the landlord's representative's lines go to Polly, in us-east-1, never the user's own answers. Those lines can include case details such as names, dates and an address. We didn't opt out of AWS's use of AI service content, so AWS says it may keep them to run and improve its AI services; the consent screen and the privacy page say so (D104). The API keeps the sound in memory for ten minutes at most and never stores it; its logs carry the characters billed, never the text |
 | Location data in photos | The browser re-encodes photos as JPEG before upload, which drops GPS data |
 | One user reaching another's files | One S3 folder per user; the backend checks the case belongs to the caller on every route; pre-signed uploads with a size limit and a fixed type; 5-minute links; no public access. The API reads Postgres as the user and writes only through owner-checked functions, so row-level security checks every row in the database itself |
-| Cost abuse | Rate limits per user, per guest token, per IP and in total; budget alerts at $25, $50 and $100, and at $60, $120 and $160 before credits; a cost anomaly alert; token logs per call; a daily cap on the characters Polly speaks |
+| Cost abuse | Rate limits per user, per guest token, per IP and in total; budget alerts at $25, $50 and $100, and at $60, $120 and $160 before credits; a cost anomaly alert; token logs per call; a daily cap on the characters Polly speaks; at most 50 requests at once on the API |
 | Running out of the free plan: backend hours, build compute or database size | Pro Se's own AWS account; no keep-alive; local development; previews in a separate dev app with its own hours; the API on Lambda, outside the build pool; tests in GitHub Actions; nightly usage emails at 50% and 80% |
 | The app asleep or paused during judging | The landing page wakes the backend; a nightly check emails us the same day if `/health` fails; the sample case needs no account; typed mode needs no microphone |
 | A signed-in user writing to the Data API directly with their own token, to skip the API's checks | The browser can only read. Writes go only through database functions that need the API's server-only proof, and row-level security still checks the owner (D77) |
@@ -590,11 +591,12 @@ A direct insert, update or delete from the browser fails, and so does calling a 
 | One round's 20 turns: 13 model calls | 7,127 | 265 | about $0.0009 (0.09 cents) |
 | Scoring the round: one call that judges all 20 answers | 1,948 | 306 | about $0.0004 (0.04 cents) |
 | **One practice round, with its score** | | | **about 0.13 cents** |
-| Reading one file (average of the six sample files: photos, screenshots and PDFs) | about 1,820 | about 320 | about $0.0004 |
-| **Reading a case's six files** | 10,660 | 1,760 | **about 0.2 cents** |
+| Reading one file (average of the six sample files: photos, screenshots and PDFs), measured again on Dec 23 with 60 reads | about 1,940 | about 220 | about $0.0003 (0.03 cents) |
+| **Reading a case's six files** | about 11,620 | about 1,310 | **about 0.2 cents** |
+| Reading a long file (20 fictional statements, ledgers, logs, chats and leases of one to ten pages, Dec 23) | about 6,220 | about 1,060 | about $0.0013 (0.05 to 0.31 cents) |
 | The live guard set in CI, on every push to `main`: 58 prompts and 105 model calls when measured (68 prompts from Dec 11, 80 from Dec 21, 92 from Dec 22) | 47,832 | 1,525 | about $0.006 (0.6 cents; today's cost is in the next table) |
 
-These come from the AI module's own token logs on Dec 10: a 20-turn round of the sample case and the six sample files, run inside the dev API Lambda; one scoring call on a 20-answer round built from the question bank, an upper bound since a real round's opening and closing answers aren't judged; and the guard set's run. They use Claude Haiku 5.5's price for prompts up to 100,000 tokens, plus 10% for US-only inference: $0.11 per million input tokens and $0.55 per million output tokens. Global inference costs about 10% less but can run outside the US, so we don't use it.
+These come from the AI module's own token logs, on Dec 10 unless the row says otherwise: a 20-turn round of the sample case and the files, run inside the dev API Lambda; one scoring call on a 20-answer round built from the question bank, an upper bound since a real round's opening and closing answers aren't judged; and the guard set's run. They use Claude Haiku 5.5's price for prompts up to 100,000 tokens, plus 10% for US-only inference: $0.11 per million input tokens and $0.55 per million output tokens. Global inference costs about 10% less but can run outside the US, so we don't use it.
 
 | Measured again on the live app, Dec 12 to 20 (SB-109) | Input tokens | Output tokens | Cost |
 |---|---|---|---|
@@ -614,7 +616,7 @@ These come from the AI module's own token logs on Dec 10: a 20-turn round of the
 
 The numbers for Dec 12 to 20 come from the API Lambda's own logs on production, which hold job names, token counts and timings only, and from the CI logs of the guard set's runs. No outside tester had practised yet.
 
-At 240 to 900 rounds a month, practice rounds cost about $0.84 to $5.67 (0.35 to 0.63 cents each), and reading files adds a few cents. The live guard set runs on every push to `main` that changes more than docs (SB-142). We push such changes at most twice a day, so it costs about $5 to $11 a month until Jan 14, then a few cents. Our own tests of new instructions cost more than all of that in December: about $45, nearly all of it on Dec 22 and 23, and most of that for the crisis messages above. We now keep them under $25 a month. The total bill is an estimated $6.90 to $57.80 a month while we build and $1.90 to $21.80 after: the model as above, the voices $1 to $15 (below), S3 $0 to $1 (S3 Standard costs $0.023 per GB a month, and a full case of 10 files at the 10 MB limit is under 100 MB), Lambda and EventBridge $0 (the API and the nightly call fit Lambda's free tier of 1 million requests a month), Amplify Basic $0. If guests hit the daily cap of 200 rounds every day, guest rounds would cost at most about $1.26 a day. The Shadowbox workspace in the Claude Console has a monthly spend limit that we set; if it is ever reached, calls fail and turns answer from code. Nova 2 Lite, if a stack switches back, costs about 3.5 cents a round at its `us.` profile price ($0.33 and $2.75 per million tokens).
+At 240 to 900 rounds a month, practice rounds cost about $0.84 to $5.67 (0.35 to 0.63 cents each), and reading files adds a few cents. The live guard set runs on every push to `main` that changes more than docs (SB-142). We push such changes at most twice a day, so it costs about $5 to $11 a month until Jan 14, then a few cents. Our own tests of new instructions cost far more than all of that in December: by Dec 23 the model had cost us $48 that month, almost all of it for those tests, nearly all of them on Dec 22 and 23, and most of them for the crisis messages above. From January we keep them under $25 a month. The total bill is an estimated $6.90 to $57.80 a month while we build and $1.90 to $21.80 after: the model as above, the voices $1 to $15 (below), S3 $0 to $1 (S3 Standard costs $0.023 per GB a month, and a full case of 10 files at the 10 MB limit is under 100 MB), Lambda and EventBridge $0 (the API and the nightly call fit Lambda's free tier of 1 million requests a month), Amplify Basic $0. If guests hit the daily cap of 200 rounds every day, guest rounds would cost at most about $1.26 a day. The Shadowbox workspace in the Claude Console has a monthly spend limit that we set; if it is ever reached, calls fail and turns answer from code. Nova 2 Lite, if a stack switches back, costs about 3.5 cents a round at its `us.` profile price ($0.33 and $2.75 per million tokens).
 
 **Voices.** Polly's generative voices cost $30 per million characters, so 1,000 characters cost 3 cents. The 96 shared lines are 6,381 characters (3,498 for the LTB and 2,883 for Small Claims), made once for about 19 cents. After that, a sample-case round uses about half a cent of voice for each question the user asks, since most of its lines are files and Polly reads mostly the landlord's representative's answers, which Claude words (on the live app, Dec 12 to 20: 19 lines, 178 characters on average). A round of your own case uses about 1 to 2 cents, since the up to 4 lines with your file number, address, landlord's name or dates (about 300 characters) are made live too. Without the shared files, a round would cost about 6 cents. At 240 to 900 rounds a month that would be about $1 to $18. A daily cap holds it lower: before each call to Polly, the API adds the line's characters to the day's count, an object in its bucket that holds only the date and the count. Past 14,000 characters a day in production (42 cents, about $13 a month at most) or 2,000 on dev, `/speech` answers `429` and the device's own voice reads. Together, the caps keep the voices under $15 a month, paid from the AWS credit (D104).
 

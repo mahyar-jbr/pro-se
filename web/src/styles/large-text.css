@@ -104,19 +104,14 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  /* An event's sticker and Edit go under its words */
+  /* An event's Edit goes under its words */
   .sb-event {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .sb-event__side {
+  .sb-event__edit {
     grid-column: 1;
     grid-row: auto;
-    display: flex;
-    align-items: center;
-  }
-
-  .sb-event__edit {
     margin-left: auto;
   }
 
