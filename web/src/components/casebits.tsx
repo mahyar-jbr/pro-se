@@ -6,8 +6,9 @@ import { useId, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import type { CaseType, Exhibit } from "../../../api/contract";
 import { Plus } from "lucide-react";
-import { hearingLine, keepDates, leafParts } from "../lib/dates";
+import { hearingLine, leafParts } from "../lib/dates";
 import { markMove } from "../lib/nav";
+import { keepTogether } from "../lib/words";
 import { StatusChip } from "./notices";
 
 /** A tear-off calendar leaf for the hearing day. Hidden from screen readers; the date line carries the meaning. */
@@ -30,7 +31,7 @@ export function CaseHeader(props: { kind: ReactNode; title: string; hearingDate?
       {props.hearingDate && <Stub date={props.hearingDate} />}
       <div className="sb-casehead__text">
         <p className="sb-casehead__kind">{props.kind}</p>
-        <h1 className="sb-casehead__title">{keepDates(props.title)}</h1>
+        <h1 className="sb-casehead__title">{keepTogether(props.title)}</h1>
         {line && props.hearingDate && (
           <p className="sb-casehead__date">
             <span>
