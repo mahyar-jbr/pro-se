@@ -40,8 +40,11 @@ const ASKS = /\?|\b(?:how|what|when|where|which|who|whether|wondering|(?:can|cou
 // Saying what they want to know first makes the pick more accurate. It's never logged, shown or kept.
 const Pick = z.object({ asks: z.string(), answer: z.number().int() });
 
+/** How long a turn waits for the pick. The crisis check beside it may take a second longer, so the longest wait stays the same. */
+export const START_LIMIT_MS = 5_000;
+
 /** Which of the six answers fits what they ask before the start, or undefined for anything else. */
-export async function answerFor(text: string, r: Roles, deps: { converse: ConverseFn; log?: Logger }): Promise<StartTopic | undefined> {
+export async function answerFor(text: string, r: Roles, deps: { converse: ConverseFn; log?: Logger }, limitMs = START_LIMIT_MS): Promise<StartTopic | undefined> {
   if (THEIR_CASE.test(text) || (SAYS_NO.test(text) && !ASKS.test(text))) return undefined;
   const { value } = await callModelJson<z.infer<typeof Pick>>({
     job: "before_start",
@@ -62,6 +65,7 @@ export async function answerFor(text: string, r: Roles, deps: { converse: Conver
     maxTokens: 80,
     // Then they hear the bank's line for any other question.
     fallback: { asks: "", answer: 0 },
+    signal: AbortSignal.timeout(limitMs),
     converse: deps.converse,
     log: deps.log,
   });

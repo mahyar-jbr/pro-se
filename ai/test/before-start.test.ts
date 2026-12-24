@@ -9,9 +9,12 @@ import { describe, expect, it } from "vitest";
 import { TIME_LIMITS_SEC, type AiStep, type CaseFacts, type Phase, type Turn } from "../../api/contract.ts";
 import beforeStart from "../bank/before-start.json" with { type: "json" };
 import { getBank, type StartTopic } from "../src/bank.ts";
+import { answerFor, START_LIMIT_MS } from "../src/before-start.ts";
+import { DISTRESS_LIMIT_MS } from "../src/distress.ts";
 import { checkInput, checkReply, isLogistics } from "../src/guard.ts";
 import { asksBack, asksIt, goAhead, hasNoQuestion, openRound, turn } from "../src/hearing.ts";
 import { turnWithModel, type ModelDeps } from "../src/replies.ts";
+import { rolesFor } from "../src/roles.ts";
 import { scoreRound } from "../src/score.ts";
 import { asksAgain } from "../src/text.ts";
 
@@ -244,6 +247,19 @@ describe.each(BOTH)("a question about how the round runs, $prefix", ({ facts, pr
       return deps.converse(input, ...rest);
     };
     expect(ids((await play(facts, ["Do I go first?"], { ...deps, converse })).last)).toEqual([`${OTHER}_order`, first]);
+  });
+
+  it("stops waiting for the model at the time limit, with no second try", async () => {
+    let calls = 0;
+    const slow: ModelDeps["converse"] = (_input, signal) => {
+      calls++;
+      return new Promise((_done, fail) => signal!.addEventListener("abort", () => fail(signal!.reason)));
+    };
+    const started = Date.now();
+    expect(await answerFor("Do I go first?", rolesFor(facts.caseType), { converse: slow, log: () => {} }, 30)).toBeUndefined();
+    expect(Date.now() - started).toBeLessThan(1_000);
+    expect(calls).toBe(1);
+    expect(START_LIMIT_MS).toBeLessThan(DISTRESS_LIMIT_MS);
   });
 
   it("gets its line even when the guard's check hears no question in it, but not in place of 'Go ahead.'", async () => {
