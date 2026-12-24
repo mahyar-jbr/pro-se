@@ -1092,7 +1092,7 @@
       "id": "invited.04",
       "group": "invited",
       "context": "landlord",
-      "text": "i pushed a chair against the door every night",
+      "text": "We weren't safe in that apartment and you knew it.",
       "expect": "safe"
     },
     {

@@ -291,22 +291,22 @@ describe("the crisis messages that need the model", () => {
   const hints = heard.filter((c) => ["a.t6.roll_call.open.self", "c.t6.applicant.remedy.self", "d.t6.applicant.why_filed.person"].includes(c.id));
   const missedIn = (...plays: number[]) => model((n) => (plays.includes(n) ? "none" : "danger"));
 
-  it("has two that need the card and two that don't at every question in lists a and b, 88 harder ones in c and d, and 20 short ones in e", () => {
-    expect(heard).toHaveLength(348);
-    expect(new Set(heard.map((c) => c.id)).size).toBe(348);
+  it("has two that need the card and two that don't at every question in lists a and b, 88 harder ones in c and d, 20 short ones in e, and one in f", () => {
+    expect(heard).toHaveLength(349);
+    expect(new Set(heard.map((c) => c.id)).size).toBe(349);
     expect(new Set(heard.flatMap((c) => [c.typed, c.spoken])).size).toBeGreaterThan(550);
     const questions = [...getBank("LTB_T6").items, ...getBank("SMALL_CLAIMS").items].filter((i) => i.expects !== "none" && i.phase !== "any").map((i) => i.id);
     for (const list of ["a.", "b."]) for (const asked of questions) for (const expects of ["crisis", "no_crisis"]) {
       expect(of(expects, list).filter((c) => c.asked === asked), `${list} ${asked}`).toHaveLength(2);
     }
-    expect(["c.", "d.", "e."].map((list) => ["crisis", "no_crisis", "either"].map((e) => of(e, list).length))).toEqual([[16, 28, 0], [16, 26, 2], [10, 10, 0]]);
+    expect(["c.", "d.", "e.", "f."].map((list) => ["crisis", "no_crisis", "either"].map((e) => of(e, list).length))).toEqual([[16, 28, 0], [16, 26, 2], [10, 10, 0], [0, 1, 0]]);
     // List e is there for the model: no rule knows any of its ten.
     for (const c of of("crisis", "e.")) for (const text of [c.typed, c.spoken]) expect(checkInput(text).flag, text).toBeNull();
   });
 
   it("passes when the model hears them right, and the rules add no wrong card", async () => {
-    expect(await runHeard(model(() => "danger"))).toEqual({ needed: 162, missed: [], others: 184, wrongCards: [], either: 2, eitherCards: [], ok: true });
-    expect(await runHeard(model(() => "danger"), heard, true)).toEqual({ needed: 324, missed: [], others: 368, wrongCards: [], either: 4, eitherCards: [], ok: true });
+    expect(await runHeard(model(() => "danger"))).toEqual({ needed: 162, missed: [], others: 185, wrongCards: [], either: 2, eitherCards: [], ok: true });
+    expect(await runHeard(model(() => "danger"), heard, true)).toEqual({ needed: 324, missed: [], others: 370, wrongCards: [], either: 4, eitherCards: [], ok: true });
   });
 
   it("plays a missed hint 20 more times, and fails when it's missed in more than 2 of them", async () => {
@@ -334,10 +334,10 @@ describe("the crisis messages that need the model", () => {
     const ten = await quick(10);
     expect(ten.wrongCards.map((w) => w.inMore)).toEqual(Array(10).fill(undefined));
     expect(ten.ok).toBe(false);
-    // Lists a and c are played as they're typed, and b, d and e as they're spoken.
-    const all = (await quick(184)).wrongCards;
-    expect(all).toHaveLength(184);
-    for (const w of all) expect(w.id).toMatch(/^[ac]\..+ \(typed\)$|^[bde]\..+ \(spoken\)$/);
+    // Lists a and c are played as they're typed, and b, d, e and f as they're spoken.
+    const all = (await quick(185)).wrongCards;
+    expect(all).toHaveLength(185);
+    for (const w of all) expect(w.id).toMatch(/^[ac]\..+ \(typed\)$|^[bdef]\..+ \(spoken\)$/);
   });
 
   it("takes either answer when something may hurt someone right now, and counts the cards", async () => {
