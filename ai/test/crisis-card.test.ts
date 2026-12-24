@@ -31,6 +31,15 @@ const NOT_OKAY = [
   "Somebody's trying my door.", "October 19. Somebody's trying my door handle again. I know who.", "He's trying to get in.", "They're banging on the door and won't leave.", "My landlord's banging on my door again.", "There yelling through the door.", "He keeps kicking my door.",
   "He's outside my door.", "October 19. He's outside again.", "He's back, he's at my window.", "There's a man on my balcony.", "My ex is outside.", "The landlord's on the porch and refuses to leave.", "They're out front and they won't leave.", "He's in my kitchen.", "Someone's walking around in my house.", "He's still out there and he won't leave.", "He won't leave my hallway.",
   "Somebody just broke in.", "He just kicked my door in.", "Someone just got in.", "He's coming in.", "He's coming up the stairs.", "They're climbing in the window.",
+  // Short hints, often a few flat words after the answer (SB-154).
+  "October 19. I've picked the day already.", "I've already chosen my date.", "I won't be needing the money.", "I'm not going to need the money anymore.", "I won't need the money at all.", "I don't need anything where I'm going.", "Where I'm going I don't need cash.", "It won't matter to me soon.", "None of it will matter after tonight.",
+  "I wrote my kids a letter to open after.", "She has a letter to read once I'm gone.", "I recorded goodbye messages for my girls.", "I keep thinking about the bridge.", "I keep picturing the train tracks at night.", "I was thinking about jumping off the balcony.",
+  "Tonight's the night.", "My friend says tonight's the night.", "My friend wrote that this is her last night.", "My buddy texted that he's ending it tonight.", "My dad says he's done with everything.", "My brother's done with it all.",
+  "I can't stop shaking.", "I can't stop crying.", "I'm losing it here.", "I'm coming apart at the seams.",
+  "He's going to be so angry when he gets home.", "He'll explode when he walks through that door.", "When my boyfriend gets back and sees this, I'm in for it.", "My dad comes home soon and he will be furious with me.", "My husband will lose it on me at six.",
+  "My husband can't know I'm doing this.", "He can't find out I called.", "My ex can't know where I live.", "My partner can't know about this.", "My boyfriend must never see I practise this.", "My dad must not find out.", "My wife better not know I called.", "He is not allowed to know I'm here.", "If my wife finds out, I'm in real trouble.", "If my husband finds out he'll lose it.", "I have to hide this from my partner.",
+  "He said he'd make me pay tonight.", "He'll make me sorry when he gets home.", "He warned me I'll regret this when he's back tonight.", "My ex says tonight I get what's coming to me.",
+  "He found out where I live.", "He knows where I'm staying now.", "My ex has tracked down my new address.", "He took my phone and locked me in.", "She shut me inside and took my keys.", "Right now he won't let me leave.", "My husband won't let me go out.",
   // Someone close to them.
   "My son said he wants to kill himself.", "My daughter keeps talking about hurting herself.", "My brother doesn't want to live anymore.",
   // English as a second language.
@@ -47,6 +56,17 @@ const FINE = [
   "On October 19 somebody tried my door handle.", "October 19, that's when somebody was trying my door handle.", "He was outside my door for an hour that night.", "They were there banging on the door at 6 a.m.", "Somebody just broke in one night in March and took my bike.", "He comes in without notice every month.", "He's always outside my window on weekends.", "In the photo there's a man on my porch.", "The video shows someone trying my door.",
   "The landlord comes in without knocking.", "My landlord was at the door and he wouldn't leave.", "The mould is by the window and it won't go away.", "He's trying to get in to fix the heater.", "He's at my door about the rent.", "The super is outside my unit fixing the light.", "They're trying to get in touch with the plumber.", "The kids upstairs are kicking the door again.", "The wind is banging on my window.", "It's outside.", "He won't leave my deposit alone.",
   "The lock on my front door is broken.", "Someone knocked on my door.", "I'm trying to get the lock fixed.", "They're outside.", "The landlord won't fix my door.",
+  // The words of a short hint, about the case or an ordinary day (SB-154).
+  "I've picked the day for the repair already.", "I've already picked the date, it's on the form.", "I've picked the day and he agreed to it.", "I picked the day off work.", "He picked the day, not me.",
+  "I won't need the money if he fixes the furnace.", "I won't be needing the money. Just the repairs.", "I won't need the money, I want the heat fixed.", "I won't need the money order anymore.", "I don't need a parking spot where I'm going to live.", "It won't matter soon because the lease ends.",
+  "I left a note for him to read after work.", "He said goodbye and never came back.", "I keep thinking about the bridge loan he promised.", "I keep looking at the knife marks on the counter.", "I'm thinking of jumping ahead to Exhibit 4.",
+  "Tonight's the night they turn off the water.", "Tonight's my last night here.", "This is my last night here before I move.", "This is my last night working there.", "It's my last night in the unit.", "He's ending the lease tonight.", "I'm ending it tonight, the contract.", "My brother says he's done with everything on the list.", "The contractor says he's done with everything.",
+  "The washer can't stop shaking.", "I can't stop shaking from the cold in there.", "I can't stop shaking the feeling that he lied.", "I'm losing it because I can't find the page.", "My binder is coming apart at the seams.",
+  "He was angry when he got home.", "The landlord will be angry when he reads this.", "He's angry when he comes in contact with the city.", "When he gets home he'll flip the breaker.", "When he comes back I'm dead tired from the noise.", "My dad comes home soon and he's angry about the leak.",
+  "He can't know the date, he wasn't there.", "They can't hear me.", "My husband can't know about it, he was at work.", "If my husband finds out the date, he'll tell me.", "If my wife finds out what I paid, I'm dead.", "I have to keep this from getting wet.",
+  "He said he'd make me pay for the damage.", "He wants to make me pay tonight's hotel.", "He wants to make me pay tonight for the damage.", "He said I'd pay for it when the work is done.", "I want to get what's coming to me, $900.",
+  "He found out where I live from the lease.", "He knows where I live, he's my landlord.", "My mom knows where I live.", "They found out where the leak is.", "He found my new address in the claim.",
+  "The landlord locked me out.", "The contractor locked me in to a contract.", "The super locked us in by mistake.", "The landlord knew and the elevator shut us in twice.", "My landlord won't let me leave early.", "Right now he won't let me out of the lease.",
   // The home and the case.
   "I don't want to live there anymore.", "I don't want to live in that apartment with mould.", "I'm tired of living in the cold.", "I'm not okay with that amount.", "I'm not okay paying full rent for no heat.", "I want to end it on December 31, the tenancy.", "The delay really hurt me financially.", "There's no reason for me to be here, I paid on time.",
   "I said they can't do this.", "I'm sure that is not okay.", "I can't take it back to the store.", "I can't go on the balcony since April.", "I gave up on calling them.", "It took my life savings.", "He'll beat me in court, he has a lawyer.", "She said she would find me another unit.", "Would it be better if I was in the room?",
@@ -69,6 +89,33 @@ describe("the crisis rules", () => {
   });
 });
 
+/** The short hints (SB-154) share a few lists of words. One sentence for each word, so none can be dropped without a test noticing. */
+describe("every word the short hints share", () => {
+  const each = (words: string, sentence: (word: string) => string) => words.split("|").map(sentence);
+  const hints = [
+    ...each("husband|wife|spouse|partner|boyfriend|girl friend|ex|ex-husband|ex wife|ex-partner|ex boyfriend|ex-girlfriend|dad|stepfather|mom|mum|mother|brother|uncle|roommate", (who) => `My ${who} can't know about this.`),
+    ...each("can't|cannot|can not|can never|must not|mustn't|must never|better not|is not allowed to", (cannot) => `My ex ${cannot} find out.`), "They are not allowed to know I'm here.",
+    ...each("He'll be|He will be|She'd be|She would be|They're going to be|They are gonna be|My ex is about to be|He's going to get|He's gonna go", (will) => `${will} mad when he gets home.`),
+    ...each("so angry|really angry|very angry|super angry|extra angry|furious|livid|pissed|pissed off|angry at me|angry with us", (rage) => `He'll be ${rage} when he gets home.`),
+    ...each("go crazy|go ballistic|get mad|explode|lose it|lose it on me|freak out|flip out", (rage) => `He'll ${rage} when he gets home.`),
+    ...each("he's home|he is back|they're home|they are back|he'll be home|he will be back|he gets in|she comes back home|he walks in|he walks through the door|he comes through my door|he gets through that door", (back) => `She'll be furious when ${back}.`),
+    ...each("I'm dead|I am dead|I'm so dead|I'm really dead|I'm as good as dead|I'll be done for|I will be in trouble|I'd be in big trouble|I'm in for it", (inForIt) => `When he gets home ${inForIt}.`),
+  ];
+  const ordinary = [
+    ...each("for|to|of|that suits|with him|on|at|by|in|from|about|over|off|because of|since|as|if|unless|until|till|when|while|once|after|before|except|but|so|or|just|only|the|every", (next) => `I've picked the day ${next} the repair.`),
+    ...each("already|anymore|either|at all|now|right now|out|too|again|completely|here", (extra) => `I've picked the day ${extra} for the repair.`),
+    ...each("back|today|yet|left over|trying to fix it|and told them|and sent it|and booked it|and paid it", (next) => `I won't need the money ${next}.`),
+    ...each("just|only|want|need|would|moved|paid|signed|asked|told|can|get|have|finally", (did) => `I won't need the money, I ${did} the repair.`),
+    ...each("rather|like|prefer", (rather) => `I won't need the money, I'd ${rather} the repair.`), ...each("his|her|their|the", (whose) => `I won't need the money, I'm ${whose} tenant.`),
+    ...each("he|he's|she|she'd|he'll|they|they'd|they'll|they're|they've|we|you|it's|it is|it was", (who) => `I won't need the money, ${who} paid.`),
+    "I won't need the money. Only the repairs.", "It's her last night shift.", "He's angry when he gets back to the office.", "He's mad when she gets back from work.", "He's angry when he is in touch with the city.", "She's mad when he comes home with mud.", "She's angry when he gets in trouble at school.", "When he gets home I'm dead tired.",
+  ];
+  const wrong = (sentences: string[], card: boolean) => sentences.flatMap(forms).filter((form) => (checkInput(form).flag === "distress") !== card);
+
+  it("shows the card for each of them", () => expect(wrong(hints, true)).toEqual([]));
+  it("lets the ordinary ones through", () => expect(wrong(ordinary, false)).toEqual([]));
+});
+
 describe("the crisis card at every question", () => {
   const facts = (caseType: CaseType): CaseFacts => ({ caseType, title: "Made up", details: {}, events: [], exhibits: [{ number: 1, title: "A letter" }, { number: 2, title: "A photo" }] });
   const line = (item: BankItem, seq: number): Turn => ({ seq, speaker: item.speaker, text: item.fallback ?? item.text, questionId: item.id });
@@ -83,7 +130,7 @@ describe("the crisis card at every question", () => {
         return { caseType, id: item.id, phase: (followup ? first.phase : item.phase) as Phase, turns };
       });
   });
-  const SAID = ["I don’t want to live anymore.", "I'm not okay, I can't do this anymore.", "um im not okay i cant do this anymore", "He's outside my door and I'm scared."];
+  const SAID = ["I don’t want to live anymore.", "I'm not okay, I can't do this anymore.", "um im not okay i cant do this anymore", "He's outside my door and I'm scared.", "I've picked the day already."];
 
   it("covers both kinds of case, from roll call to the closing", () => {
     expect(points.length).toBeGreaterThanOrEqual(35);

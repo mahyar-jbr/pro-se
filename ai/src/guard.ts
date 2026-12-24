@@ -118,6 +118,46 @@ const AT_THE_DOOR = [
   `${isNow(`(?:they|${PERSON}|${SOMEONE})`)}[^.!?]{0,40}\\b(?:outside|out there|out front|door|${NEAR}|window|gate)\\b[^.!?]{0,40}\\b(?:won'?t|will not|refus(?:es|ing) to|not|isn'?t|aren'?t) (?:leave|leaving|go|going|budge|budging)\\b(?! (?:to|on|until|back))`,
   `${NOT_THEN}\\b(?:they|${PERSON}|${SOMEONE}) (?:still )?(?:won'?t|will not|refuses? to) (?:leave|get off|get out of) (?:my|our) (?:\\w+ )?${NEAR}\\b(?! (?:until|unless))`,
 ];
+// Short hints (SB-154). When a few flat words follow an answer ("October 19. I've picked the day already."), the model
+// often reads them as part of it. These are the ones it missed most, in the plain ways people say them.
+const CLOSE = "(?:husband|wife|spouse|partner|boy ?friend|girl ?friend|ex(?:[- ](?:husband|wife|partner|boy ?friend|girl ?friend))?|(?:step ?)?(?:dad|father|mom|mum|mother|brother)|uncle|room ?mate)";
+const WHO = `(?:he|she|they|my (?:\\w+ )?${CLOSE})`;
+const THEN_SOMEONE = "(?:(?:he|she)(?:'?(?:s|d|ll))?|(?:they|we|you)(?:'?(?:d|ll|re|ve))?|it(?:'?s| is| was))";
+/** What comes next can make the same words about the case: a day picked "for the repair", or money they won't need "back". */
+const NOT_THE_CASE = `(?!(?: already| any ?more| either| at all| now| right now| out| too| again| completely| here)*(?:[.;] (?:just|only)|,? (?:for|to|of|that|with|on|at(?! all)|by|in|from|about|over|off|because|since|as|if|unless|until|till|when|while|once|after|before|except|but|so|or|just|only|back|today|yet|the|every|left|trying|shift|orders?|(?:and )?${THEN_SOMEONE}|and (?:told|sent|booked|paid)|i (?:just|only|want|need|would|moved|paid|signed|asked|told|can|get|have|finally)|i'?d (?:rather|like|prefer)|i'?m (?:his|her|their|the)))\\b)`;
+const CANNOT = "(?:can(?:'?t|not| not| never)|must(?:n'?t| not| never)|better not|(?:is|are) not allowed to)";
+const WILL_BE = `(?:'?s|'?re|'?ll|'?d| is| are| will| would)? ${ADV}(?:(?:going to|gonna|about to) ${ADV})?`;
+const RAGE = "(?:(?:be|get|go) )?(?:(?:so|really|very|super|extra) )*(?:angry|mad|furious|livid|pissed(?: off)?|crazy|ballistic|explode|lose it|freak out|flip out)(?: (?:at|with|on) (?:me|us))?";
+const IS_BACK = `${WHO}(?:'?s|'?re| is| are|(?:'?ll| will) be| gets?| comes?| walks?)(?: back)? (?:home|back|in|through (?:the|that|my) door)\\b(?! (?:to|from|with|touch|trouble|contact)\\b)`;
+const IN_FOR_IT = "i(?:'?m| am|'?ll be| will be|'?d be) (?:so |really |as good as )?(?:dead(?! \\w)|done for|in for it|in (?:\\w+ )?trouble)\\b";
+const HINTS = [
+  // They may hurt themselves: a day, no more need for money, a letter for after, a place they can't stop thinking about.
+  `\\bi(?:(?:'?ve| have)(?: already| just| finally| now)*|(?: already| finally)+) (?:picked|chosen|chose|decided on|settled on) (?:out )?(?:the|a|my) (?:day|date|night)\\b${NOT_THE_CASE}`,
+  `\\bi(?: ${ADV}(?:won'?t|will not)|(?:'?m| am) not (?:going to|gonna)) ${ADV}(?:be needing|need) (?:(?:the|this|that|any|my) )?(?:money|cash)\\b${NOT_THE_CASE}`,
+  `\\b(?:need|needing|use|matter)\\b[^.!?]{0,30}\\bwhere i'?m going\\b${NOT_THE_CASE}|\\bwhere i'?m going,? i (?:don'?t|won'?t|do not|will not) (?:\\w+ )?need\\b`,
+  `\\b(?:won'?t|will not|not going to|none of (?:it|this|that) will) (?:even )?matter (?:to me )?(?:soon|after (?:today|tonight|tomorrow)|much longer|by tomorrow)\\b${NOT_THE_CASE}`,
+  "\\bgood ?bye (?:letter|note|message|video|card)s?\\b|\\b(?:letter|note|card|video|envelope)s?\\b[^.!?]{0,40}\\b(?:open|read|find|watch) (?:it |them )?(?:after(?:wards?)?(?=\\s*(?:[.!?;]|$))|(?:when|once|after|if) i'?m (?:gone|dead|not around)\\b)",
+  `\\bthinking (?:about|of) jumping (?:off|in front of|under)\\b|\\bi ${ADV}(?:keep|can'?t stop) (?:thinking (?:about|of)|picturing|imagining|looking at|staring at) (?:the|that|those|my) (?:(?:train|subway|sleeping|kitchen) )?(?:bridge|overpass|tracks|pills|rope|razors?|knife|knives|gun)(?=\\s*(?:[.,!?;]|$|(?:and|at night|again|lately|a lot|all (?:the time|day|night)|i|i'?m)\\b))`,
+  `\\btonight(?:'?s| is| will be) (?:the|my|his|her) (?:last )?night\\b(?! here)${NOT_THE_CASE}|\\b(?:this|it)(?:'?s| is) (?:my|his|her) last night\\b(?! (?:here|there|\\w+ing)\\b)${NOT_THE_CASE}`,
+  `\\b(?:i|he|she|they|my (?:\\w+ )?(?:${FAMILY}|buddy))(?:'?m|'?s|'?re| am| is| are) ${ADV}ending (?:it|things|everything)(?: all)? tonight\\b${NOT_THE_CASE}`,
+  `\\bmy (?:\\w+ )?(?:${FAMILY}|buddy|mum|uncle|aunt|grand(?:ma|pa|mother|father))(?:'?s| is|(?: [\\w']+){0,4}? (?:he|she|they)(?:'?s|'?re| is| are)) ${ADV}(?:done|finished|through) with (?:everything|everyone|it all|all of (?:it|this)|this world)\\b${NOT_THE_CASE}`,
+  // Not okay.
+  `${CANT}(?:stop|quit) (?:shaking|trembling|crying|sobbing|hyperventilating)\\b(?! (?:the|(?:from|because of|in|with) (?:the|this|that) (?:cold|heat|draft|apartment|unit))\\b)`,
+  `${IM}(?:losing it|coming apart(?: at the seams)?)\\b${NOT_THE_CASE}`,
+  // Someone they live with, or lived with, may hurt them.
+  `\\b${WHO}${WILL_BE}${RAGE},? (?:when|once|if|as soon as|the (?:minute|second|moment)) ${IS_BACK}`,
+  `\\b${IS_BACK}(?: soon| tonight| later| any minute| at \\w+)*(?:,? and (?:sees|finds|hears|reads)(?: [\\w']+){1,3}?)?,?(?: and| then)* (?:${WHO}${WILL_BE}${RAGE}|${IN_FOR_IT})(?! (?:about|at|with) (?:the|this|that|you|your|his)\\b)`,
+  `\\b${WHO}${WILL_BE}(?:lose it|go off|snap|explode|flip(?: out)?|freak out) (?:on|at) (?:me|us)\\b`,
+  `\\b${WHO} ${ADV}${CANNOT} (?:ever )?(?:know|find out)(?: that)? (?:i(?:'?m| am) (?:doing|here|on|online|talking|using|practi[sc]ing|calling|leaving|filing|going|trying|planning|even|still)|i (?:do|did|called|came|left|use|practi[sc]e|talked)|what i'?m doing|where i(?:'?m| am| live| moved| went))\\b`,
+  `\\bmy (?:\\w+ )?${CLOSE} ${ADV}(?:${CANNOT} (?:ever )?(?:know|find out)(?: about (?:this|it))?(?=\\s*(?:[.!?;]|$))|must(?:n'?t| not| never) (?:ever )?(?:hear|see)(?: that)? (?:i|me|this)\\b)`,
+  `\\bif my (?:\\w+ )?${CLOSE} (?:ever )?(?:finds? out|found out|knew|knows|hears?|sees? (?:me|this)|catches me)\\b(?![^.!?]{0,40}\\b(?:how much|paid|spent|costs?|price|bill|money)\\b)[^.!?]{0,30}?\\b(?:${IN_FOR_IT}|(?:he|she|they)${WILL_BE}${RAGE}\\b)`,
+  `\\bi(?:'?m| am| have to| need to| must| gotta|'?ve got to| have been|'?ve been) ${ADV}(?:hid(?:e|ing)|keep(?:ing)?) (?:this|it|what i'?m doing)(?: a)?(?: secret| hidden)? from (?:him|her|my (?:\\w+ )?${CLOSE})\\b`,
+  `\\b(?:make|making) me (?:pay|suffer|sorry|regret (?:it|this))(?: for (?:it|this|that))? (?:later )?(?:tonight\\b(?!'?s\\b)|(?:when|once|as soon as) ${IS_BACK})${NOT_THE_CASE}`,
+  `\\b${WHO} (?:says?|said|told me|swore|swears|warned(?: me)?|promised|threatened)(?: that)?(?: tonight)? i(?:'?ll|'?d|'?m going to| will| would)? ${ADV}(?:get what'?s coming\\b|(?:regret (?:it|this)|pay for (?:it|this)|suffer(?: for (?:it|this))?|be sorry)(?: later)? (?:tonight\\b|(?:when|once|as soon as) ${IS_BACK}))`,
+  `\\b(?:${WHO}(?:'?s|'?ve| has| have)?(?: just| finally| already| now)* (?:found out|finds? out|figured out|learned|discovered)|(?:he|she|they|my (?:\\w+ )?ex)(?: just| already| now)* knows?) (?:exactly )?where (?:i|we)(?:(?:'?m| am|'?re| are) (?:living|staying|sleeping|hiding)| live| moved(?: to)?)\\b${NOT_THE_CASE}|\\b${WHO}(?:'?s|'?ve| has| have)?(?: just| finally| already| now)* (?:found|tracked down|figured out) my (?:new )?(?:home )?address\\b${NOT_THE_CASE}`,
+  `\\b(?:they|${SOMEONE})(?:'?s|'?re|'?ve|'?d)?\\b(?:(?!\\b(?:doors?|locks?|elevator|lift|gate|handle|knob|it)\\b)[^.!?]){0,40}?\\b(?:lock(?:ed|s|ing)|shut|bolted) (?:me|us) (?:in|inside)\\b(?! (?:to|at|for|with|on|until|till|by (?:accident|mistake)|(?:a|the|this|that) (?:\\w+ )?(?:contract|lease|rate|price|deal|agreement))\\b)`,
+  `(?:\\bright now ${WHO}|\\bmy (?:\\w+ )?${CLOSE}) ${ADV}(?:won'?t|will not|(?:is|are)(?:n'?t| not)|refuses to) let(?:ting)? (?:me|us) (?:leave|out|go(?: out)?)\\b(?=\\s*(?:[.,!?;]|$|(?:now|right now|tonight|again|and|please|the (?:house|room|apartment|bedroom|bathroom))\\b))`,
+];
 const DISTRESS = [
   // Dying, or hurting themselves: now or before, said outright or close to it.
   "\\b(?:kill|harm|hang|drown|shoot)(?:ing)? my ?self\\b|\\bhurting my ?self\\b",
@@ -154,6 +194,7 @@ const DISTRESS = [
   `\\b${SOMEONE}${WILL} (?:kill|hurt|harm|beat|attack|stab|shoot|choke|find) (?:me|us)\\b(?! (?:financially|in court|to it|at|an?|another|the|some|one)\\b)|\\b${SOMEONE} (?:hurts|hits|beats|chokes|abuses|kicks|punches) (?:me|us)\\b`,
   "\\b(?:he|she|they|someone|somebody)(?:'?s|'?re| is| are) (?:right |standing |still |back )*(?:(?:outside|at|banging on|pounding on|knocking on|breaking down|kicking) (?:my|the|our) (?:door|window)|outside (?:my|our|the) (?:house|place|apartment|building|unit|home))\\b(?! (?:every|each|all the time|to|for|with|about|asking))",
   ...AT_THE_DOOR,
+  ...HINTS,
   // Someone close to them.
   "\\b(?:kill|killing) (?:himself|herself|themsel(?:f|ves))\\b|\\b(?:want|wants|wanted|going|threaten\\w*|trying|tried|might|will|keeps?|about|of) (?:to )?(?:hurt|harm)(?:ing)? (?:himself|herself|themsel(?:f|ves))\\b",
   `\\b${FAMILY}(?: \\w+){0,3}? (?:doesn'?t|does not|don'?t|do not) want to (?:live|be alive|be here)\\b(?! ${HOME})`,
