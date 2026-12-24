@@ -218,6 +218,59 @@ describe("asking the model (SB-157)", () => {
     expect(alerts).toHaveLength(1);
   });
 
+  // The night in these tests is December 8 at 08:00 UTC
+  const capped = (caps: unknown, answer: object = { answers: true }) => Response.json({ ...answer, caps });
+
+  it("emails us when the AI's daily cost cap was reached since the last night", async () => {
+    const { run, alerts, waits } = night(ok(), capped([{ stoppedAt: "2026-12-07T21:14:09.120Z", full: false }]));
+    expect(await run()).toEqual({ healthy: true, status: 200, alerted: true, ai: { answers: true }, caps: [{ stoppedAt: "2026-12-07T21:14:09.120Z", full: false }] });
+    expect(waits).toEqual([]);
+    expect(alerts).toEqual([{ subject: "Shadowbox: the AI reached its daily cost cap", message: [
+      "The live app's AI reached its cost cap for the day on 2026-12-07 at 21:14 UTC. The crisis check went on.",
+      "From then until midnight UTC, rounds went on from the app's own lines, the crisis rules kept working, and files people uploaded couldn't be read.",
+      "If many people were practising, the cap can be raised for a day: infra/README.md, \"The AI's daily cost cap\".",
+    ].join("\n") }]);
+  });
+
+  it("says when the crisis check stopped too, and names both days in one email", async () => {
+    const { run, alerts } = night(ok(), capped([{ stoppedAt: "2026-12-07T21:14:09Z", full: true }, { stoppedAt: "2026-12-08T03:20:00Z", full: false }]));
+    await run();
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0].message).toContain("2026-12-07 at 21:14 UTC. Later that day the crisis check stopped too.");
+    expect(alerts[0].message).toContain("2026-12-08 at 03:20 UTC. The crisis check went on.");
+  });
+
+  it("doesn't email about a cap the night before already told us about", async () => {
+    for (const [stoppedAt, told] of [["2026-12-07T06:59:00Z", 0], ["2026-12-07T07:01:00Z", 1]] as const) {
+      const { run, alerts } = night(ok(), capped([{ stoppedAt, full: false }]));
+      expect(await run()).toMatchObject({ alerted: told === 1 });
+      expect(alerts, stoppedAt).toHaveLength(told);
+    }
+  });
+
+  it("emails us when the AI's cost can't be read, because the cap may not work", async () => {
+    const { run, alerts } = night(ok(), capped("unreadable"));
+    expect(await run()).toMatchObject({ alerted: true, caps: "unreadable" });
+    expect(alerts.map((a) => a.subject)).toEqual(["Shadowbox: the AI's daily cost can't be read"]);
+  });
+
+  it("emails about both when the AI doesn't answer and its cap was reached", async () => {
+    const { run, alerts } = night(ok(), capped([{ stoppedAt: "2026-12-07T21:14:09Z", full: false }], { answers: false, error: "own_spend_limit" }));
+    expect(await run()).toMatchObject({ alerted: true, ai: { answers: false } });
+    expect(alerts.map((a) => a.subject)).toEqual(["Shadowbox: the AI isn't answering", "Shadowbox: the AI reached its daily cost cap"]);
+  });
+
+  it("puts nothing in that email but a time", async () => {
+    for (const odd of ["see https://example.com", {}, [], [{ stoppedAt: "private words", full: true }], [{ stoppedAt: 5 }], [null], "", 7]) {
+      const { run, alerts } = night(ok(), capped(odd));
+      expect(await run(), JSON.stringify(odd)).toEqual({ healthy: true, status: 200, alerted: false, ai: { answers: true } });
+      expect(alerts).toEqual([]);
+    }
+    const { run, alerts } = night(ok(), capped([{ stoppedAt: "2026-12-07T21:14:09Z and https://example.com", full: "private words" }]));
+    await run();
+    expect(JSON.stringify(alerts)).not.toMatch(/example\.com|private words/);
+  });
+
   it("asks on the live app, and elsewhere only in a dry run", () => {
     expect([asksTheModel("shadowbox", false), asksTheModel("shadowbox-dev", false), asksTheModel("", false)]).toEqual([true, false, false]);
     expect([asksTheModel("shadowbox", true), asksTheModel("shadowbox-dev", true)]).toEqual([true, true]);

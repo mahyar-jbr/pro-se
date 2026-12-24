@@ -1,9 +1,10 @@
 // The nightly Lambda: checks /health on the API once a night and emails us through
 // SNS if it fails twice in a row (a sleeping backend can miss the first check while it
 // wakes). It asks the live app's model one made-up question the same way, because the app
-// finishes a round without it (SB-157). Then it reads the app's free-plan usage and emails
-// us the first time each limit passes 50% and 80% in a month (usage.ts). After health
-// succeeds it purges expired cases. It never sends or logs anything a user wrote.
+// finishes a round without it (SB-157), and hears whether the AI's daily cost cap was reached
+// (SB-161). Then it reads the app's free-plan usage and emails us the first time each limit
+// passes 50% and 80% in a month (usage.ts). After health succeeds it purges expired cases. It
+// never sends or logs anything a user wrote.
 import { AmplifyGen3Client } from "@aws-sdk/client-amplifygen3";
 import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { PublishCommand, SNSClient } from "@aws-sdk/client-sns";
@@ -44,12 +45,16 @@ export type NightlyResult = {
   purge?: { deletedCases: number } | { error: true };
   /** Whether the model answered, or why not. */
   ai?: AiAnswer;
+  /** When the AI's daily cost cap was reached, yesterday or today. */
+  caps?: Caps;
   /** Lines that newly passed 50% or 80% tonight, or why the usage watch failed. */
   usage?: { lines: string[] } | { error: string };
 };
 
 type Check = { status: number | "unreachable"; body: { ok?: boolean; db?: string; version?: string } };
 type AiAnswer = { answers: true } | { answers: false; error: string };
+/** Days whose cap was reached. `full`: the crisis check stopped too. */
+type Caps = { stoppedAt: string; full: boolean }[] | "unreadable";
 
 async function checkHealth(url: string, deps: NightlyDeps): Promise<Check> {
   try {
@@ -88,13 +93,15 @@ export async function runNightly(deps: NightlyDeps): Promise<NightlyResult> {
   const result: NightlyResult = { healthy, status, alerted: !healthy };
   // Side by side, so a slow night still fits in the Lambda's three minutes. The model doesn't need
   // the database, so it's asked whenever the API itself is up.
-  const [purge, ai] = await Promise.all([
+  const [purge, asked] = await Promise.all([
     healthy && deps.purgeSecret ? purgeCases(deps, deps.purgeSecret) : undefined,
     status !== "unreachable" && deps.aiSecret ? checkAi(deps, deps.aiSecret) : undefined,
   ]);
   if (purge) result.purge = purge;
-  if (ai) result.ai = ai;
-  if ((purge && "error" in purge) || ai?.answers === false) result.alerted = true;
+  if (asked) result.ai = asked.ai;
+  if (asked?.caps) result.caps = asked.caps;
+  const capAlert = asked?.caps ? await tellCaps(asked.caps, deps) : false;
+  if ((purge && "error" in purge) || asked?.ai.answers === false || capAlert) result.alerted = true;
   if (deps.usage) result.usage = await watchUsage(deps.usage, deps);
   return result;
 }
@@ -111,12 +118,13 @@ const AI_STEPS: [RegExp, string][] = [
 const AI_FIRST_STEP = "Look at the provider's status page first, then at the API's logs: its ai_call lines say what each job got.";
 
 /** Asks the model through the API, and once more after a pause if there's no answer; emails an alert if both fail. */
-async function checkAi(deps: NightlyDeps, secret: string): Promise<AiAnswer> {
-  let ai = await askAi(deps, secret);
-  if (!ai.answers) {
+async function checkAi(deps: NightlyDeps, secret: string): Promise<{ ai: AiAnswer; caps?: Caps }> {
+  let asked = await askAi(deps, secret);
+  if (!asked.ai.answers) {
     await waitToRetry(deps);
-    ai = await askAi(deps, secret);
+    asked = await askAi(deps, secret);
   }
+  const { ai } = asked;
   console.log(JSON.stringify({ type: "ai_check", ...ai }));
   if (!ai.answers) {
     const { error } = ai;
@@ -130,21 +138,58 @@ async function checkAi(deps: NightlyDeps, secret: string): Promise<AiAnswer> {
       ].join("\n"),
     );
   }
-  return ai;
+  return asked;
 }
 
-async function askAi(deps: NightlyDeps, secret: string): Promise<AiAnswer> {
+async function askAi(deps: NightlyDeps, secret: string): Promise<{ ai: AiAnswer; caps?: Caps }> {
+  const none = (error: string) => ({ ai: { answers: false as const, error } });
   try {
     const res = await deps.fetch(at(deps, "/ai-check"), {
       method: "POST", headers: { "X-Purge-Secret": secret }, redirect: "error", signal: AbortSignal.timeout(aiCheckMs),
     });
-    if (!res.ok) return { answers: false, error: `api_${res.status}` };
-    const body = (await res.json()) as { answers?: unknown; error?: unknown };
-    if (body.answers === true) return { answers: true };
-    return { answers: false, error: typeof body.error === "string" && /^\w{1,60}$/.test(body.error) ? body.error : "unknown" };
+    if (!res.ok) return none(`api_${res.status}`);
+    const body = (await res.json()) as { answers?: unknown; error?: unknown; caps?: unknown };
+    const { ai } = body.answers === true ? { ai: { answers: true as const } }
+      : none(typeof body.error === "string" && /^\w{1,60}$/.test(body.error) ? body.error : "unknown");
+    const caps = capsIn(body.caps);
+    return { ai, ...(caps ? { caps } : {}) };
   } catch {
-    return { answers: false, error: "unreachable" };
+    return none("unreachable");
   }
+}
+
+/** The caps the API names, if they are what it should send. */
+function capsIn(caps: unknown): Caps | undefined {
+  if (caps === "unreadable") return caps;
+  if (!Array.isArray(caps)) return undefined;
+  const days = (caps as ({ stoppedAt?: unknown; full?: unknown } | null)[]).flatMap((day) =>
+    typeof day?.stoppedAt === "string" && /^\d{4}-\d\d-\d\dT\d\d:\d\d:[\d.]+Z$/.test(day.stoppedAt) ? [{ stoppedAt: day.stoppedAt, full: day.full === true }] : []);
+  return days.length ? days : undefined;
+}
+
+/** A day and an hour, so a night when the clocks change can't hide a cap. */
+const SINCE_LAST_NIGHT_MS = 25 * 60 * 60_000;
+
+/** Emails us when the AI's daily cost cap was reached since the last check, or when the count can't be read. */
+async function tellCaps(caps: Caps, deps: NightlyDeps): Promise<boolean> {
+  if (caps === "unreadable") {
+    await deps.alert("Shadowbox: the AI's daily cost can't be read",
+      "The API couldn't read what the AI has cost, so its daily cap may not be working. The API's logs say why, in their ai_cap lines.");
+    return true;
+  }
+  const since = deps.now().getTime() - SINCE_LAST_NIGHT_MS;
+  const reached = caps.filter(({ stoppedAt }) => Date.parse(stoppedAt) > since);
+  if (!reached.length) return false;
+  await deps.alert(
+    "Shadowbox: the AI reached its daily cost cap",
+    [
+      ...reached.map(({ stoppedAt, full }) =>
+        `The live app's AI reached its cost cap for the day on ${stoppedAt.slice(0, 10)} at ${stoppedAt.slice(11, 16)} UTC. ${full ? "Later that day the crisis check stopped too." : "The crisis check went on."}`),
+      "From then until midnight UTC, rounds went on from the app's own lines, the crisis rules kept working, and files people uploaded couldn't be read.",
+      "If many people were practising, the cap can be raised for a day: infra/README.md, \"The AI's daily cost cap\".",
+    ].join("\n"),
+  );
+  return true;
 }
 
 async function purgeCases(deps: NightlyDeps, secret: string): Promise<NonNullable<NightlyResult["purge"]>> {

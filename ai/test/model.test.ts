@@ -66,6 +66,23 @@ function setup(replies: (ConverseCommandOutput | Error)[], overrides: Partial<Js
 }
 
 describe("callModelJson", () => {
+  it("says which job each call is for, so the daily cap can stop the crisis check last (SB-161)", async () => {
+    const jobs: unknown[] = [];
+    for (const job of ["crisis", "scorer"] as const) {
+      const { options } = setup([], { job, converse: async (_input, _signal, about) => { jobs.push(about); return toolReply({ text: "", responseId: "x" }); } });
+      await callModelJson(options);
+    }
+    expect(jobs).toEqual([{ job: "crisis" }, { job: "crisis" }, { job: "scorer" }, { job: "scorer" }]);
+  });
+
+  it("doesn't pause the model when the daily cap says no, so it's back as soon as the cap is", async () => {
+    const capped = Object.assign(new Error("fixture"), { name: "daily_cap" });
+    const { options, logs } = setup([capped, capped, toolReply({ text: "We sent someone.", responseId: "t6.other.booked_quickly" })]);
+    expect(await callModelJson(options)).toMatchObject({ ok: false, value: options.fallback });
+    expect(logs[0]).toMatchObject({ outcome: "fallback", errorName: "daily_cap", inputTokens: 0 });
+    expect(await callModelJson(options)).toMatchObject({ ok: true });
+  });
+
   it("returns a valid answer on the first try and logs tokens and latency", async () => {
     const { options, calls, logs } = setup([toolReply({ text: "We sent someone.", responseId: "t6.other.booked_quickly" })]);
     const res = await callModelJson(options);

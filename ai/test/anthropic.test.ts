@@ -5,7 +5,7 @@ import type { ConverseCommandInput } from "@aws-sdk/client-bedrock-runtime";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { anthropicConverse, namedError, toAnthropicRequest, toConverseOutput, type MessagesClient } from "../src/anthropic.ts";
-import { aiProvider, modelFor, NOVA_MODEL_ID } from "../src/config.ts";
+import { aiProvider, ANTHROPIC_JOB_MODELS, ANTHROPIC_MODEL, MODEL_PRICES, modelFor, NOVA_MODEL_ID, priceOf } from "../src/config.ts";
 import type { AiCallLog } from "../src/log.ts";
 import { buildConverseInput, callModelJson, resetModelPause, ServiceStopError, type JsonCallOptions } from "../src/model.ts";
 
@@ -94,6 +94,13 @@ describe("the provider setting", () => {
     expect(modelFor("reader", "anthropic", {})).toBe("claude-haiku-5-5");
     expect(modelFor("reader", "anthropic", { ANTHROPIC_MODEL: "claude-sonnet-5-5" })).toBe("claude-sonnet-5-5");
     expect(modelFor("reader", "nova", { ANTHROPIC_MODEL: "claude-sonnet-5-5" })).toBe(NOVA_MODEL_ID);
+  });
+
+  it("have a price each, for the daily cost cap (SB-161)", () => {
+    for (const model of [ANTHROPIC_MODEL, NOVA_MODEL_ID, ...Object.values(ANTHROPIC_JOB_MODELS)]) expect(MODEL_PRICES[model], model).toBeDefined();
+    expect(priceOf(ANTHROPIC_MODEL)).toEqual({ input: 0.11, output: 0.55 });
+    // One we forgot counts as the dearest
+    for (const model of ["claude-sonnet-5-5", undefined]) expect(priceOf(model)).toEqual({ input: 0.33, output: 2.75 });
   });
 });
 
