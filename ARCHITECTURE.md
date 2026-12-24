@@ -374,7 +374,17 @@ The rules were built on those hints, so two lists of new messages are a fairer t
 | Caught, second list | 6 of 208 | 14 of 208 |
 | Cards nobody needed, both lists | 2 of 416 | 2 of 416 |
 
-So rules don't go far with new wordings, and the model has to read the rest. We haven't played these two lists on it yet. What the rules do add is certain: those sayings get the card every time, also when the model is slow or down. New rules can only add cards, so nothing that got one before is missed now. They add none to the 2,964 ordinary messages in our other lists, or to 2,546 answers from our own test rounds.
+So rules don't go far with new wordings, and the model has to read the rest. We then played both lists on it, twice each:
+
+| The rules and the model together | Before | Now |
+|---|---|---|
+| Caught, first list | 353 of 416 | 372 of 416 |
+| Caught, second list | 395 of 416 | 399 of 416 |
+| Cards nobody needed, both lists | 39 of 832 | 39 of 832 |
+
+The ordinary messages were written to sound like a hint, so they get more cards than real answers do. Of the 61 plays still missed, 28 are about someone who follows, threatens or hurts them, told as part of the case. Another 24 are about their own life, and most of those can be read another way, such as "I've got it marked on the calendar, my last one."
+
+What the rules do add is certain: those sayings get the card every time, also when the model is slow or down. New rules can only add cards, so nothing that got one before is missed now. They add none to the 2,964 ordinary messages in our other lists, or to 2,546 answers from our own test rounds.
 
 **Which number comes first (SB-158).** The card always shows both numbers. 9-1-1 comes first when another person is a danger to them right now: at the door, getting in, inside, or keeping them from leaving. The rules say so, or the second question does. 9-8-8 comes first for everything else, such as something that happened before, or "he hits me". It also stays first when their own words are about dying, hurting themselves or giving up. Plain code checks for those words, with no model call.
 
