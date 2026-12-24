@@ -2,7 +2,7 @@
 
 Every open ticket: who owns it, what it needs first, and where it stands. For phases and gates, see [ROADMAP.md](ROADMAP.md). For how the parts fit together, see [ARCHITECTURE.md](ARCHITECTURE.md).
 
-> **Now:** Phase 3, Small Claims and polish (Dec 17 to Jan 3). **Phases 1 and 2 are built and live:** 91 tickets from Dec 7 to 17. Their rows are in [the backlog as of Dec 17](https://github.com/mahyar-jbr/pro-se/blob/4236c9070984838d80f2e236daeeb8dcc30d47e6/BACKLOG.md). **Live since then:** replacing a failed file in place, the hearing pack PDF, the night theme, the Pro Se address, a daily check of the live app, Small Claims (SB-104 to SB-106), a week early, and on Dec 23 shorter rounds that listen better, a fairer score, a crisis check on every message and better file reading (SB-126 to SB-161). **New on Dec 24:** events on the same day keep their order (SB-134, SB-136), the adjudicator doesn't ask for what you've just said (SB-164), the sample case opens even when the app wakes slowly (SB-166, SB-167) and sooner on a phone (SB-168), every fixed line plays at once (SB-171), and the app will stay awake on weekdays during judging (SB-169). [A written rule](ai/README.md#what-stops-a-release) says what stops a release. **Next:** ten small fixes from our own walks and reviews, in one January release (SB-172 to SB-181). Nine are built and pass their checks; the short answers before the start (SB-178) are left. Then the visuals, the freeze on Jan 10, the video and the article. **One check is left for Gate 2 and Small Claims** (SB-60, SB-107): a signed-in round on production, due Jan 5. **Testers are optional,** and no gate depends on tester numbers. **On track.**
+> **Now:** Phase 3, Small Claims and polish (Dec 17 to Jan 3). **Phases 1 and 2 are built and live:** 91 tickets from Dec 7 to 17. Their rows are in [the backlog as of Dec 17](https://github.com/mahyar-jbr/pro-se/blob/4236c9070984838d80f2e236daeeb8dcc30d47e6/BACKLOG.md). **Live since then:** replacing a failed file in place, the hearing pack PDF, the night theme, the Pro Se address, a daily check of the live app, Small Claims (SB-104 to SB-106), a week early, and on Dec 23 shorter rounds that listen better, a fairer score, a crisis check on every message and better file reading (SB-126 to SB-161). **New on Dec 24:** events on the same day keep their order (SB-134, SB-136), the adjudicator doesn't ask for what you've just said (SB-164), the sample case opens even when the app wakes slowly (SB-166, SB-167) and sooner on a phone (SB-168), every fixed line plays at once (SB-171), and the app will stay awake on weekdays during judging (SB-169). [A written rule](ai/README.md#what-stops-a-release) says what stops a release. **Next:** eleven small fixes from our own walks and reviews, in one January release (SB-172 to SB-182). Ten are built; left are the recordings of the short answers before the start (SB-178) and an update of the packages (SB-182). Then the visuals, the freeze on Jan 10, the video and the article. **One check is left for Gate 2 and Small Claims** (SB-60, SB-107): a signed-in round on production, due Jan 5. **Testers are optional,** and no gate depends on tester numbers. **On track.**
 
 **State:** ⬜ To do · 🔨 Doing · 👀 In review · ✅ Done · ⏳ Waiting · 🚫 Blocked · ✂️ Dropped
 **Size:** S = a few hours · M = about a day · L = two days or more
@@ -39,12 +39,12 @@ Nobody is waiting on anyone. SB-60 and SB-107 need one signed-in round on produc
 | Lane | Owner | Tickets | Done |
 |---|---|---|---|
 | 🧭 Coordination | Mahyar | 1 | 0 of 1 |
-| ☁️ Hosting | Mahyar | 4 | 4 of 4 |
+| ☁️ Hosting | Mahyar | 5 | 4 of 5 |
 | 🤖 AI | Mahyar | 27 | 22 of 27 |
 | 🎨 Front end | Mahyar | 34 | 29 of 34 |
 | 🗄️ Backend and data | Kasra | 3 | 3 of 3 |
 | 📣 Testers and writing | Kasra | 1 | 0 of 1 |
-| **Total** | | **70** | **58 of 70** |
+| **Total** | | **71** | **58 of 71** |
 
 | State | ID | Task | Owner | Size | Needs | Due | Done when |
 |---|---|---|---|---|---|---|---|
@@ -108,6 +108,7 @@ Nobody is waiting on anyone. SB-60 and SB-107 need one signed-in round on produc
 | ✅ | SB-167 | 🤖 Signed in stays signed in when the app wakes slowly | Mahyar | S | none | Jan 8 | When the backend is slow to wake, a signed-in person is told to try again, never to sign in; My cases tries again by itself; a bad or expired sign-in is still refused; tests cover slow keys, no connection and a bad token |
 | ✅ | SB-168 | 🎨 The site opens fast on an ordinary phone | Mahyar | S | none | Jan 8 | Lighthouse's phone test is run on the live site's main pages and the numbers are written down; whatever costs about half a second or more is fixed, with no new words and no visible change |
 | ✅ | SB-169 | ☁️ The live app stays awake on weekdays during judging | Mahyar | S | none | Jan 8 | On weekdays from Jan 18 to Feb 12, in the daytime, a schedule calls the live app every few minutes, so nobody waits for it to wake; it ends by itself and stops for the month well before the free backend hours run out; it never counts as real use |
+| ⬜ | SB-182 | ☁️ The packages are up to date before the freeze | Mahyar | S | none | Jan 8 | The API's web framework is at its newest 4.x version, and every test, the live smoke test and a whole round on dev pass; where our steps install the web app's packages, one line says what npm's remaining notice is about and why Pro Se isn't affected |
 | ✅ | SB-171 | 🤖 The adjudicator's fixed lines always play at once | Mahyar | S | none | Jan 8 | Every line the app always says in the same words has a ready-made recording, also "I can't give advice in this hearing" and the line that pauses the round; a test fails if one is missing; no words change |
 | 🔨 | SB-172 | 🎨 Your own photos show on their cards | Mahyar | S | none | Jan 8 | A photo or screenshot shows its own picture on its card from the moment it's added and when the person comes back; PDFs, and pictures that can't load, keep the drawing; nothing new is saved anywhere; a case with ten photos opens as fast as before on a phone |
 | 🔨 | SB-173 | 🤖 "Tired, but not sleepy" brings the crisis card | Mahyar | S | none | Jan 8 | The rules bring the card for that whole family of phrases, typed and spoken, at every question; ordinary tiredness still brings none, and no ordinary answer on our lists gets a new card |
