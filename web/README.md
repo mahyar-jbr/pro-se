@@ -22,11 +22,12 @@ With no API address set, `npm run dev` uses a mock backend that runs in the brow
 | (your 5th answer) | The end of the round, then Between rounds with its Clarity score |
 | "test 429", "test error", "test offline" | A rate limit, a server error, a dropped connection |
 
-On the upload screen, a file name with "fail-read" fails its first read, and one with "fail-upload" fails to upload.
+On the upload screen, a file name with "fail-read" fails its first read, one with "fail-upload" fails to upload, and one with "35-dates" gives that many dates, up to the 20 we list.
 
 **Against the local API.** The API's scripted routes serve all 16 routes over HTTP, with the same scripts as the mock ([api/stubs/README.md](../api/stubs/README.md)). In one terminal:
 
 ```bash
+npm ci --prefix ai     # the API uses the AI module, so it needs both
 cd api
 npm ci
 SHADOWBOX_API_MODE=local-scripted SHADOWBOX_FIXTURE_USER_TOKEN=local-dev-token npm run dev   # http://127.0.0.1:8787
@@ -96,7 +97,7 @@ src/
   screens/       one file per screen; info/ holds How it works, Free legal help and Privacy
   lib/           plain helpers with no React: dates, hearing words and marks, photo preparation, screen move direction
   voice/         speech to text and text to speech in the browser, and fakes for tests
-  styles/        tokens.css (the design tokens), base.css, components.css (the shared components), marks.css (the date and exhibit marks), then one file per area
+  styles/        tokens.css (the design tokens), base.css, components.css (the shared components), marks.css (the date and exhibit marks), then one file per area, and large-text.css (large text on a phone)
 scripts/
   check-contrast.mjs  checks every color pair against WCAG 2.2 AA
   prerender.mjs  after the build, puts the landing page into dist/index.html

@@ -6,7 +6,7 @@
 import { ExternalLink, MessageSquare, Phone } from "lucide-react";
 import { ButtonAnchor } from "../../components/Button";
 import { GuidePage } from "../../components/Guide";
-import { CrisisWords, WithIcon } from "../../components/notices";
+import { CrisisNumbers, CrisisWords, WithIcon } from "../../components/notices";
 import { CRISIS_LINE, LEGAL_HELP, PRODUCT_NAME, SMALL_CLAIMS_HELP, type LegalHelp } from "../../copy";
 
 /** A directory of index cards, each service's name its link. */
@@ -45,13 +45,13 @@ export function FreeLegalHelp() {
         <CrisisWords text={CRISIS_LINE} />
         <div className="guide-care__ways">
           <ButtonAnchor variant="secondary" full href="tel:988" icon={<Phone className="sb-icon" />}>
-            Call or text 9-8-8
+            <CrisisNumbers>Call or text 9-8-8</CrisisNumbers>
           </ButtonAnchor>
           <ButtonAnchor variant="secondary" full href="sms:988" icon={<MessageSquare className="sb-icon" />}>
-            Text 9-8-8
+            <CrisisNumbers>Text 9-8-8</CrisisNumbers>
           </ButtonAnchor>
           <ButtonAnchor variant="secondary" full href="tel:911" icon={<Phone className="sb-icon" />}>
-            Call 9-1-1
+            <CrisisNumbers>Call 9-1-1</CrisisNumbers>
           </ButtonAnchor>
         </div>
       </div>

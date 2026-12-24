@@ -6,13 +6,13 @@
 */
 
 /* Day, on the page and on any Day island inside a Night page ([data-theme="light"]). Real paper
-   keeps Day's values at night: the exhibit sticker (and its pin on the ribbon), the calendar leaf,
+   keeps Day's values at night: the exhibit sticker (on the ribbon too), the calendar leaf,
    the binder's label, the slips and the person's own documents, whose paper only dims a shade (the
    real-paper tokens below). So do the hearing room's paper objects: the name cards, the Paused tag
    and the thinking bubble */
 :root,
 [data-theme="light"],
-[data-theme="dark"] :is(.exhibit-tab, .sb-ribbon__pin, .sb-stub, .sb-binder__holder, .sb-slip, .sb-docsheet),
+[data-theme="dark"] :is(.exhibit-tab, .sb-ribbon__sticker, .sb-stub, .sb-binder__holder, .sb-slip, .sb-docsheet),
 [data-theme="dark"] :is(.sb-room__names, .sb-room__paused, .sb-room--mood-thinking .sb-room__voice) {
   color-scheme: light;
 

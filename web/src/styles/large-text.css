@@ -1,0 +1,522 @@
+/*
+  Large text on a phone: a window under 20rem wide. A 320px phone is 20rem at the usual text size, so
+  nothing here touches it; it's a phone with its text at 150% or 200%, or one zoomed in. What sat side
+  by side goes one under the other, a label may take two lines, and pictures, icons and round keys stop
+  growing with the words. Loaded last, over the rules it changes (docs/design/README.md, Large text).
+*/
+
+@media (max-width: 19.98rem) {
+  :root {
+    --icon-sm: min(1.25rem, 26px);
+    --icon-md: min(1.5rem, 30px);
+  }
+
+  /* ---------- Buttons, bars and fields ---------- */
+
+  .sb-btn:where(:not(.sb-btn--inline)) {
+    padding: var(--space-1) var(--space-3);
+  }
+
+  .sb-appbar__words {
+    padding: 2px 10px;
+    white-space: normal;
+  }
+
+  /* The bar's keys stay round, and at least 44px unless the page itself is zoomed in */
+  .sb-appbar .sb-icon-btn {
+    --key: min(max(2.25rem, min(44px, 14vw)), 52px);
+    width: var(--key);
+    height: var(--key);
+  }
+
+  /* The way out, Pause and More need the whole bar: the round's number is the page's title too */
+  .round .sb-appbar {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .round .sb-appbar__titles {
+    display: none;
+  }
+
+  /* My cases and Sign out: one over the other when they don't fit beside the brand */
+  .shell__account {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  .shell__account .sb-btn {
+    min-height: 2.25rem;
+  }
+
+  .sb-sheet__head .sb-icon-btn {
+    width: min(3rem, 60px);
+    height: min(3rem, 60px);
+  }
+
+  .sb-daynight__set {
+    flex-wrap: wrap;
+  }
+
+  .sb-choice--scale .sb-choice__options {
+    grid-template-columns: repeat(auto-fit, minmax(44px, 1fr));
+    gap: var(--space-1);
+  }
+
+  .sb-choice--scale .sb-choice__label {
+    padding-inline: 0;
+  }
+
+  .sb-chip {
+    white-space: normal;
+  }
+
+  /* A card's icon stands over its words, not beside them */
+  .sb-notice {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2);
+  }
+
+  /* An icon or a tick box beside a paragraph stays level with its first line */
+  :is(.sb-lockline, .sb-field__error, .sb-brief__note, .page-note, .new-case__points li) > .sb-icon {
+    height: 1lh;
+    margin-top: 0;
+  }
+
+  .sb-check__control {
+    align-content: center;
+    height: 1.75rem;
+    margin-top: 0;
+  }
+
+  .pack__boxes li::before {
+    margin-top: calc(0.5lh - 9px);
+  }
+
+  /* ---------- The case ---------- */
+
+  .sb-casehead > .sb-stub {
+    float: none;
+    margin: 0 0 var(--space-3);
+  }
+
+  .sb-files,
+  .evidence .sb-files {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* An event's Edit goes under its words */
+  .sb-event {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sb-event__edit {
+    grid-column: 1;
+    grid-row: auto;
+    margin-left: auto;
+  }
+
+  /* One binder to a plank, no taller than its words need */
+  .sb-shelf {
+    --bk: 0;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sb-shelf > li:nth-child(n)::after {
+    content: "";
+  }
+
+  .sb-binder--fresh {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .practice .pack-card {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .round-list__item {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0 var(--space-3);
+  }
+
+  /* ---------- A round ---------- */
+
+  .before__quiet {
+    flex-wrap: wrap;
+  }
+
+  /* In a room under 288px wide the name cards get smaller with it, so none covers the next */
+  .sb-room__placard,
+  .sb-room__voice {
+    font-size: min(11px, 3.82cqw);
+  }
+
+  /* The part under way opens on a row of its own, its whole name in it */
+  .sb-masthead .sb-phases__parts {
+    flex-wrap: wrap;
+  }
+
+  .sb-masthead .sb-phases__part--current {
+    flex: 1 0 100%;
+    order: 1;
+    height: auto;
+    min-height: 40px;
+    padding-block: 6px;
+  }
+
+  .sb-masthead .sb-phases__name {
+    max-width: none;
+  }
+
+  /* The record: each line's time goes over the name, and the words get the page's width */
+  .sb-turn {
+    grid-template-columns: minmax(0, 1fr);
+    padding-inline: var(--space-4);
+  }
+
+  .landing-proof .sb-turn {
+    padding-inline: var(--space-2);
+  }
+
+  .sb-turn::before {
+    content: none;
+  }
+
+  .sb-turn__time {
+    padding: 0;
+    text-align: start;
+  }
+
+  /* Speaking and Listening go on the time's row, so the words stay put when they come and go */
+  .sb-turn__time:not(:empty) + .sb-turn__main .sb-turn__status {
+    position: absolute;
+    top: var(--space-4);
+    right: var(--space-4);
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+  }
+
+  .sb-transcript > .sb-notice {
+    margin-inline: var(--space-4);
+  }
+
+  /* A long date may take two lines, each highlighted (a clipped mark shows only its first) */
+  .date-mark {
+    margin-right: 0;
+    padding-right: 3px;
+    white-space: normal;
+    clip-path: none;
+  }
+
+  /* An exhibit's sticker stays whole on its line, and takes two only when it's longer than one: "exhibit number three" */
+  :is(.sb-turn__text, .sb-slip) .exhibit-tab {
+    display: inline-block;
+    max-width: calc(100% - 0.5em);
+    text-indent: 0;
+    white-space: normal;
+  }
+
+  /* The mic keeps its usual size, with Type instead and Your exhibits beside it, one over the other */
+  .sb-dock__status {
+    flex-wrap: wrap;
+    gap: 0 var(--space-3);
+  }
+
+  .sb-dock__controls {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0 var(--space-4);
+  }
+
+  .sb-dock__controls > .sb-mic {
+    --mic-size: 72px;
+    grid-column: 1;
+    grid-row: 1 / span 2;
+    margin: 8px;
+  }
+
+  .sb-dock__controls > :not(.sb-mic) {
+    grid-column: 2;
+    justify-self: start;
+  }
+
+  .sb-dock__tool {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    justify-items: start;
+    gap: var(--space-2);
+    min-width: 0;
+    min-height: 3rem;
+    padding: 2px var(--space-1);
+    text-align: start;
+    white-space: normal;
+  }
+
+  .sb-dock__row > .sb-btn--quiet {
+    padding-inline: 0;
+  }
+
+  .sb-dock__row > .sb-btn--quiet > .sb-icon {
+    display: none;
+  }
+
+  /* ---------- The brief, the score and the pack ---------- */
+
+  .sb-brief__list {
+    gap: 2.5rem;
+    margin-top: 1.75rem;
+  }
+
+  .sb-brief__item {
+    border-top-left-radius: 0;
+  }
+
+  .sb-brief__item dt {
+    top: auto;
+    bottom: 100%;
+    left: 0;
+    height: auto;
+    line-height: 1.5;
+  }
+
+  /* The title covers the room's one name card */
+  .between__rest .sb-room__names {
+    display: none;
+  }
+
+  .sb-clarity__head,
+  .sb-crow__head {
+    flex-wrap: wrap;
+  }
+
+  .sb-clarity__num {
+    font-size: 104px;
+  }
+
+  .sb-crow__head > :first-child {
+    flex: 1 1 6rem;
+  }
+
+  .sb-round {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 0;
+  }
+
+  .sb-round__date {
+    grid-row: 2;
+  }
+
+  .pack-page--cover > .sb-stub {
+    position: static;
+    margin-bottom: var(--space-3);
+    transform: none;
+  }
+
+  .pack-page__title {
+    padding-right: 0;
+    font-size: min(1.8125rem, 11vw);
+  }
+
+  .pack-page__facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pack-page {
+    padding-inline: 12px;
+  }
+
+  /* The contents: the names take the dots' room */
+  .pack-page__index button {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .pack-page__dots {
+    display: none;
+  }
+
+  .pack-page__h {
+    font-size: min(1.5rem, 9.5vw);
+  }
+
+  /* A row of the timeline or the exhibit list: one thing under the other, so no word breaks to fit */
+  .pack__table tbody tr,
+  .pack__table--exhibits tbody tr {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pack__table td.pack__mark {
+    text-align: left;
+  }
+
+  .pack__table--exhibits td.pack__date {
+    grid-column: 1;
+  }
+
+  /* ---------- The landing and the guides ---------- */
+
+  .landing-step,
+  .landing-line,
+  .guide-never li {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+  }
+
+  .landing-step__art,
+  .landing-line__art {
+    grid-row: auto;
+  }
+
+  .guide-steps li {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .guide-steps p {
+    grid-column: 1 / -1;
+  }
+
+  .guide-film {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* The ruler's labels would print over each other. It's for the eye only: the list under it says it all */
+  .guide-keep {
+    display: none;
+  }
+}
+
+/* A short window too: the answer box goes on after the question instead of covering it */
+@media (max-width: 19.98rem) and (max-height: 29.98rem) {
+  .round__dock {
+    position: static;
+  }
+
+  .round__page {
+    padding-bottom: 0;
+  }
+}
+
+/* 200% on a small phone. A big title stops growing where its longest word fills the line. */
+@media (max-width: 12.5rem) {
+  .hero__title {
+    font-size: 21.5vw;
+    line-height: 1.1;
+  }
+
+  h1:not(.hero__title),
+  .sb-masthead__title,
+  .sb-casehead__title,
+  .sb-miccheck__title {
+    font-size: 15.5vw;
+    line-height: 1.15;
+  }
+
+  /* Words only: the icon's room goes to the longest word. An arrow that says open or closed stays. */
+  .sb-btn:not([aria-expanded]) > .sb-icon,
+  .sb-action__go {
+    display: none;
+  }
+
+  /* My cases and Sign out: each on one line beside the brand */
+  .shell__account .sb-btn {
+    padding-inline: 0;
+    font-size: 0.9375rem;
+  }
+
+  .sb-appbar__brand {
+    padding-right: 0;
+  }
+
+  .sb-appbar__titles:empty {
+    padding: 0;
+  }
+
+  .sb-choice:not(.sb-choice--scale) .sb-choice__label {
+    padding-inline: var(--space-2);
+    font-size: 1rem;
+  }
+
+  /* 0, 50 and 100: the other two touch their neighbours */
+  .sb-ruler__scale span:nth-child(even) {
+    display: none;
+  }
+
+  .sb-action {
+    gap: var(--space-2);
+    padding-inline: 0;
+  }
+
+  /* The whole date shows, its calendar button too */
+  .sb-field__input[type="date"] {
+    padding-inline: var(--space-2);
+    font-size: 8vw;
+  }
+
+  .round-list__item {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pack__table--timeline td.pack__date {
+    font-size: 8vw;
+  }
+}
+
+/* 200%, or a small phone zoomed in: the mic and the time go first, side by side, so both show under
+   the question and under your own words, with Skip close by. Who you're answering and the hint go last. */
+@media (max-width: 12.5rem), (max-width: 239px) {
+  .sb-dock {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0 var(--space-3);
+  }
+
+  .sb-dock__status,
+  .sb-dock__controls {
+    display: contents;
+  }
+
+  .sb-dock > *,
+  .sb-dock__who,
+  .sb-dock__controls > :not(.sb-mic) {
+    grid-column: 1 / -1;
+  }
+
+  .sb-dock__controls > .sb-mic {
+    grid-area: 1 / 1;
+  }
+
+  .sb-dock__time {
+    grid-area: 1 / 2;
+    flex-wrap: wrap;
+    align-self: center;
+    row-gap: 0;
+  }
+
+  .sb-dock__time--over {
+    justify-self: start;
+    padding: 4px;
+  }
+
+  .sb-dock__clock {
+    font-size: min(1.75rem, 14vw);
+    line-height: 1;
+  }
+
+  .sb-dock__limit {
+    line-height: 1.1;
+  }
+
+  .sb-dock__time--over .sb-dock__clock {
+    font-size: min(1.75rem, 10vw);
+  }
+
+  .sb-dock__who,
+  .sb-dock__hint {
+    order: 1;
+    text-align: start;
+  }
+
+  .sb-dock__who {
+    margin-top: var(--space-2);
+  }
+
+  .sb-dock__row {
+    flex-wrap: wrap;
+  }
+}

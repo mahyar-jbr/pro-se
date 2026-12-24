@@ -12,6 +12,7 @@ import { MicCheckScreen } from "./screens/MicCheckScreen";
 import { MyCases } from "./screens/MyCases";
 import { NewCase } from "./screens/NewCase";
 import { NotFound } from "./screens/NotFound";
+import { OpenExhibit } from "./screens/OpenExhibit";
 import { OpenSample } from "./screens/OpenSample";
 import { Pack } from "./screens/Pack";
 import { Rehearsal } from "./screens/Rehearsal";
@@ -48,6 +49,14 @@ export function App() {
         <Route path="cases/:id/evidence" element={<CaseScreen tab="evidence" />} />
         <Route path="cases/:id/timeline" element={<CaseScreen tab="timeline" />} />
         <Route path="cases/:id/practice" element={<CaseScreen tab="practice" />} />
+        <Route
+          path="cases/:id/exhibits/:number"
+          element={
+            <RequireAuth>
+              <OpenExhibit />
+            </RequireAuth>
+          }
+        />
         <Route path="cases/:id/before" element={<BeforeStart />} />
         <Route path="cases/:id/mic" element={<MicCheckScreen />} />
         <Route path="cases/:id/rehearse" element={<Rehearsal />} />

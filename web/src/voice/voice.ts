@@ -5,6 +5,7 @@
  * Everything here is optional: typing works in every state.
  */
 import type { AiSpeaker } from "../../../api/contract";
+import { withExhibitNumbers } from "./exhibitNumbers";
 
 const LANG = "en-CA";
 
@@ -20,6 +21,7 @@ export interface RecognitionLike {
   lang: string;
   continuous: boolean;
   interimResults: boolean;
+  maxAlternatives: number;
   processLocally?: boolean;
   onresult: ((e: RecognitionEventLike) => void) | null;
   onerror: ((e: RecognitionErrorLike) => void) | null;
@@ -70,6 +72,7 @@ const getEnv = () => (env ??= detect());
 /** Tests swap in fakes. */
 export function configureVoice(options: Partial<VoiceEnv>): void {
   env = { ...getEnv(), ...options };
+  lastWordsWait = PATIENT;
 }
 
 /** True when this browser can turn speech into text. */
@@ -146,6 +149,15 @@ type ListenOptions = {
 };
 
 /**
+ * How long the last words may take after Stop, in milliseconds. The browser says when it's done, mostly
+ * within a tenth of a second, but a slow speech service can take two seconds over them. Some browsers
+ * never say it, so after an answer where this one didn't, the wait is shorter until it does.
+ */
+const PATIENT = 4000;
+const SHORT = 1500;
+let lastWordsWait = PATIENT;
+
+/**
  * One answer, or the rest of one that was interrupted (`before`). Browsers end a session after a
  * pause, or after about a minute on Safari, so while the user hasn't tapped stop we quietly start a
  * new one. `openMs` is how long the mic was open, from the tap to talk to the tap to stop.
@@ -189,6 +201,7 @@ export class Listener {
     rec.lang = LANG;
     rec.continuous = true;
     rec.interimResults = true;
+    rec.maxAlternatives = 10; // its other guesses often have an exhibit's number
     if (this.opts.onDevice) rec.processLocally = true;
     this.sessionSettled = "";
     rec.onresult = (e) => {
@@ -197,8 +210,9 @@ export class Listener {
       const guessing: string[] = [];
       for (let i = 0; i < e.results.length; i++) {
         const r = e.results[i]!;
-        if (r.isFinal) settled.push(r[0]!.transcript);
-        else if (i >= e.resultIndex) guessing.push(r[0]!.transcript);
+        const words = withExhibitNumbers(Array.from(r, (guess) => guess.transcript));
+        if (r.isFinal) settled.push(words);
+        else if (i >= e.resultIndex) guessing.push(words);
       }
       this.sessionSettled = tidy(settled.join(" "));
       this.guessing = tidy(guessing.join(" "));
@@ -241,8 +255,14 @@ export class Listener {
         this.abort();
         resolve(this.heard);
       };
-      const limit = setTimeout(finish, 1500); // some browsers never fire `end` after stop(); don't wait forever
-      this.ended = finish;
+      const limit = setTimeout(() => {
+        lastWordsWait = SHORT;
+        finish();
+      }, lastWordsWait);
+      this.ended = () => {
+        lastWordsWait = PATIENT;
+        finish();
+      };
       if (!this.rec) return finish();
       this.rec.stop();
     });

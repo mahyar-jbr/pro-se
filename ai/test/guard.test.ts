@@ -27,6 +27,11 @@ describe("checkInput", () => {
     expect(res.referral?.text).toBe(flag === "distress" ? CRISIS_TEXT : REFERRAL_TEXT);
   });
 
+  it("links to the community legal clinics themselves, as the landing page does, not to Legal Aid's home page", () => {
+    const links = checkInput("Should I ask for a rent abatement?").referral?.links;
+    expect(links?.find((l) => l.label.startsWith("Community legal clinics"))?.url).toBe("https://www.legalaid.on.ca/legal-clinics/");
+  });
+
   const allowed = [
     "Should I share my screen?",
     "Can you repeat the question?",

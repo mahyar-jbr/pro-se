@@ -258,8 +258,37 @@ export function exhibitLook(x: Pick<Exhibit, "fileUrl" | "title" | "contentType"
 }
 
 /**
+ * View: opens an exhibit's file in a new tab. The sample's files never move, so each opens as it is.
+ * A person's own file has a signed link that lasts five minutes, so View goes to the app's own
+ * address for it (screens/OpenExhibit.tsx), which asks for a fresh link each time: an old one is
+ * never opened. That tab keeps its opener, because the sign-in is kept in the tab and only a tab
+ * with an opener starts with a copy of it. A file with no link, one still to be read or one that
+ * couldn't be, has no View: only `children`, the exhibit's sticker in a row of the timeline, where
+ * it's part of the link.
+ */
+export function ViewExhibit(props: { caseId: string; exhibit: Pick<Exhibit, "number" | "fileUrl"> | undefined; onOpen?: () => void; children?: ReactNode }) {
+  const { caseId, exhibit, children } = props;
+  if (!exhibit?.fileUrl) return children;
+  const signed = /^https?:/.test(exhibit.fileUrl);
+  return (
+    <a
+      className="sb-view"
+      href={signed ? `/cases/${caseId}/exhibits/${exhibit.number}` : exhibit.fileUrl}
+      target="_blank"
+      rel={signed ? "opener" : "noreferrer"}
+      aria-label={`View exhibit ${exhibit.number} (opens in a new tab)`}
+      onClick={props.onOpen}
+    >
+      <span className="sb-view__word">View</span>
+      {children && <> {children}</>}
+    </a>
+  );
+}
+
+/**
  * One file in the evidence, as a document card: the file on its sheet wearing its exhibit sticker,
- * then its title, its kind and date, its status in words, and a fix when it failed.
+ * then its title, its kind and date, its status in words with View beside it, and a fix when it
+ * failed. View covers the whole card, so a tap on the file's picture opens it too.
  */
 export function ExhibitItem(props: {
   number?: number;
@@ -271,6 +300,8 @@ export function ExhibitItem(props: {
   /** The document's date, or other details, after its kind. */
   meta?: ReactNode;
   status: { tone: "neutral" | "working" | "done" | "alert"; text: string };
+  /** Its View link (ViewExhibit), beside its status. */
+  view?: ReactNode;
   /** For a file that needs a hand: why (when there's more to say than its chip), and the button that fixes it. */
   failed?: { text?: string; action: ReactNode };
   /** How the file looks while it's on its way: faded with its bar, under the highlighter, or grey. */
@@ -299,7 +330,10 @@ export function ExhibitItem(props: {
           )}
         </p>
       )}
-      <StatusChip tone={props.status.tone}>{props.status.text}</StatusChip>
+      <div className="sb-file__foot">
+        <StatusChip tone={props.status.tone}>{props.status.text}</StatusChip>
+        {props.view}
+      </div>
       {props.children}
       {props.failed && (
         <div className="sb-file__actions">

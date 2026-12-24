@@ -21,6 +21,11 @@
   box-decoration-break: clone;
 }
 
+/* A full stop or a comma kept right after it stays clear of the highlight */
+:where(.sb-keep) > .date-mark {
+  margin-right: -1px;
+}
+
 /* An exhibit the person named by number: a white sticker with a printed double rule */
 .exhibit-tab {
   display: inline;

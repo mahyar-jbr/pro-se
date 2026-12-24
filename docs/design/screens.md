@@ -25,8 +25,8 @@ A new screen opens at once, with no slide. Tabs change in place, sheets rise ove
 
 ## 1. First visit, with the sample case
 
-1. **Landing.** The backend is woken as the page loads. The last line above its two buttons says who Pro Se is for. **Try the sample case** reads "Getting the sample case ready…" while a guest token is made, then opens the made-up case of Sam Rivera on its Timeline tab.
-2. **TimelineCheck.** Six events, already read from sample files. The person reads them and taps **Looks right**. On a phone it's in the action bar from the first moment, and what was saved last, or didn't save, shows over it.
+1. **Landing.** The backend is woken as the page loads. The last line above its two buttons says who Pro Se is for. **Try the sample case** reads "Getting the sample case ready…" while a guest token is made, then opens the made-up case of Sam Rivera on its Timeline tab. On a short phone the words are a size smaller and the room gives up some of its height, so **Try the sample case** is in view as the page opens.
+2. **TimelineCheck.** Six events, already read from sample files. The person reads them and taps **Looks right**. On a phone it's in the action bar from the first moment, and what was saved last, or didn't save, shows over it. On a laptop it's above the calendar strip, so a short window shows it beside the events. Then the case opens Rehearse, with **Start a new round**: in the action bar on a phone or a tablet, and under the picture of the hearing room on a laptop or a phone on its side.
 3. **BeforeRound.** Who the person is playing (on the sample case only), about how long a round takes and that it can end early, how it runs, then what the score listens for. **Start round 1**. On a phone the buttons are in the action bar, and a shorter window shows less of the room, so the first two lines stay in view over them. On a laptop the buttons come right after those lines, above the room's picture, so a short window shows them too.
 4. **MicSetup**, the first time on this device. Then the round.
 5. **BetweenRounds.** The score, notes for next time, and the guest note: "Your practice answers are saved for 24 hours, then deleted."
@@ -37,13 +37,15 @@ A guest can practise up to 5 rounds. Nothing about the guest is kept after 24 ho
 
 1. **MyCases**, empty the first time: "No cases yet. Start one with your hearing or trial notice nearby." **Start a new case** in the action bar.
 2. **NewCase.** The kind of hearing (the LTB's Form T6, or Small Claims Court for the person who sued), a short title, the hearing or trial date, optional details for the first lines, and the consent checkbox. **Create my case** opens the case on its Evidence tab.
-3. **Evidence**, then **AddAFile**: take a photo, choose a photo, or choose a file. Each file becomes the next exhibit number, in the order they were picked, and is read in the background, two at a time. The person can keep adding while earlier files are read.
-4. **TimelineCheck.** Events from the files, in date order, each with its exhibit. Fix, add, then **Looks right**. A file added later brings back the action bar with its new events marked to check.
+3. **Evidence**, then **AddAFile**: take a photo, choose a photo, or choose a file. Each file becomes the next exhibit number, in the order they were picked, and is read in the background, two at a time. The person can keep adding while earlier files are read. Once a file is read, **View** on its card opens it in a new tab. A file that gave 20 dates, the most we list, says so on its card, because there may be more in it to add by hand.
+4. **TimelineCheck.** Events from the files, in date order, each with its exhibit. **View**, beside the exhibit's sticker at the end of the date's line, opens the file to check the event against. Fix, add, then **Looks right**. A file added later brings back the action bar with its new events marked to check.
 5. **BeforeRound**, then rounds, as in the sample.
 
 A case row on MyCases opens the tab that needs attention: Evidence with no files, Timeline when it hasn't been checked, Rehearse otherwise.
 
 **A forgotten password.** **Forgot your password?** on Sign in opens **ResetPassword**: the email, then **Send the link**. The answer is the same whether or not there's an account for that email, so the page never says who has one. The email's link opens **ChooseNewPassword**, which takes the one-time token out of the address bar at once. Saving the new password ends every session, and Sign in opens with "Your password has been changed. Sign in with your new password." A link that has expired or was used already offers **Get a new link**.
+
+On a phone, the picture above these forms and Sign in shrinks with the window and goes on the shortest ones, so the button is in view as the page opens.
 
 ## 3. A round, turn by turn
 
@@ -70,7 +72,7 @@ ready ──tap mic──► listening ──tap stop──► waiting ──►
 
 ## 5. The microphone
 
-- **First time:** MicSetup explains, then the browser asks, then the person hears their own words come through. **Sounds good** starts the round.
+- **First time:** MicSetup explains, then the browser asks, then the person sees their own words come through. **Sounds good** starts the round. Some browsers settle the words late, or never, so words that show and then stop count as heard. A sound with no words doesn't. A phone shows less of the picture in a shorter window, and a laptop puts it on the page beside the words, so the button that leads on stays in view.
 - **Not allowed, or no speech in this browser:** the round starts in typing mode. The case remembers, so later rounds open the same way, with **Use the mic** still there to try again.
 - **Lost in the middle of an answer** (a call, the mic taken by another app): listening stops and a line in the dock says what happened. The words so far stay in the record to go on from. If the mic can't be used any more, they're in the composer instead.
 
@@ -85,6 +87,7 @@ ready ──tap mic──► listening ──tap stop──► waiting ──►
 - **End the round**, a button in the round's bar where other screens have the back arrow: a dialog asks "Leave this round?" with **End the round** (scores what was said so far) and **Keep practising**. The browser's Back, the back gesture and Android's Back ask the same. When the round ends, BetweenRounds opens. Parts that weren't reached are named under the score.
 - **End the round** in More, or while the round is paused, ends it at once.
 - **On a phone or a tablet** the round's bar stays at the top of the window while the record scrolls, so End the round, Pause and More are always one tap away. A very short window (a phone on its side, or Android's keyboard up) lets the bar go, so the question keeps its room.
+- **View** on an exhibit, in **Your exhibits** or on a laptop's case page, opens its file in a new tab. The mic closes and the words so far stay in the record to go on from. Leaving for that tab pauses the round, as below.
 - **The page goes to the background** (another app, the screen locking): listening stops and the round pauses. Coming back shows it paused, with **Keep practising**, and half an answer is still there to go on from. An answer that was already on its way still goes, and the round stays paused when its reply comes: the reply is read aloud once the round goes on. During a round the screen is kept awake, so this only happens when the person leaves.
 
 ## 8. Between rounds, and the day itself
@@ -99,6 +102,7 @@ ready ──tap mic──► listening ──tap stop──► waiting ──►
 - **An answer didn't send:** an error notice in the transcript, "Your answer wasn't sent", with what to do and **Try again**. The words are kept, a spoken answer's in the record above the notice; trying again can't send them twice. Tapping the mic instead says the answer again from the start.
 - **An answer is too long to send** (over 4,000 characters, or nearly five minutes of talking): nothing goes, and the answer box says "That answer is too long to send. Shorten it, then send it again." until it's short enough. A spoken answer opens in the box with all its words, because that's where it can be shortened. **Use the mic** says it again from the start instead.
 - **A file can't be used or read:** its row says why and offers the right fix: **Choose another file** when the file is the problem, **Try again** when the network was. A file that's the problem never hides **Check your timeline**.
+- **Opening a person's own file:** its link lasts five minutes, so **View** asks for a fresh one each time, in the new tab, and the file takes that page's place. If the link can't be had, the tab says why and offers **Try again**. That tab starts with a copy of the sign-in, which goes as the file opens, so closing the case's own tab still signs the person out. A browser that saves the file instead of showing it stays on a page with the exhibit's card, and that tab stays signed in until it's closed. A tab opened another way, such as from the link's menu, may ask them to sign in first.
 - **Offline:** a quiet line under the app bar, "You're offline. Your case is safe; practice needs a connection.", and actions that need the network wait, labelled, instead of failing.
 - Errors never clear what the person typed, and never use red for anything but the error itself.
 

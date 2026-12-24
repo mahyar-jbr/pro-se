@@ -344,9 +344,8 @@ export async function turnWithModel(facts: CaseFacts, round: RoundState, userTex
   const hearingStep = nextStep(facts, round, userText, deps);
   hearingStep.catch(() => {}); // its error, if any, is thrown when it's awaited below
   const question = round.turns.findLast((t) => t.questionId)?.text ?? "";
-  if (await inDistress(userText, question, rolesFor(facts.caseType), deps, { cardShown: round.turns.some(isPause) })) {
-    return hearing.turn(facts, round, userText, { flag: "distress" });
-  }
+  const heard = await inDistress(userText, question, rolesFor(facts.caseType), deps, { cardShown: round.turns.some(isPause) });
+  if (heard) return hearing.turn(facts, round, userText, { flag: "distress", someoneThere: heard === "someone_there" });
   return hearingStep;
 }
 
