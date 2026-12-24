@@ -13,8 +13,9 @@ export const FOOTER_NOTE = `${PRODUCT_NAME} is a practice tool. It is not legal 
 /** Who it's for, right above the landing's two buttons (SB-129). */
 export const WHO_FOR = "For people in Ontario, Canada, who are going to a hearing without a lawyer.";
 
-/** Who you are in the sample case, on Before you start (SB-129). Each date stays whole at the end of a line. */
-export const SAMPLE_ROLE = "You're playing Sam Rivera, a tenant whose apartment had no heat from November\u00A03 to December\u00A014.";
+/** Who you are in the sample case and what you're asking for, on Before you start (SB-129, SB-177). Each date stays whole at the end of a line. */
+export const SAMPLE_ROLE =
+  "You're playing Sam Rivera, a tenant whose apartment had no heat from November\u00A03 to December\u00A014. You're asking for some of the rent back and the extra hydro cost.";
 
 /** Minutes in a full round, as measured on the live app. When that changes, only this number does. */
 const ROUND_MINUTES = 5;
