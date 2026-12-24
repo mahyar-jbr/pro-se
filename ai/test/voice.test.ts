@@ -2,7 +2,11 @@
 import { readdirSync, readFileSync } from "node:fs";
 import type { SynthesizeSpeechCommand } from "@aws-sdk/client-polly";
 import { describe, expect, it } from "vitest";
-import { sharedLines } from "../scripts/shared-lines.ts";
+import type { AiStep, CaseFacts, Turn } from "../../api/contract.ts";
+import { sample, sharedLines } from "../scripts/shared-lines.ts";
+import { getBank, poolOf } from "../src/bank.ts";
+import { canLeaveOut, openRound, turn, type TurnChoices } from "../src/hearing.ts";
+import { datesOnFile } from "../src/on-file.ts";
 import { createSpeech, MAX_SPOKEN_CHARS, SPEECH_CACHE_MS, SpeechCapReached, voiceKey, VOICES, type SpeechLog } from "../src/voice.ts";
 
 const LINE = "Our records show we were first told about the problem on November 3, 2026.";
@@ -126,6 +130,45 @@ describe("the lines made ahead of time", () => {
       for (const who of ["tenant", "plaintiff"]) expect(texts).toContain(`I have a question for the ${who}. What is the date on Exhibit ${n}?`);
       expect(texts).toContain(`Who made Exhibit ${n}, and when?`);
     }
+  });
+
+  // A case with no details in it has only lines that are the same for everyone, and a name the guard blocks brings
+  // out the two lines said instead of a blocked one. In the sample case, only the model's own words are new (SB-171).
+  it("include every line the app always says in the same words, the guard's own too", () => {
+    const made = new Set(sharedLines().map(({ speaker, text }) => voiceKey(speaker, text)));
+    const missing = new Set<string>();
+    const hear = (step: AiStep) => {
+      for (const { speaker, text } of step.replies) if (!made.has(voiceKey(speaker, text))) missing.add(`${speaker}: ${text}`);
+      return step;
+    };
+    const cases: CaseFacts[] = [sample];
+    for (const caseType of ["LTB_T6", "SMALL_CLAIMS"] as const) {
+      for (const name of ["", "Win"]) {
+        const details = { fileNumber: name, unitAddress: name, landlordName: name, plaintiffName: name, defendantName: name };
+        cases.push({ caseType, title: "", details, events: [], exhibits: [] });
+      }
+    }
+    for (const facts of cases) {
+      const bank = getBank(facts.caseType);
+      // The model may pick any two events for the dates in the other side's lines.
+      const dates = facts.events.flatMap((_, told) => facts.events.map((_, fixed) => datesOnFile(facts, { told: told + 1, fixed: fixed + 1 })));
+      const turns: Turn[] = [];
+      const save = (replies: Omit<Turn, "seq">[]) => { for (const r of replies) turns.push({ seq: turns.length + 1, ...r }); };
+      let step = hear(openRound(facts));
+      while (!step.roundDone) {
+        save(step.replies);
+        const say = (text: string, choices?: TurnChoices) => hear(turn(facts, { phase: step.phase, turns }, text, choices));
+        for (const text of ["Yes.", "Can you repeat that?", "When did you get my email?"]) say(text);
+        for (const flag of ["advice_request", "outcome_request", "off_topic", "distress", "injection"] as const) say("It was cold.", { flag });
+        for (const followup of poolOf(bank, "followup")) say("It was cold.", { followup });
+        for (const picked of dates) say("It was cold.", { positions: poolOf(bank, "position"), dates: picked });
+        say("It was cold.", { answered: canLeaveOut(bank, turns) });
+        const next = say("It was cold.");
+        save([{ speaker: "user", text: "It was cold." }]);
+        step = next;
+      }
+    }
+    expect([...missing]).toEqual([]);
   });
 
   // A line without its file still speaks, but through POST /speech, so every round would use up the day's cap.

@@ -11,7 +11,7 @@ import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3
 
 /**
  * Characters a day, at $30 per million for the generative voices: production's worst case is
- * about $13 a month and dev's under $2, so together they stay under $15 (D105). The 57 shared lines
+ * about $13 a month and dev's under $2, so together they stay under $15 (D105). The shared lines
  * are files on the site and never count.
  */
 export const SPEECH_DAILY_CHARS = { production: 14_000, dev: 2_000 } as const;
