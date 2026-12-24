@@ -12,6 +12,9 @@ describe("a date in someone's own words", () => {
     ["It stopped on Nov. 3rd and came back Dec 14.", ["Nov. 3rd", "Dec 14"]],
     ["From 3 November 2026 to the 14th of December, 2026.", ["3 November 2026", "14th of December, 2026"]],
     ["it started on november third 2026", ["november third 2026"]],
+    ["on november the 3rd the heat stopped", ["november the 3rd"]],
+    ["It broke on November the 3rd, 2026, and again on Dec. the 14th.", ["November the 3rd, 2026", "Dec. the 14th"]],
+    ["the 3rd of November, then the 21st of november 2026", ["3rd of November", "21st of november 2026"]],
     ["on the twenty-first of november i called", ["twenty-first of november"]],
     ["We moved in in May 2024.", ["May 2024"]],
     ["The bill says 2026-11-03, and the photo 11/3.", ["2026-11-03", "11/3"]],
@@ -29,7 +32,7 @@ describe("a date in someone's own words", () => {
   });
 
   it.each([
-    "It stopped in November.", "It was the 3rd.", "I paid 1,800 dollars.", "Exhibit 3", "On a Monday in the winter.",
+    "It stopped in November.", "It was the 3rd.", "I paid 1,800 dollars.", "Exhibit 3", "On a Monday in the winter.", "In November the 2 heaters broke.",
     "The heat has to be on 24/7.", "We split the bill 50/50.", "I paid 1/2 of the rent.", "It worked 9/10 times.",
     "Exhibit 3 may be hard to read.", "Exhibits 3 and 4 may show it.", "Unit 5 may have had the same problem.", "The tenant may first want to look.",
   ])("isn't in %j", (said) => expect(dates(said)).toEqual([]));

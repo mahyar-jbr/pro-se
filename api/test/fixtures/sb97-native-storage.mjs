@@ -113,7 +113,7 @@ export async function verifyEvidenceReplacementStorage({ rpc, subject, proof, ca
   const records = [notification(before.upload.fields.key), notification(after.upload.fields.key)];
   assert.deepEqual(await reconcileCaseStorage(records, bucket, cleanup, env), { batchItemFailures: [] });
   assert.deepEqual(await reconcileCaseStorage(records, bucket, cleanup, env), { batchItemFailures: [] });
-  const oldLink = await storage.download(before.upload.fields.key, "retired.pdf", 60);
+  const oldLink = await storage.download(before.upload.fields.key, "application/pdf", "retired.pdf", 60);
   const old = await fetch(oldLink);
   assert.equal(old.status, 404);
   await old.body?.cancel();
@@ -121,5 +121,7 @@ export async function verifyEvidenceReplacementStorage({ rpc, subject, proof, ca
   assert.equal(snapshot.exhibits.length, 1);
   const signed = await fetch(snapshot.exhibits[0].fileUrl);
   assert.equal(signed.status, 200);
+  assert.equal(signed.headers.get("content-type"), "image/png");
+  assert.equal(signed.headers.get("content-disposition"), `inline; filename="exhibit-${after.exhibitNumber}.png"`);
   assert.deepEqual(Buffer.from(await signed.arrayBuffer()), good);
 }

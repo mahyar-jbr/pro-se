@@ -427,9 +427,8 @@ export async function turnWithModel(facts: CaseFacts, round: RoundState, userTex
   hearingStep.catch(() => {}); // its error, if any, is thrown when it's awaited below
   // "Go ahead." asks nothing itself, so there it's the question before it.
   const question = round.turns.findLast((t) => t.questionId && !hearing.isGoAhead(t))?.text ?? "";
-  if (await inDistress(userText, question, rolesFor(facts.caseType), deps, { cardShown: round.turns.some(isPause) })) {
-    return hearing.turn(facts, round, userText, { flag: "distress" });
-  }
+  const heard = await inDistress(userText, question, rolesFor(facts.caseType), deps, { cardShown: round.turns.some(isPause) });
+  if (heard) return hearing.turn(facts, round, userText, { flag: "distress", someoneThere: heard === "someone_there" });
   return hearingStep;
 }
 

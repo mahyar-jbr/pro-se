@@ -17,7 +17,9 @@ describe("isSelfTest", () => {
 // A fake Bedrock that answers each kind of call the way Nova would.
 const converse: ConverseFn = async (input) => {
   const system = input.system?.[0]?.text ?? "";
-  const answer = system.includes("crisis lines")
+  const answer = system.includes("is someone at their home")
+    ? { means: "", who: "none" }
+    : system.includes("crisis lines")
     ? { means: "", heard: "none" }
     : system.includes("You check one thing")
     ? { answered: "yes", missing: "none" }

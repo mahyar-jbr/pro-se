@@ -6,13 +6,13 @@
  */
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { Camera, EyeOff, FileText, Image, Info, Lock, Plus, RotateCcw, Upload } from "lucide-react";
-import type { CaseRes, Exhibit, ExhibitFailReason, UploadUrlReq } from "../../../api/contract";
+import type { CaseRes, Exhibit, ExhibitFailReason, ReadRes, TimelineEvent, UploadUrlReq } from "../../../api/contract";
 import { LIMITS, UPLOAD_TYPES } from "../../../api/contract";
 import { ApiRequestError, MESSAGES, api, uploadFile } from "../api/client";
 import { mediumDay } from "../lib/dates";
 import { FileProblem, fileKind, fileSha256, prepareFile } from "../lib/photos";
 import { Button, ButtonLink } from "./Button";
-import { ExhibitItem, ExhibitList, exhibitLook } from "./casebits";
+import { ExhibitItem, ExhibitList, ViewExhibit, exhibitLook } from "./casebits";
 import { EmptyState, Notice } from "./notices";
 import { ActionList, Sheet } from "./overlays";
 
@@ -35,6 +35,10 @@ type Item = {
   prepared?: Awaited<ReturnType<typeof prepareFile>> & { sha256: string };
   exhibitNumber?: number;
   title?: string;
+  /** The file's own link, once it's read, so View is there before the other files are done. */
+  fileUrl?: string;
+  /** It gave as many dates as we list, so its card says so. */
+  most?: boolean;
   replace?: UploadUrlReq["replace"];
   /** Why the exhibit this file replaces failed, shown again if the server refuses the replacement. */
   replacing?: ExhibitFailReason;
@@ -64,6 +68,23 @@ function needsAnotherFile(reason?: ExhibitFailReason): boolean {
 const wantsAnotherFile = (it: Item) => Boolean(it.chooseAnotherFile) || needsAnotherFile(it.failReason);
 
 const FULL = "This case already has 10 files, the most it can hold.";
+
+/** The reader lists the first 20 dates of a file, in the file's own order (ai/src/reader.ts). */
+const MOST_DATES = 20;
+const ADD_OTHERS = `We list up to ${MOST_DATES} dates from each file. Add any others you need yourself.`;
+
+/**
+ * Did this file give as many dates as we list? Only events still as the reader wrote them count: one the
+ * person adds or changes becomes theirs (Timeline.tsx). So the line never shows for a file that gave fewer.
+ */
+const gaveMost = (events: readonly TimelineEvent[], number: number) =>
+  events.filter((e) => e.source === "ai" && e.exhibitNumber === number).length >= MOST_DATES;
+
+const addOthers = <p className="sb-file__meta">{ADD_OTHERS}</p>;
+
+/** What a screen reader hears once a file is read: its number, and that there may be more dates in it. */
+const added = (name: string, { exhibit, events }: ReadRes) =>
+  `${name} added as Exhibit ${exhibit.number}.${gaveMost(events, exhibit.number) ? ` ${ADD_OTHERS}` : ""}`;
 
 const ITEM_STATUS: Record<Item["step"], { tone: "neutral" | "working" | "done" | "alert"; text: string }> = {
   waiting: { tone: "neutral", text: "Waiting" },
@@ -149,8 +170,9 @@ export function EvidencePanel(props: {
         setAnnouncement(`${item.name} couldn't be read.`);
         return;
       }
-      patch(key, { step: "done", prepared: undefined, exhibitNumber: read.exhibit.number, title: read.exhibit.title });
-      setAnnouncement(`${item.name} added as Exhibit ${read.exhibit.number}.`);
+      const { number, title, fileUrl } = read.exhibit;
+      patch(key, { step: "done", prepared: undefined, exhibitNumber: number, title, fileUrl, most: gaveMost(read.events, number) });
+      setAnnouncement(added(item.name, read));
     } catch (e) {
       const chooseAnotherFile = e instanceof FileProblem || Boolean(item.replace && !uploaded &&
         e instanceof ApiRequestError && (e.status === 400 || e.status === 409 || e.status === 413));
@@ -245,16 +267,19 @@ export function EvidencePanel(props: {
   }
 
   async function retryStuck(exhibit: Exhibit) {
+    const unread = `Exhibit ${exhibit.number} couldn't be read.`;
     setSavedReads((reads) => ({ ...reads, [exhibit.id]: "reading" }));
     try {
-      const { exhibit: result } = await api("POST /evidence/:exhibitId/read", { params: { exhibitId: exhibit.id } });
-      const reason = result.failReason;
+      const read = await api("POST /evidence/:exhibitId/read", { params: { exhibitId: exhibit.id } });
+      const { status, title, failReason: reason } = read.exhibit;
       setSavedReads((reads) => ({
-        ...reads, [exhibit.id]: result.status === "failed" ? { message: readFailure(reason), reason } : undefined,
+        ...reads, [exhibit.id]: status === "failed" ? { message: readFailure(reason), reason } : undefined,
       }));
+      setAnnouncement(status === "failed" ? unread : added(title, read));
       reload();
     } catch (e) {
       setSavedReads((reads) => ({ ...reads, [exhibit.id]: { message: messageOf(e) } }));
+      setAnnouncement(unread);
     }
   }
 
@@ -300,7 +325,10 @@ export function EvidencePanel(props: {
     const reason = reading ? x.failReason : attempt?.reason ?? x.failReason;
     if (x.status === "read")
       return (
-        <ExhibitItem key={row} focusable number={x.number} {...exhibitLook(x)} title={x.title} meta={meta} status={{ tone: "done", text: "Read" }} />
+        <ExhibitItem key={row} focusable number={x.number} {...exhibitLook(x)} title={x.title} meta={meta} status={{ tone: "done", text: "Read" }}
+          view={<ViewExhibit caseId={caseId} exhibit={x} />}>
+          {gaveMost(data.timeline, x.number) && addOthers}
+        </ExhibitItem>
       );
     return (
       <ExhibitItem
@@ -334,6 +362,7 @@ export function EvidencePanel(props: {
         kind={fileKind(it.file)}
         title={it.title ?? it.name}
         status={it.step === "failed" && it.uploaded ? { tone: "alert", text: "Couldn't read" } : ITEM_STATUS[it.step]}
+        view={number !== undefined && <ViewExhibit caseId={caseId} exhibit={{ number, fileUrl: it.fileUrl }} />}
         state={it.step === "failed" ? "failed" : it.step === "reading" ? "reading" : it.step === "done" ? undefined : "uploading"}
         fresh
         failed={it.step === "failed" ? {
@@ -343,6 +372,7 @@ export function EvidencePanel(props: {
         } : undefined}
       >
         {it.step === "uploading" && <progress className="sb-file__bar" max={1} value={it.progress} aria-label={`Uploading ${it.name}`} />}
+        {it.most && addOthers}
       </ExhibitItem>
     );
   }

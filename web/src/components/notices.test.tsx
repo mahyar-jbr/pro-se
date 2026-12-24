@@ -30,6 +30,9 @@ it("keeps each number to call whole at the end of a line, and a link's arrow bes
   expect(container.querySelector("p")!.textContent).toBe(CRISIS_LINE); // word for word
   expect([...container.querySelectorAll("p .sb-keep")].map((n) => n.textContent)).toEqual(["9-8-8", "9-1-1"]);
   expect([...container.querySelectorAll("a svg")].map((arrow) => arrow.closest(".sb-keep")!.textContent)).toEqual(["Service"]);
+  // One box for all the words: on a laptop the link is a flex box, which drops the space between two
+  const words = container.querySelector("a")!.firstElementChild!;
+  expect(words.textContent).toBe("Law Society Referral Service");
 });
 
 it("says something is done politely, with a drawn check and no alert", () => {

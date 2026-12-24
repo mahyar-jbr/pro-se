@@ -51,8 +51,9 @@
 
 /* On a phone or a tablet the record scrolls the cover away, so the bar stays at the top of the window
    and End the round, Pause and More are always one tap away. A very short window (a phone on its
-   side, Android's keyboard up) lets it go: there the question needs the room. */
-@media (max-width: 959px) and (min-height: 30rem) {
+   side, Android's keyboard up) lets it go: there the question needs the room. With large text the
+   answer box lets go first (large-text.css), so the bar has room to stay. */
+@media (max-width: 959px) and (min-height: 30rem), (max-width: 19.98rem) and (min-height: 14rem) {
   .round > .sb-masthead {
     padding-top: calc(3.5rem + env(safe-area-inset-top, 0px));
   }

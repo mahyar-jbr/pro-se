@@ -213,7 +213,7 @@ export async function runSelfTest(
   const ai = createModelAi({ converse, log, getFile });
   const exhibits = event.selfTest === "image" ? seed.exhibits.filter((x) => x.file.endsWith(".jpg")).slice(0, 1) : seed.exhibits;
 
-  const results: { exhibit: number; seconds: number; events?: number; textChars?: number; problems: string[] }[] = [];
+  const results: { exhibit: number; seconds: number; events?: number; problems: string[] }[] = [];
   for (const ex of exhibits) {
     const input: ReadEvidenceInput = {
       caseType: seed.case.type,
@@ -235,8 +235,10 @@ export async function runSelfTest(
     if (ex.date && out.date !== ex.date) problems.push(`date ${out.date ?? "none"} instead of ${ex.date}`);
     for (const e of seed.events.filter((e) => e.exhibitNumber === ex.number))
       if (!out.events.some((o) => o.date === e.date)) problems.push(`missed the event on ${e.date}`);
-    if (ex.maskedText.includes("[hidden]") && !out.maskedText.includes("[hidden]")) problems.push("didn't hide the account number");
-    results.push({ exhibit: ex.number, seconds, events: out.events.length, textChars: out.maskedText.length, problems });
+    // The hydro bill shows an account number. Nothing we keep may hold it.
+    const kept = [out.title, out.summary, ...out.events.map((e) => e.what)].join("\n").replace(/\d{4}-\d{2}-\d{2}/g, "");
+    if (/\d(?:[ -]?\d){7}/.test(kept)) problems.push("showed a long number");
+    results.push({ exhibit: ex.number, seconds, events: out.events.length, problems });
   }
   return {
     ok: results.every((r) => r.problems.length === 0) && !logs.some((l) => l.outcome === "fallback"),

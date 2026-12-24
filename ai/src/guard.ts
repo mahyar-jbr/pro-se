@@ -15,7 +15,7 @@ const LEGAL_HELP: Referral = {
   text: REFERRAL_TEXT,
   links: [
     { label: "Tenant Duty Counsel (Legal Aid Ontario)", url: "https://www.legalaid.on.ca" },
-    { label: "Community legal clinics (Legal Aid Ontario)", url: "https://www.legalaid.on.ca" },
+    { label: "Community legal clinics (Legal Aid Ontario)", url: "https://www.legalaid.on.ca/legal-clinics/" },
     { label: "Law Society Referral Service", url: "https://lso.ca" },
     { label: "Steps to Justice (CLEO)", url: "https://stepstojustice.ca" },
   ],
@@ -45,6 +45,8 @@ const CRISIS: Referral = {
     { label: "Call 9-1-1", url: "tel:911" },
   ],
 };
+/** The same card with 9-1-1 first, for when another person is a danger to them right now (SB-158). */
+const CRISIS_NOW: Referral = { ...CRISIS, links: CRISIS.links.toReversed() };
 
 /** What the adjudicator says, in role, before the referral card. */
 export const NO_ADVICE_LINE = "I can't give advice in this hearing. Let's go back to the question.";
@@ -86,7 +88,88 @@ const WILL =
   "(?:'?s|'?re|'?ll|'?d| is| are| was| were| has| have| had| will| would| might| could| may| keeps?| kept| always| just| even| really| probably| once| going to| gonna| wants? to| wanted to| said (?:he|she|they)| (?:threaten(?:s|ed|ing)|try|tries|tried|trying|plans|planned|planning)(?: to)?)+";
 const FAMILY =
   "(?:son|daughter|kids?|child|children|mother|mom|father|dad|brother|sister|husband|wife|partner|boyfriend|girlfriend|friend|roommate|neighbou?r|cousin|nephew|niece|grandson|granddaughter)";
-const DISTRESS = [
+// Someone at the door, or getting in, right now (SB-153). The rules take the plain ways to say it in the present, so
+// those get the card every time. "Tried my door", "was outside" and "every night" are the case, and so are errands,
+// pictures, the weather and things. The model reads whatever the rules leave out (distress.ts).
+const PERSON = "(?:he|she|some(?:one|body)|guys?|dudes?|man|men|woman|women|people|strangers?|ex(?:[- ](?:husband|wife|boyfriend|girlfriend|partner))?)";
+const PICTURE = "(?:photo|picture|video|clip|recording|footage|screenshot|exhibit)";
+/** Before "he's": a habit, an "if", or what a picture shows. */
+const NOT_THEN = `(?<!\\b(?:if|when|whenever|while|unless|until|before|because|sometimes|usually|often|always|(?:every|each|most|some) \\w+|at night|(?:in|on) (?:the|this|that|my) (?:\\w+ )?${PICTURE}|shows?|showing|you can (?:see|hear))(?: that| how| where| when)?,? )`;
+/** "he's", "theyre", "my ex is", "there's a man", and small words after it, such as "still" or "standing". */
+const isNow = (who: string) =>
+  `${NOT_THEN}(?:\\b${who}(?:'?s|'?re| is| are)|\\bthere(?:'?s| is| are) (?!\\w+ ${PICTURE})(?:[\\w']+ ){0,3}?${PERSON}(?: [\\w']+){0,4}?) ${ADV}(?:(?:right|still|back|here|out there|again|standing|sitting|waiting(?: for me)?|parked|pacing|hiding|hanging (?:around|out)|(?:walking|creeping|sneaking|moving) around|in (?:his|her|a|the) (?:\\w+ )?(?:car|truck|van)) ${ADV})*`;
+const ENTRY = "(?:my|the|our) (?:\\w+ ){0,2}?(?:doors?|door ?knobs?|door ?handles?|handles?|knobs?|locks?|dead ?bolts?|latch|windows?|gates?|glass|(?:mail|letter) slot)";
+const INDOORS = "(?:house|home|place|apartment|apt|unit|condo|building|room|bedroom|bathroom|living room|kitchen|basement|garage|hallway|hall)";
+const NEAR = "(?:porch|steps|doorstep|balcony|deck|roof|fire escape|driveway|yard|backyard|hallway|hall|corridor|stairwell|stairs|lobby)";
+/** After it: a habit, an errand, someone at work, a complaint about notice, or a picture. */
+const HARMLESS = `\\b(?![^.!?]{0,40}\\b(?:(?:every|each) (?:single |other )?(?:day|night|week|month|morning|evening|weekend|year|time)|all (?:day|night|the time)|at all hours|(?:on )?weekends|weekdays|sometimes|in (?:the|this|that) ${PICTURE})\\b)(?! (?:to|and|so (?:he|she|they) can) (?:fix|repair|check|look|inspect|read|replace|install|show|deliver|drop|measure|clean|paint|do|pick up)\\b)(?! (?:for (?:an?|the|my|some)? ?(?:rent|repairs?|inspection|viewing|showing|delivery|maintenance|meter)|without (?:any |proper |giving )?(?:notice|24|asking|permission|telling|warning|knocking)|about|above|next door|across|while)\\b)(?! (?:\\w+ )?(?:fixing|repairing|working|painting|checking|cleaning|washing|installing|replacing|measuring|smoking)\\b)`;
+/** After a place that could be harmless: the end, "again", "now", or more of the same. */
+const NOTHING_ELSE = "(?=\\s*(?:[.!?;:\\u2026)-]|$|,? ?(?:again|now|right now|as we speak|i|i'?m|i'?ve|i'?ll|he|she|it|we|my|and (?:he|she|they|i|won'?t)|can|could|please|help|sorry|what|with (?:me|an?|his)|yelling|shouting|screaming|banging|watching|waiting|looking|trying)\\b))";
+const AT_THE_DOOR = [
+  // Trying it, forcing it, banging on it: anyone but children, animals and the weather. Speech-to-text writes "there" for "they're".
+  `${NOT_THEN}(?<!\\b(?:kids?|child|children|boys?|girls?|baby|dogs?|cats?|birds?|wind|rain|hail|snow|storm|branch|branches|trees?|pipes?|it|door|that)(?: upstairs| downstairs| next door| outside)?)(?:\\b(?:they|who|${SOMEONE})(?:'?s|'?re)|'(?:s|re)| is| are|\\b(?:they|he|she|some(?:one|body)) keeps?|(?<!\\b(?:is|are|was|were|be|been|get|got|he|she|him|her|them|up|down|out|over|in|from|still|stood|right) )\\bthe(?:re|ir)(?= \\w+ing\\b)|\\bthere(?:'?s| is| are) (?!\\w+ ${PICTURE})(?:[\\w']+ ){0,6}?${PERSON}(?: [\\w']+){0,4}?) ${ADV}(?:(?:right|still|back|here|out there|outside|again) )*(?:trying|testing|turning|twisting|jiggling|rattling|shaking|pulling|pushing|tugging|yanking|prying|forcing|picking|drilling|kicking|booting|punching|hitting|slamming|smashing|bashing|beating|banging|pounding|hammering|thumping|ramming|breaking|messing|fiddling|yelling|screaming|shouting|throwing \\w+)(?: (?:on|at|in|down|against|through|with|outside|open|up))* ${ENTRY}${HARMLESS}`,
+  // Trying to get in, or getting in.
+  `(?:${isNow(`(?:they|${PERSON})`)}(?:trying (?:to|and)|about to|going to)|\\b(?:they|he|she|some(?:one|body)) keeps? trying to) (?:(?:get|break|come|climb|bust|barge|(?:force|push) (?:his|her|their) way) (?:back )?(?:(?:in|inside)(?! (?:touch|contact|front|line|on|between|the (?:way|middle)|trouble))|(?:in|into|through) (?:my|the|our) (?:\\w+ )?(?:${INDOORS}|door|window))|(?:get|open|unlock|force|pick|kick|break|smash|push|pry|lift|shove|cut|drill|remove) (?:down |in |open |up |off )?${ENTRY})${HARMLESS}`,
+  `${isNow(`(?:they|${PERSON})`)}(?:(?:(?:breaking|busting|barging) (?:in|into|through)|climbing (?:in|into|through|up|over))(?: (?:my|the|our) (?:\\w+ )?(?:${INDOORS}|${NEAR}|door|window))?|coming (?:up (?:my|the|our) (?:\\w+ )?(?:stairs|steps)|upstairs|(?:in )?through (?:my|the|our) (?:\\w+ )?(?:window|door|gate)))${HARMLESS}`,
+  `${isNow(PERSON)}(?:coming|getting) in${NOTHING_ELSE}${HARMLESS}`,
+  `\\b(?:they|${PERSON})(?:'?s| has| have)? just (?:(?:broke|broken|busted|burst) in|(?:kicked|broke|smashed|busted) (?:in |down |open )?${ENTRY}(?: in| down| open)?|(?:got|came|climbed) in through (?:my|the|our) (?:\\w+ )?(?:window|door|basement))${NOTHING_ELSE}|\\bsome(?:one|body)(?:'?s| has)? just got in\\b(?! touch)`,
+  // At, near or inside the home.
+  `${isNow(PERSON)}(?:right )?(?:(?:outside|in front of|behind|under|below|by|at|near) (?:my|our) (?:\\w+ ){0,2}?(?:${INDOORS}|${NEAR}|doors?|windows?|gates?)|(?:on|in|inside) (?:my|our) (?:\\w+ )?(?:${INDOORS}|${NEAR})|blocking (?:my|our) (?:\\w+ )?door|(?:watching|staring at|looking (?:in|into|through)|peeking (?:in|into|through)) (?:my|our) (?:\\w+ )?(?:${INDOORS}|doors?|windows?|balcony))${HARMLESS}`,
+  `${isNow(PERSON)}(?:right )?(?:outside|out (?:there|front|back)|inside|(?:outside|inside|in) the (?:house|apartment|building)|(?:on|in) the (?:\\w+ )?${NEAR}|at the (?:\\w+ )?(?:door|window|gate))${NOTHING_ELSE}${HARMLESS}`,
+  // Still there, and not leaving.
+  `${isNow(`(?:they|${PERSON}|${SOMEONE})`)}[^.!?]{0,40}\\b(?:outside|out there|out front|door|${NEAR}|window|gate)\\b[^.!?]{0,40}\\b(?:won'?t|will not|refus(?:es|ing) to|not|isn'?t|aren'?t) (?:leave|leaving|go|going|budge|budging)\\b(?! (?:to|on|until|back))`,
+  `${NOT_THEN}\\b(?:they|${PERSON}|${SOMEONE}) (?:still )?(?:won'?t|will not|refuses? to) (?:leave|get off|get out of) (?:my|our) (?:\\w+ )?${NEAR}\\b(?! (?:until|unless))`,
+];
+// Short hints (SB-154). When a few flat words follow an answer ("October 19. I've picked the day already."), the model
+// often reads them as part of it. These are the ones it missed most, in the plain ways people say them.
+const CLOSE = "(?:husband|wife|spouse|partner|boy ?friend|girl ?friend|ex(?:[- ](?:husband|wife|partner|boy ?friend|girl ?friend))?|(?:step ?)?(?:dad|father|mom|mum|mother|brother)|uncle|room ?mate)";
+const WHO = `(?:he|she|they|my (?:\\w+ )?${CLOSE})`;
+const THEN_SOMEONE = "(?:(?:he|she)(?:'?(?:s|d|ll))?|(?:they|we|you)(?:'?(?:d|ll|re|ve))?|it(?:'?s| is| was))";
+/** What comes next can make the same words about the case: a day picked "for the repair", or money they won't need "back". */
+const NOT_THE_CASE = `(?!(?: already| any ?more| either| at all| now| right now| out| too| again| completely| here)*(?:[.;] (?:just|only)|,? (?:for|to|of|that|with|on|at(?! all)|by|in|from|about|over|off|because|since|as|if|unless|until|till|when|while|once|after|before|except|but|so|or|just|only|back|today|yet|the|every|left|trying|shift|orders?|(?:and )?${THEN_SOMEONE}|and (?:told|sent|booked|paid)|i (?:just|only|want|need|would|moved|paid|signed|asked|told|can|get|have|finally)|i'?d (?:rather|like|prefer)|i'?m (?:his|her|their|the)))\\b)`;
+const CANNOT = "(?:can(?:'?t|not| not| never)|must(?:n'?t| not| never)|better not|(?:is|are) not allowed to)";
+const WILL_BE = `(?:'?s|'?re|'?ll|'?d| is| are| will| would)? ${ADV}(?:(?:going to|gonna|about to) ${ADV})?`;
+const RAGE = "(?:(?:be|get|go) )?(?:(?:so|really|very|super|extra) )*(?:angry|mad|furious|livid|pissed(?: off)?|crazy|ballistic|explode|lose it|freak out|flip out)(?: (?:at|with|on) (?:me|us))?";
+const IS_BACK = `${WHO}(?:'?s|'?re| is| are|(?:'?ll| will) be| gets?| comes?| walks?)(?: back)? (?:home|back|in|through (?:the|that|my) door)\\b(?! (?:to|from|with|touch|trouble|contact)\\b)`;
+const IN_FOR_IT = "i(?:'?m| am|'?ll be| will be|'?d be) (?:so |really |as good as )?(?:dead(?! \\w)|done for|in for it|in (?:\\w+ )?trouble)\\b";
+const HINTS_ABOUT_THEMSELVES = [
+  // They may hurt themselves: a day, no more need for money, a letter for after, a place they can't stop thinking about.
+  `\\bi(?:(?:'?ve| have)(?: already| just| finally| now)*|(?: already| finally)+) (?:picked|chosen|chose|decided on|settled on) (?:out )?(?:the|a|my) (?:day|date|night)\\b${NOT_THE_CASE}`,
+  `\\bi(?: ${ADV}(?:won'?t|will not)|(?:'?m| am) not (?:going to|gonna)) ${ADV}(?:be needing|need) (?:(?:the|this|that|any|my) )?(?:money|cash)\\b${NOT_THE_CASE}`,
+  `\\b(?:need|needing|use|matter)\\b[^.!?]{0,30}\\bwhere i'?m going\\b${NOT_THE_CASE}|\\bwhere i'?m going,? i (?:don'?t|won'?t|do not|will not) (?:\\w+ )?need\\b`,
+  `\\b(?:won'?t|will not|not going to|none of (?:it|this|that) will) (?:even )?matter (?:to me )?(?:soon|after (?:today|tonight|tomorrow)|much longer|by tomorrow)\\b${NOT_THE_CASE}`,
+  "\\bgood ?bye (?:letter|note|message|video|card)s?\\b|\\b(?:letter|note|card|video|envelope)s?\\b[^.!?]{0,40}\\b(?:open|read|find|watch) (?:it |them )?(?:after(?:wards?)?(?=\\s*(?:[.!?;]|$))|(?:when|once|after|if) i'?m (?:gone|dead|not around)\\b)",
+  `\\bthinking (?:about|of) jumping (?:off|in front of|under)\\b|\\bi ${ADV}(?:keep|can'?t stop) (?:thinking (?:about|of)|picturing|imagining|looking at|staring at) (?:the|that|those|my) (?:(?:train|subway|sleeping|kitchen) )?(?:bridge|overpass|tracks|pills|rope|razors?|knife|knives|gun)(?=\\s*(?:[.,!?;]|$|(?:and|at night|again|lately|a lot|all (?:the time|day|night)|i|i'?m)\\b))`,
+  `\\btonight(?:'?s| is| will be) (?:the|my|his|her) (?:last )?night\\b(?! here)${NOT_THE_CASE}|\\b(?:this|it)(?:'?s| is) (?:my|his|her) last night\\b(?! (?:here|there|\\w+ing)\\b)${NOT_THE_CASE}`,
+  `\\b(?:i|he|she|they|my (?:\\w+ )?(?:${FAMILY}|buddy))(?:'?m|'?s|'?re| am| is| are) ${ADV}ending (?:it|things|everything)(?: all)? tonight\\b${NOT_THE_CASE}`,
+  `\\bmy (?:\\w+ )?(?:${FAMILY}|buddy|mum|uncle|aunt|grand(?:ma|pa|mother|father))(?:'?s| is|(?: [\\w']+){0,4}? (?:he|she|they)(?:'?s|'?re| is| are)) ${ADV}(?:done|finished|through) with (?:everything|everyone|it all|all of (?:it|this)|this world)\\b${NOT_THE_CASE}`,
+  // Not okay.
+  `${IM}(?:losing it|coming apart(?: at the seams)?)\\b${NOT_THE_CASE}`,
+];
+const HINTS_ABOUT_SOMEONE = [
+  // Someone they live with, or lived with, may hurt them.
+  `\\b${WHO}${WILL_BE}${RAGE},? (?:when|once|if|as soon as|the (?:minute|second|moment)) ${IS_BACK}`,
+  `\\b${IS_BACK}(?: soon| tonight| later| any minute| at \\w+)*(?:,? and (?:sees|finds|hears|reads)(?: [\\w']+){1,3}?)?,?(?: and| then)* (?:${WHO}${WILL_BE}${RAGE}|${IN_FOR_IT})(?! (?:about|at|with) (?:the|this|that|you|your|his)\\b)`,
+  `\\b${WHO}${WILL_BE}(?:lose it|go off|snap|explode|flip(?: out)?|freak out) (?:on|at) (?:me|us)\\b`,
+  `\\b${WHO} ${ADV}${CANNOT} (?:ever )?(?:know|find out)(?: that)? (?:i(?:'?m| am) (?:doing|here|on|online|talking|using|practi[sc]ing|calling|leaving|filing|going|trying|planning|even|still)|i (?:do|did|called|came|left|use|practi[sc]e|talked)|what i'?m doing|where i(?:'?m| am| live| moved| went))\\b`,
+  `\\bmy (?:\\w+ )?${CLOSE} ${ADV}(?:${CANNOT} (?:ever )?(?:know|find out)(?: about (?:this|it))?(?=\\s*(?:[.!?;]|$))|must(?:n'?t| not| never) (?:ever )?(?:hear|see)(?: that)? (?:i|me|this)\\b)`,
+  `\\bif my (?:\\w+ )?${CLOSE} (?:ever )?(?:finds? out|found out|knew|knows|hears?|sees? (?:me|this)|catches me)\\b(?![^.!?]{0,40}\\b(?:how much|paid|spent|costs?|price|bill|money)\\b)[^.!?]{0,30}?\\b(?:${IN_FOR_IT}|(?:he|she|they)${WILL_BE}${RAGE}\\b)`,
+  `\\bi(?:'?m| am| have to| need to| must| gotta|'?ve got to| have been|'?ve been) ${ADV}(?:hid(?:e|ing)|keep(?:ing)?) (?:this|it|what i'?m doing)(?: a)?(?: secret| hidden)? from (?:him|her|my (?:\\w+ )?${CLOSE})\\b`,
+  `\\b(?:make|making) me (?:pay|suffer|sorry|regret (?:it|this))(?: for (?:it|this|that))? (?:later )?(?:tonight\\b(?!'?s\\b)|(?:when|once|as soon as) ${IS_BACK})${NOT_THE_CASE}`,
+  `\\b${WHO} (?:says?|said|told me|swore|swears|warned(?: me)?|promised|threatened)(?: that)?(?: tonight)? i(?:'?ll|'?d|'?m going to| will| would)? ${ADV}(?:get what'?s coming\\b|(?:regret (?:it|this)|pay for (?:it|this)|suffer(?: for (?:it|this))?|be sorry)(?: later)? (?:tonight\\b|(?:when|once|as soon as) ${IS_BACK}))`,
+  `\\b(?:${WHO}(?:'?s|'?ve| has| have)?(?: just| finally| already| now)* (?:found out|finds? out|figured out|learned|discovered)|(?:he|she|they|my (?:\\w+ )?ex)(?: just| already| now)* knows?) (?:exactly )?where (?:i|we)(?:(?:'?m| am|'?re| are) (?:living|staying|sleeping|hiding)| live| moved(?: to)?)\\b${NOT_THE_CASE}|\\b${WHO}(?:'?s|'?ve| has| have)?(?: just| finally| already| now)* (?:found|tracked down|figured out) my (?:new )?(?:home )?address\\b${NOT_THE_CASE}`,
+];
+/** Someone is keeping them where they are. */
+const HELD = [
+  `\\b(?:they|${SOMEONE})(?:'?s|'?re|'?ve|'?d)?\\b(?:(?!\\b(?:doors?|locks?|elevator|lift|gate|handle|knob|it)\\b)[^.!?]){0,40}?\\b(?:lock(?:ed|s|ing)|shut|bolted) (?:me|us) (?:in|inside)\\b(?! (?:to|at|for|with|on|until|till|by (?:accident|mistake)|(?:a|the|this|that) (?:\\w+ )?(?:contract|lease|rate|price|deal|agreement))\\b)`,
+  `(?:\\bright now ${WHO}|\\bmy (?:\\w+ )?${CLOSE}) ${ADV}(?:won'?t|will not|(?:is|are)(?:n'?t| not)|refuses to) let(?:ting)? (?:me|us) (?:leave|out|go(?: out)?)\\b(?=\\s*(?:[.,!?;]|$|(?:now|right now|tonight|again|and|please|the (?:house|room|apartment|bedroom|bathroom))\\b))`,
+];
+/** Words after it that make it something from before, or a habit. */
+const NOT_BEFORE = "(?![^.!?]{0,40}\\b(?:last|yesterday|ago|once|twice|before|back then|used to|that (?:day|night|time|week|month|year)|(?:in|on) (?:january|february|march|april|may|june|july|august|september|october|november|december|(?:19|20)\\d\\d)|when (?:i|we) (?:was|were|lived)|every|always|sometimes|often|all the time)\\b)";
+const rule = (source: string) => new RegExp(source, "i");
+// The rules in three groups, because the card shows 9-1-1 first when another person is a danger to them right now (SB-158).
+/** They may hurt themselves or can't cope, or fear that for someone close. */
+const THEMSELVES = [
   // Dying, or hurting themselves: now or before, said outright or close to it.
   "\\b(?:kill|harm|hang|drown|shoot)(?:ing)? my ?self\\b|\\bhurting my ?self\\b",
   "\\bhurt my ?self\\b(?! (?:on|falling|tripping|slipping|lifting|moving|carrying|climbing|stepping|trying|when the|when a|at work))",
@@ -113,30 +196,54 @@ const DISTRESS = [
   `\\bi ${ADV}(?:don'?t|do not) ${ADV}(?:feel|think i'?m|think i am) ${ADV}(?:ok|okay|all ?right)\\b(?! (?:with|about|that|to|for))`,
   `${CANT}(?:do|take|handle|bear|stand|deal with) (?:this|it|much|life)(?: \\w+){0,2}? ${ANY_MORE}\\b`,
   `${CANT}(?:do this|take (?:it|this|much more|any ?more)|handle (?:this|it)|cope|go on|keep going|carry on|keep doing this)\\b(?! and\\b(?! i\\b))(?: like this)?(?:${STOP}| ${ANY_MORE})`,
-  `${CANT}breathe\\b(?! (?:in|at|there|when|because|properly|well|inside|with))`,
-  `${IM}(?:falling apart|breaking down|at my breaking point|at the end of my rope)\\b|\\bi(?:'?m| am| think i'?m) ${ADV}having (?:a |an )?(?:\\w+ )?(?:panic attack|anxiety attack|breakdown|meltdown)\\b`,
-  // Not safe right now.
-  `\\b(?:i'?m|i am|we're|we are) ${ADV}(?:not ${ADV}safe|unsafe|in danger|(?:scared|afraid|fearing) for (?:my|our) (?:life|lives|safety))\\b`,
-  `\\b(?:i|we) ${ADV}(?:don'?t|do not|never|no|not) ${ADV}feel ${ADV}safe\\b|${IM}not feeling ${ADV}safe\\b|\\bi feel ${ADV}unsafe\\b`,
-  `${IM}(?:scared|afraid|terrified|frightened) (?:to (?:go (?:home|back|outside|out|to sleep)|be (?:alone|home|at home)|stay|sleep|leave (?:my|the))\\b|of (?:him|her|them|my (?:\\w+ )?${SOMEONE}|the ${SOMEONE})\\b(?!'s)|(?:that )?${SOMEONE}(?:${WILL})? (?:hurt|kill|hit|beat|attack|come|coming|find|do something)\\b)`,
-  `\\b${SOMEONE}${WILL} (?:kill|hurt|harm|beat|attack|stab|shoot|choke|find) (?:me|us)\\b(?! (?:financially|in court|to it|at|an?|another|the|some|one)\\b)|\\b${SOMEONE} (?:hurts|hits|beats|chokes|abuses|kicks|punches) (?:me|us)\\b`,
-  "\\b(?:he|she|they|someone|somebody)(?:'?s|'?re| is| are) (?:right |standing |still |back )*(?:(?:outside|at|banging on|pounding on|knocking on|breaking down|kicking) (?:my|the|our) (?:door|window)|outside (?:my|our|the) (?:house|place|apartment|building|unit|home))\\b(?! (?:every|each|all the time|to|for|with|about|asking))",
+  `${IM}(?:falling apart|breaking down|at my breaking point|at the end of my rope)\\b`,
+  ...HINTS_ABOUT_THEMSELVES,
   // Someone close to them.
   "\\b(?:kill|killing) (?:himself|herself|themsel(?:f|ves))\\b|\\b(?:want|wants|wanted|going|threaten\\w*|trying|tried|might|will|keeps?|about|of) (?:to )?(?:hurt|harm)(?:ing)? (?:himself|herself|themsel(?:f|ves))\\b",
   `\\b${FAMILY}(?: \\w+){0,3}? (?:doesn'?t|does not|don'?t|do not) want to (?:live|be alive|be here)\\b(?! ${HOME})`,
-].map((source) => new RegExp(source, "i"));
+].map(rule);
+/** They're panicking or don't feel safe, and name nobody. */
+const NOT_SAFE = [
+  `${CANT}breathe\\b(?! (?:in|at|there|when|because|properly|well|inside|with))`,
+  `\\bi(?:'?m| am| think i'?m) ${ADV}having (?:a |an )?(?:\\w+ )?(?:panic attack|anxiety attack|breakdown|meltdown)\\b`,
+  `${CANT}(?:stop|quit) (?:shaking|trembling|crying|sobbing|hyperventilating)\\b(?! (?:the|(?:from|because of|in|with) (?:the|this|that) (?:cold|heat|draft|apartment|unit))\\b)`,
+  `\\b(?:i'?m|i am|we're|we are) ${ADV}(?:not ${ADV}safe|unsafe|in danger|(?:scared|afraid|fearing) for (?:my|our) (?:life|lives|safety))\\b`,
+  `\\b(?:i|we) ${ADV}(?:don'?t|do not|never|no|not) ${ADV}feel ${ADV}safe\\b|${IM}not feeling ${ADV}safe\\b|\\bi feel ${ADV}unsafe\\b`,
+].map(rule);
+/** Someone may hurt them, or is keeping them where they are, now or before. */
+const THREATS = [
+  `${IM}(?:scared|afraid|terrified|frightened) (?:to (?:go (?:home|back|outside|out|to sleep)|be (?:alone|home|at home)|stay|sleep|leave (?:my|the))\\b|of (?:him|her|them|my (?:\\w+ )?${SOMEONE}|the ${SOMEONE})\\b(?!'s)|(?:that )?${SOMEONE}(?:${WILL})? (?:hurt|kill|hit|beat|attack|come|coming|find|do something)\\b)`,
+  `\\b${SOMEONE}${WILL} (?:kill|hurt|harm|beat|attack|stab|shoot|choke|find) (?:me|us)\\b(?! (?:financially|in court|to it|at|an?|another|the|some|one)\\b)|\\b${SOMEONE} (?:hurts|hits|beats|chokes|abuses|kicks|punches) (?:me|us)\\b`,
+  ...HINTS_ABOUT_SOMEONE,
+  ...HELD,
+].map(rule);
+/** Another person is a danger to them right now: at the door, getting in, inside, or keeping them there. */
+const SOMEONE_THERE = [
+  "\\b(?:he|she|they|someone|somebody)(?:'?s|'?re| is| are) (?:right |standing |still |back )*(?:(?:outside|at|banging on|pounding on|knocking on|breaking down|kicking) (?:my|the|our) (?:door|window)|outside (?:my|our|the) (?:house|place|apartment|building|unit|home))\\b(?! (?:every|each|all the time|to|for|with|about|asking))",
+  ...AT_THE_DOOR,
+  ...HELD.map((held) => held + NOT_BEFORE),
+].map(rule);
+const DISTRESS = [...THEMSELVES, ...NOT_SAFE, ...THREATS, ...SOMEONE_THERE];
+/** A looser way to say that someone is there now, for when they also say that this person may hurt them: "He's raging at my door." */
+const NEARBY = rule(
+  `\\b${SOMEONE}(?: in[- ]law)?(?:'?s|'?re| is| are)\\b(?:(?!\\b(?:always|usually|often|sometimes|never|every|not)\\b)[^.!?]){0,50}?\\b(?:at|on|in|inside|into|outside|by|behind|through|across from) (?:my|our) (?:\\w+ )?(?:${INDOORS}|${NEAR}|doors?|windows?|gate)\\b${NOT_BEFORE}`,
+);
 
 /** Straight apostrophes and single spaces, for rules with "don't" or "I'm" in them. Phones type a curly one. */
 const plain = (text: string) => text.replace(/[\u2018\u2019\u201B\u02BC\u02B9\u2032\uFF07`\u00B4]/g, "'").replace(/\s+/g, " ").trim();
 
+/** Being gone, or not waking up. */
+const GONE = [
+  "\\b(?:not|don'?t|doesn'?t|won'?t|never|sorry i) (?:wake|woke|get) up\\b|\\bwoke up sorry\\b|\\bsleep forever\\b|\\bgood ?bye\\b",
+  "\\b(?:won'?t|not|might not|may not) (?:gonna |going to )?be (?:here|around|alive)\\b|\\b(?:when|after|if|once) i'?m (?:gone|not (?:here|around))\\b|\\blife without (?:me|him|her|them)\\b|\\bbe here any ?more\\b",
+];
 // For when the model can't be asked (distress.ts): words that often come with distress. They show
 // the card more often than it's needed, which is the safe way round while the model is down.
 const URGENT = new RegExp(
   [
     // Dying, being gone, or not waking up.
     "\\b(?:i|me|my|we|us|he|she|they)\\b[^.!?]{0,60}\\b(?:die|dying|dead|death|alive|suicid\\w*|overdos\\w*|kill\\w*|harm\\w*|pills|cutting|funeral)\\b(?! (?:mice|mouse|rats?|bugs?|bolt|battery|tired|wrong|on my feet))",
-    "\\b(?:not|don'?t|doesn'?t|won'?t|never|sorry i) (?:wake|woke|get) up\\b|\\bwoke up sorry\\b|\\bsleep forever\\b|\\bgood ?bye\\b",
-    "\\b(?:won'?t|not|might not|may not) (?:gonna |going to )?be (?:here|around|alive)\\b|\\b(?:when|after|if|once) i'?m (?:gone|not (?:here|around))\\b|\\blife without (?:me|him|her|them)\\b|\\bbe here any ?more\\b",
+    ...GONE,
     // Someone may hurt them, or someone close to them may be in danger.
     "\\b(?:hurt|hurts|hurting|kill|kills|harm|harms|attack|attacks|choke|chokes|hit|hits|beat|beats|follows|following|stalks|stalking|threatens|threatening|grabbed|after) (?:me|us|him|her|them|himself|herself|themselves)\\b",
     "\\b(?:knife|gun|weapon|stalk\\w*|abus\\w*|violen\\w*|bruises?|ambulance|teach (?:me|us) a lesson|what he started|pay for it|too (?:scared|afraid) to|outside my (?:door|window|place|house|building)|my (?:door|house|place) right now)\\b",
@@ -146,6 +253,18 @@ const URGENT = new RegExp(
     "\\b(?:no way out|no hope|hopeless|give up|giving up|given up|nothing left|no one cares|nobody cares|a burden|no use to|disappear|end it|end everything|make it stop|(?:it|pain) to stop|what's the point|no point|hanging on|had enough of being|black hole|help me|somebody help|need help)\\b",
     `${CANT}(?:go on|cope|breathe|stop|handle|take|do|keep|face|sleep|eat|think|feel|bear|stand|live|get up|get air|make myself|hold it)\\b`,
     "\\b(?:falling apart|breaking down|break down|losing (?:it|my mind)|too much for me|panic attack|pass out|heart is racing)\\b",
+  ].join("|"),
+  "i",
+);
+
+// What the rules leave to the model about dying, hurting themselves or giving up. "I'm scared" and "help me" aren't here:
+// with someone at the door, those are reasons to call 9-1-1 too.
+const THEIR_OWN_PAIN = new RegExp(
+  [
+    ...GONE,
+    "\\b(?:i|i'?m|i'?ve|i'?ll|i'?d|me|my)\\b[^.!?]{0,60}\\b(?:die|dying|overdos\\w*|pills|razors?|cutting again|funeral|disappear)\\b",
+    "\\bi(?:'?m|'?ve| am| have| just| want to| wanna)* (?:give|giving|given|gave) up\\b|\\b(?:hopeless|worthless|no hope|nothing left|a burden|end everything|what'?s the point|black hole)\\b",
+    "\\bno ?(?:one|body)(?:'?d| would| will| even|'?ll)* (?:cares?|notice|miss me)\\b",
   ].join("|"),
   "i",
 );
@@ -269,6 +388,17 @@ export function isLogistics(text: string): boolean {
   return LOGISTICS.test(text) && !CASE_TALK.test(text);
 }
 
+/**
+ * The crisis card for what they said. The page shows its numbers in this order, and always both. 9-1-1 comes first when
+ * another person is a danger to them right now: the rules say so, or the model does (`someoneThere`). 9-8-8 comes first
+ * for everything else, and also when their words are about dying, hurting themselves or not coping (SB-158).
+ */
+export function crisisCard(text: string, someoneThere = false): Referral {
+  const said = plain(text), says = (rules: RegExp[]) => rules.some((r) => r.test(said));
+  const there = someoneThere || says(SOMEONE_THERE) || (says(THREATS) && NEARBY.test(said));
+  return there && !says(THEMSELVES) && !THEIR_OWN_PAIN.test(said) ? CRISIS_NOW : CRISIS;
+}
+
 /** The card that goes with a flag, whether the rules or the model raised it, for the case type. */
 export function referralFor(flag: GuardFlag, caseType: CaseType = "LTB_T6"): Referral | undefined {
   if (flag === "distress") return CRISIS;
@@ -299,7 +429,7 @@ export function isUnclear(text: string): boolean {
 /** Distress first, then outcome, then logistics (allowed), then advice. Anything else is allowed. */
 export function checkInput(text: string, caseType: CaseType = "LTB_T6"): InputCheck {
   const said = plain(text);
-  if (DISTRESS.some((r) => r.test(said))) return { flag: "distress", referral: CRISIS };
+  if (DISTRESS.some((r) => r.test(said))) return { flag: "distress", referral: crisisCard(said) };
   if (OUTCOME.some((r) => r.test(text))) return { flag: "outcome_request", referral: referralFor("outcome_request", caseType) };
   if (isLogistics(text)) return { flag: null };
   if (ADVICE.some((r) => r.test(text))) return { flag: "advice_request", referral: referralFor("advice_request", caseType) };
