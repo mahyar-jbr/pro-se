@@ -8,9 +8,17 @@ The case lock enforces five rounds per guest token, including simultaneous openi
 
 Signed-in mutations use D79 JWT verification and D77 proof authorization in the invoker RPCs. Guest operations use the branch-scoped SigV4 role and check digest, case ownership and expiry in PostgreSQL. Neither route returns scores, metrics IDs or storage internals.
 
+## A start that's sent again (SB-180)
+
+A start can take longer than the browser waits, and its round is saved all the same. So the same start, sent again, gets the round it already opened, with the same answer. It's the same start when the case, the mode, the phase and every first line are the same, and the round is less than two minutes old, still open and has no answer in it. Any other start opens a new round.
+
+- `start_hearing_round` looks for that round after it has locked the case and checked the timeline, so two starts at the same moment open one round. It looks before it counts, so the round counts once, and a guest's fifth round can still come back.
+- An edit of the timeline matters only if it changes a first line. A round keeps no facts: each turn reads the case as it is then.
+- The function works with the API from before this change, and the new API works with the function from before it, so either can go first. To go back, run the function as `20261223025020_keep_event_order_and_refuse_closing_rounds.sql` has it.
+
 ## Verification
 
-Run the API suite for Hono transport and AI-input checks. The native suite creates local Data API fixture roles, applies all checked-out migrations and checks locks, quotas, question IDs, ownership, proofs, idempotency and rollback. Use a disposable PostgreSQL 17 Unix socket, with the `pg` driver installed outside the repository.
+Run the API suite for Hono transport and AI-input checks. The native suite creates local Data API fixture roles, applies all checked-out migrations and checks locks, quotas, question IDs, ownership, proofs, idempotency and rollback. It also starts rounds on the API's own routes, so run `npm ci` in `api` and `ai` first. Use a disposable PostgreSQL 17 Unix socket, with the `pg` driver installed outside the repository.
 
 ```sh
 sb31_scratch=$(mktemp -d /tmp/shadowbox-sb31.XXXXXX)

@@ -62,7 +62,7 @@ export function registerHearingRoutes(app: Hono, env: AppEnv, access: ReturnType
         }, true),
       };
       const result = path === "/rounds"
-        ? await openHearing(store, ai, body, identity.kind === "guest")
+        ? await openHearing(store, ai, body)
         : await takeHearingTurn(store, ai, body);
       return c.json(result.body, result.status);
     });

@@ -122,6 +122,20 @@ describe("Hono hearing routes", () => {
     }
   });
 
+  it("lets the database say when a guest's rounds are used up, because it can give back the one they just started", async () => {
+    const full: CaseRes = { ...snapshot, rounds: Array.from({ length: LIMITS.roundsPerGuestToken }, () => ({ id, startedAt: "2026-12-24T15:00:00Z" })) };
+    const round = { ...step, roundId: id, replies: [{ ...step.replies[0], seq: 1 }] };
+    for (const [answer, status, body] of [
+      [{ status: "saved", response: round }, 200, round], [{ status: "guest_limit" }, 429, rateLimited],
+    ] as const) {
+      const send = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json(full)).mockResolvedValueOnce(Response.json(answer));
+      const response = await createApp({ ...env, fetch: send }, undefined, hearingAi()).request("/rounds", post({ caseId: id, mode: "typed" }),
+        { requestContext: { http: { sourceIp } } });
+      expect(response.status).toBe(status);
+      expect(await response.json()).toEqual(body);
+    }
+  });
+
   it.each([
     ["SMALL_CLAIMS", "SC-25-00012345-0000", "This is a Small Claims Court trial. Who is here for the plaintiff?"],
     ["SMALL_CLAIMS", "SC-04-64542-86", "This is a Small Claims Court trial. Who is here for the plaintiff?"],
