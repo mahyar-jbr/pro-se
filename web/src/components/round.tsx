@@ -704,6 +704,17 @@ export function AnswerDock(props: {
   );
 }
 
+/** What's left of the dock once your last answer is in: Skip, past the round's last words to its score. */
+export function LastDock({ onSkip, skipRef }: { onSkip: () => void; skipRef?: Ref<HTMLButtonElement> }) {
+  return (
+    <div className="sb-dock sb-dock--last">
+      <Button ref={skipRef} variant="secondary" size="lg" className="sb-dock__body" icon={<SkipForward className="sb-icon" />} onClick={onSkip}>
+        Skip
+      </Button>
+    </div>
+  );
+}
+
 /**
  * A laptop's left page during a round: the hearing day, the checked timeline and the exhibits,
  * to glance at while answering, as the open binder shows them. It follows the record in reading

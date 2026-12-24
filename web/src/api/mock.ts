@@ -108,9 +108,12 @@ const MOCK_PDF =
       "5 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF",
   );
 
-/** Mock scoring: simple delivery-only rules, never the merits. The real scorer lives in ai/. */
-export function mockScore(texts: string[], metricsId: string): ScoreRes {
-  const share = (hits: number, of: number) => (of === 0 ? 25 : Math.round((25 * hits) / of));
+/**
+ * Mock scoring: simple delivery-only rules, never the merits. The real scorer lives in ai/.
+ * `early`: the round ended before your side was over, so a check with nothing to look at gives 0.
+ */
+export function mockScore(texts: string[], metricsId: string, early = false): ScoreRes {
+  const share = (hits: number, of: number) => (of > 0 ? Math.round((25 * hits) / of) : early ? 0 : 25);
   // Dates count over answers that mention something happening (an introduction isn't one).
   const events = texts.filter((t) => EVENT_WORDS.test(t) || MONTHS.test(t));
   const dated = events.filter((t) => MONTHS.test(t)).length;
@@ -428,7 +431,12 @@ export function createMockFetch({ delayMs = 400, deleteWaitMs = 6 * 60_000 }: Mo
       return step(round, [{ speaker: "adjudicator", text: "Please give your closing statement.", questionId: "sc.closing.plaintiff" }], { phase: "closing", next: answer }, roundId);
     }
     round.done = true;
-    return step(round, [{ speaker: "adjudicator", text: "Thank you. That's the end of this practice round." }], { phase: "closing", next: null, roundDone: true }, roundId);
+    return step(
+      round,
+      [{ speaker: "adjudicator", text: "Thank you both. In a real trial, the judge may decide right away or later, in writing. That's the end of this practice round.", questionId: "sc.closing.end" }],
+      { phase: "closing", next: null, roundDone: true },
+      roundId,
+    );
   }
 
   function takeTurn(req: TurnReq): Response {
@@ -464,7 +472,15 @@ export function createMockFetch({ delayMs = 400, deleteWaitMs = 6 * 60_000 }: Mo
       );
     } else if (round.userTurns >= 5) {
       round.done = true;
-      res = step(round, [{ speaker: "adjudicator", text: "Thank you. That's the end of this practice round." }], { phase: "closing", next: null, roundDone: true }, req.roundId);
+      res = step(
+        round,
+        [
+          { speaker: "other_side", text: "In closing, we responded when we were told about the problem, and we ask the Board to take that into account.", questionId: "t6.closing.landlord" },
+          { speaker: "adjudicator", text: "Thank you both. In a real hearing, the Board usually sends a written decision afterward. That's the end of this practice round.", questionId: "t6.closing.end" },
+        ],
+        { phase: "closing", next: null, roundDone: true },
+        req.roundId,
+      );
     } else {
       res = step(round, [{ speaker: "adjudicator", text: "When did you first tell the landlord about the problem, and how?", questionId: "t6.applicant.told_landlord" }], { next: { turn: round.userTurns === 1 ? "opening" : "answer", timeLimitSec: round.userTurns === 1 ? TIME_LIMITS_SEC.opening : TIME_LIMITS_SEC.answer } }, req.roundId);
     }
@@ -558,7 +574,7 @@ export function createMockFetch({ delayMs = 400, deleteWaitMs = 6 * 60_000 }: Mo
       const round = rounds.get((body as ScoreReq).roundId);
       if (!round) return fail(404, "not_found", "We couldn't find that round.");
       round.done = true; // scoring ends an open round
-      round.score ??= mockScore(round.texts, crypto.randomUUID());
+      round.score ??= mockScore(round.texts, crypto.randomUUID(), round.userTurns < 2); // your side is two answers here
       // A round of your own case keeps its score on the case, as the sample's do
       const saved = ownCases.get(round.caseId)?.rounds.find((r) => r.id === (body as ScoreReq).roundId);
       if (saved) Object.assign(saved, { clarity: round.score.clarity, checks: round.score.checks });

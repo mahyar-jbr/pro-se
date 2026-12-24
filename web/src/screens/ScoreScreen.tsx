@@ -16,7 +16,8 @@ import { useLocation, useNavigate, useNavigationType, useParams } from "react-ro
 import { Download, Mic } from "lucide-react";
 import type { Phase, ScoreRes } from "../../../api/contract";
 import { GUEST_NOTE } from "../../../api/contract";
-import { ApiRequestError, MESSAGES, api, loadGuest } from "../api/client";
+import { ApiRequestError, MESSAGES, loadGuest } from "../api/client";
+import { scoreOf } from "../api/score";
 import { useCase } from "../api/useCase";
 import { savedMode } from "../components/BeforeRound";
 import { Button, ButtonLink } from "../components/Button";
@@ -58,7 +59,7 @@ export function ScoreScreen() {
   useEffect(() => {
     let live = true;
     const request = inFlight.current?.roundId === roundId ? inFlight.current : {
-      roundId, score: api("POST /score", { body: { roundId } }),
+      roundId, score: scoreOf(roundId),
     };
     inFlight.current = request;
     request.score
@@ -202,6 +203,10 @@ export function ScoreScreen() {
           {ready && (
             <ClarityCard score={ready} titleId={titleId} round={round} previous={previous} firstRound={firstRound} stage={reveal ? stage : undefined} />
           )}
+          {/* With the score, because a check that had nothing to look at in a short round gives nothing */}
+          {notReached.length > 0 && score.status !== "error" && (
+            <p className="between__short between__later">Not reached this round: {notReached.map((p) => p.label).join(", ")}.</p>
+          )}
           {wide && roundList}
           {wide && (
             <span className="sb-rings between__rings" aria-hidden="true">
@@ -220,7 +225,6 @@ export function ScoreScreen() {
               <ClarityNotes score={ready} round={round} exhibits={exhibits} />
             </div>
           )}
-          {notReached.length > 0 && <p className="between__note between__later">Not reached this round: {notReached.map((p) => p.label).join(", ")}.</p>}
           {!wide && roundList}
           {wide && <div className="between__actions">{actions}</div>}
           {ready && (

@@ -1,12 +1,14 @@
 /**
  * The practice round: the hearing table and the part track on the cover, the record on the page,
  * and the answer dock (voice or typed). The guard's help and crisis cards arrive in the record.
- * A round that ends goes to Between rounds, which scores it.
+ * After your last answer the round's last words are said, or shown for as long as they take to read,
+ * and then it goes on to Between rounds, whose score has been worked out meanwhile.
  */
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type Ref } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import type { AiSpeaker, NextTurnInfo, Phase, Referral, RoundStepRes, Turn } from "../../../api/contract";
 import { ApiRequestError, MESSAGES, api } from "../api/client";
+import { askForScore } from "../api/score";
 import { useCase } from "../api/useCase";
 import { Ellipsis, FileText, MessageSquare, Pause, Phone, RotateCcw } from "lucide-react";
 import { BackGuard } from "../components/BackGuard";
@@ -15,7 +17,7 @@ import { type AnswerMode, type RoundLabel, savedMode } from "../components/Befor
 import { Button, ButtonAnchor, ButtonLink, IconButton } from "../components/Button";
 import { ExhibitItem, ExhibitList, ViewExhibit, exhibitLook, usableExhibits } from "../components/casebits";
 import { AppBar, Masthead } from "../components/frame";
-import { AnswerDock, CasePage, HearingRoom, PhaseTrack, Transcript, Turn as TurnEntry, type NewLines, type RoomMood } from "../components/round";
+import { AnswerDock, CasePage, HearingRoom, LastDock, PhaseTrack, Transcript, Turn as TurnEntry, type NewLines, type RoomMood } from "../components/round";
 import type { MouthSource } from "../components/cast";
 import { castFaces, castLines, type CastLine } from "../lib/cast";
 import { useOneTap } from "../components/useOneTap";
@@ -78,10 +80,11 @@ function underBar(log: HTMLElement | null) {
 
 /**
  * What you answer with, the mic or the box you type in, where the answer box isn't pinned: with large
- * text on a small phone it goes on after the record. Null where it's pinned, or a row of its own on a laptop.
+ * text on a small phone it goes on after the record. After your last answer it's Skip. Null where the
+ * box is pinned, or a row of its own on a laptop.
  */
 function looseAnswer(log: HTMLElement | null, dock: HTMLElement | null) {
-  return dock && !recordPage(log) && getComputedStyle(dock).position === "static" ? dock.querySelector("textarea, .sb-mic") : null;
+  return dock && !recordPage(log) && getComputedStyle(dock).position === "static" ? dock.querySelector("textarea, .sb-mic, .sb-dock--last button") : null;
 }
 
 /**
@@ -101,6 +104,8 @@ const WORDS_SHOW = 24;
 /** Each entry in the record, with when it started in the round. An AI line also says what kind of line it is, for the cast. */
 type Item = ({ key: string; turn: Turn; cast?: CastLine } | { key: string; referral: Referral }) & { at?: number };
 type Spoken = { key: string; turn: Turn };
+/** Where AI lines are from: their round, and the answer they came after. */
+type Source = { roundId: string; clientTurnId?: string };
 
 /** The line you have to answer: the newest of theirs. A pause for distress asks nothing, so after one it's still the line before it. */
 function questionIn(items: Item[]) {
@@ -120,10 +125,13 @@ function hasAnswer(items: Item[]) {
   return yours > items.filter((it) => "referral" in it && it.referral.kind === "crisis").length;
 }
 
-type Status = "failed" | "starting" | "active" | "sending" | "paused" | "conflict" | "ended" | "done";
+/** `closing`: your last answer is in, and the round's last words are being said. */
+type Status = "failed" | "starting" | "active" | "sending" | "closing" | "paused" | "conflict" | "ended" | "done";
 type Problem = { message: string; canRetry: boolean };
 
 const NO_ANSWER: Answer = { text: "", openMs: 0 };
+/** From the round's last word to its score: a breath. */
+const BREATH_MS = 1200;
 /** The longest speaking time the server takes: 15 minutes, far past any answer's time limit. */
 const MAX_SPOKEN_MS = 900_000;
 /** The longest answer the server takes, in characters: about 700 words, or nearly five minutes of talking. */
@@ -141,7 +149,9 @@ export function Rehearsal() {
   const [progress, setProgress] = useState<Exclude<Status, "paused">>("starting");
   // Kept apart from the rest, so an answer on its way is still on its way after a pause
   const [paused, setPaused] = useState(false);
-  const status: Status = paused && (progress === "active" || progress === "sending") ? "paused" : progress;
+  const inRound = progress === "active" || progress === "sending" || progress === "closing";
+  const status: Status = paused && inRound ? "paused" : progress;
+  const live = inRound && !paused;
   // The room as the round begins: low and empty, then lit, then everyone settles (null once it's up)
   const [arrival, setArrival] = useState<"dim" | "lit" | "settle" | null>("dim");
   const openedAt = useRef(nowMs());
@@ -168,6 +178,8 @@ export function Rehearsal() {
     if (conflict) conflictRef.current?.focus();
   }, [conflict]);
 
+  const scorePath = (id: string) => `/cases/${caseId}/rounds/${id}`;
+
   /**
    * A finished round goes to Between rounds, which scores it. A round with no answers has
    * nothing to score, so it stays here and says so.
@@ -175,8 +187,9 @@ export function Rehearsal() {
   function finish(id: string | null, answered: boolean, endedAt?: Phase) {
     if (!id || !answered) return;
     markMove("forward");
-    navigate(`/cases/${caseId}/rounds/${id}`, { replace: true, state: { endedAt, fresh: true }, viewTransition: true });
+    navigate(scorePath(id), { replace: true, state: { endedAt, fresh: true }, viewTransition: true });
   }
+
   // ---- Voice ----------------------------------------------------------------
   const voiceIn = canListen();
   // The mic is blocked only when it failed (refused, missing). Choosing to type keeps "Use the mic" there.
@@ -205,6 +218,7 @@ export function Rehearsal() {
   const listenerRef = useRef<Listener | null>(null);
   const rereading = useRef(false); // you've scrolled back up the record
   const micRef = useRef<HTMLButtonElement>(null);
+  const skipRef = useRef<HTMLButtonElement>(null); // there only once your last answer is in
   // The device's own voices: not looked for yet, none (null), or the two picked
   const voicesRef = useRef<Record<AiSpeaker, Voicing> | null | undefined>(undefined);
   const [deviceVoices, setDeviceVoices] = useState<Record<AiSpeaker, Voicing> | null | undefined>(undefined);
@@ -215,6 +229,11 @@ export function Rehearsal() {
   const pausedRef = useRef(false);
   const unread = useRef<(() => void) | null>(null);
   const impatientDone = useRef(false);
+  // The lines still to be said, from the one being said now
+  const unsaid = useRef<Spoken[]>([]);
+  // Once your last answer is in: where its lines are from, and whether they've all been said
+  const lastWords = useRef<Source | null>(null);
+  const [lastSaid, setLastSaid] = useState(false);
   const readAloudRef = useRef(readAloud);
   useEffect(() => {
     readAloudRef.current = readAloud;
@@ -269,7 +288,7 @@ export function Rehearsal() {
    * voice. With replies muted, or nothing to read them aloud, the mouths alone say each line and
    * the dock is ready at once. A newer run (or Skip) cancels the rest.
    */
-  async function speakReplies(replies: Spoken[], round: { roundId: string; clientTurnId?: string }) {
+  async function speakReplies(replies: Spoken[], round: Source) {
     if (replies.length === 0) return;
     const run = ++speechRun.current;
     if (!readAloudRef.current) return mouthReplies(replies, run);
@@ -281,6 +300,7 @@ export function Rehearsal() {
       : [];
     for (const [i, r] of replies.entries()) {
       if (speechRun.current !== run) return;
+      unsaid.current = replies.slice(i);
       setSpeakingKey(r.key);
       setMouth(null);
       const buffer = await (prepared[i] ?? null);
@@ -308,23 +328,37 @@ export function Rehearsal() {
       if (!spoken) voicesRef.current = null; // stuck: the rest of the round doesn't wait on it
     }
     if (speechRun.current === run) {
+      unsaid.current = [];
       setSpeakingKey(null);
       setMouth(null);
     }
   }
 
-  /** Without sound, the mouths say each line in turn (up to 8 seconds each), so it's clear who is talking. Nothing waits on them. */
+  /**
+   * Without sound, the mouths say each line in turn (up to 8 seconds each), so it's clear who is
+   * talking. Nothing waits on them, but the round's last words: those get all the time it takes to say
+   * them, which is time to read them.
+   */
   async function mouthReplies(replies: Spoken[], run: number) {
-    for (const r of replies) {
+    const whole = lastWords.current !== null;
+    for (const [i, r] of replies.entries()) {
       if (speechRun.current !== run) return;
+      unsaid.current = replies.slice(i);
       setMouthing(r.key);
-      setMouth({ kind: "letters", text: r.turn.text });
-      await new Promise((done) => window.setTimeout(done, lettersMs(r.turn.text, LETTERS_MAX_MS)));
+      setMouth({ kind: "letters", text: r.turn.text, whole });
+      await new Promise((done) => window.setTimeout(done, lettersMs(r.turn.text, whole ? Infinity : LETTERS_MAX_MS)));
     }
     if (speechRun.current === run) {
+      unsaid.current = [];
       setMouthing(null);
       setMouth(null);
     }
+  }
+
+  /** Says the round's last words, or what a pause left of them. Once they're all said, the score opens by itself. */
+  async function sayLastWords(from: Source) {
+    await speakReplies(unsaid.current, from);
+    if (unsaid.current.length === 0) setLastSaid(true);
   }
 
   function skipSpeech() {
@@ -347,7 +381,9 @@ export function Rehearsal() {
     } catch {
       // storage off: the switch still works for this visit
     }
-    if (!on) skipSpeech();
+    const last = lastWords.current;
+    if (!on || last) skipSpeech();
+    if (last) void sayLastWords(last); // no reply comes after these, so they go on from here, aloud or not
   }
 
   /** A new line of yours in the record. */
@@ -452,31 +488,31 @@ export function Rehearsal() {
     pauseRef.current = pause;
   });
   useEffect(() => {
-    if (status !== "active" && status !== "sending") return;
+    if (!live) return;
     const onHide = () => {
       if (document.visibilityState === "hidden") pauseRef.current();
     };
     document.addEventListener("visibilitychange", onHide);
     return () => document.removeEventListener("visibilitychange", onHide);
-  }, [status]);
+  }, [live]);
 
   // The screen stays on for the length of a round, so it doesn't lock in the middle of an answer.
   useEffect(() => {
-    if (status !== "active" && status !== "sending") return;
+    if (!live) return;
     let lock: WakeLockSentinel | null = null;
-    let live = true;
+    let wanted = true;
     void navigator.wakeLock
       ?.request("screen")
       .then((l) => {
-        if (live) lock = l;
+        if (wanted) lock = l;
         else void l.release();
       })
       .catch(() => {});
     return () => {
-      live = false;
+      wanted = false;
       void lock?.release();
     };
-  }, [status]);
+  }, [live]);
 
   const wide = useWide();
   const oneTap = useOneTap();
@@ -488,7 +524,7 @@ export function Rehearsal() {
   const logRef = useRef<HTMLDivElement>(null);
   const questionRef = useRef<HTMLDivElement>(null);
   const dockRef = useRef<HTMLFormElement>(null);
-  const [focusTarget, setFocusTarget] = useState<"answer" | "problem" | "crisis" | "end" | null>(null);
+  const [focusTarget, setFocusTarget] = useState<"answer" | "problem" | "crisis" | "end" | "skip" | null>(null);
 
   // On a laptop the round fills the window, so it opens at the top whatever the last screen's scroll was.
   useLayoutEffect(() => {
@@ -530,8 +566,9 @@ export function Rehearsal() {
     const page = recordPage(log);
     const loose = looseAnswer(log, dockRef.current);
     const card = last.matches(".sb-notice--help, .sb-notice--crisis");
-    // Only the voice dock has the mic: someone typing can answer while the reply is still being read
-    const read = (page || loose) && micRef.current ? log.querySelector(".sb-turn--speaking") : null;
+    // Only the voice dock has the mic: someone typing can answer while the reply is still being read.
+    // After the last answer everyone follows the voice, or without sound the line whose turn it is
+    const read = (page || loose) && (micRef.current || skipRef.current) ? log.querySelector(".sb-turn--speaking, [data-its-turn]") : null;
     const words = (line: Element) => line.querySelector(".sb-turn__text") ?? line;
     const first = card && page ? words(question) : lines.includes(question) ? lines[0]! : question;
     const top = page ? page.getBoundingClientRect().top + parseFloat(getComputedStyle(page).paddingTop) : underBar(log); // a laptop's record fades over its padding
@@ -554,6 +591,8 @@ export function Rehearsal() {
       ? { key: line.key, turn: { seq: -1, speaker: "user", text: yourWords.settled }, at: (line.since - startedAt) / 1000 }
       : null;
   const lineShown = yourLine !== null;
+  // The round's last words without sound: the line whose turn it is
+  const quietLine = status === "closing" ? mouthing : null;
 
   // Your own line goes in at the end of the record as the mic opens, and grows as your words are
   // heard: its newest words stay in view above the answer box, or with the mic where the box isn't pinned
@@ -574,10 +613,9 @@ export function Rehearsal() {
   // The question stays in view as the voice goes on to the next line or ends, as you type (new text
   // in place of old shrinks the answer box for a moment, which moves the record), as you change how
   // you answer, and as the answer box or the window changes size
-  const live = status === "active" || status === "sending";
   useLayoutEffect(() => {
     if (live && !lineShown) showQuestion();
-  }, [live, lineShown, speakingKey, mode, draft.text, showQuestion]);
+  }, [live, lineShown, speakingKey, quietLine, mode, draft.text, showQuestion]);
   useEffect(() => {
     const page = logRef.current?.closest(".round__page");
     if (!live || lineShown || !page || !dockRef.current || typeof ResizeObserver === "undefined") return;
@@ -618,8 +656,9 @@ export function Rehearsal() {
       problem: notice?.querySelector("button") ?? notice,
       crisis: crisisRef.current,
       end: endRef.current,
+      skip: lost ? skipRef.current : null, // the box or the mic you answered with has gone
     }[focusTarget];
-    el?.focus({ preventScroll: focusTarget === "answer" });
+    el?.focus({ preventScroll: focusTarget === "answer" || focusTarget === "skip" });
     // Taller than the window (large text), the care card would come up by its end: it's read from its start
     if (el && el === crisisRef.current && !recordPage(logRef.current)) {
       const start = el.getBoundingClientRect().top - underBar(logRef.current);
@@ -646,20 +685,30 @@ export function Rehearsal() {
     setSlow(false);
     setItems((prev) => [...prev, ...added]);
     const replies = added.filter((it): it is Spoken => "turn" in it && it.turn.speaker !== "user");
-    const read = () => void speakReplies(replies, { roundId: step.roundId, ...(clientTurnId ? { clientTurnId } : {}) });
+    const from: Source = { roundId: step.roundId, ...(clientTurnId ? { clientTurnId } : {}) };
+    const crisis = step.referral?.kind === "crisis";
+    const over = !crisis && (step.roundDone || !step.next);
+    if (over) {
+      lastWords.current = from;
+      unsaid.current = replies;
+    }
+    const read = () => void (over ? sayLastWords(from) : speakReplies(replies, from));
     // Paused meanwhile, the round stays paused, and quiet. The crisis card's line never waits.
-    if (pausedRef.current && step.referral?.kind !== "crisis") unread.current = read;
+    if (pausedRef.current && !crisis) unread.current = read;
     else read();
     setPhase(step.phase);
     setNext(step.next);
-    if (step.referral?.kind === "crisis") {
+    if (crisis) {
       setCrisisOpen(true);
       setProgress("active");
       holdRound(true);
       setFocusTarget("crisis");
-    } else if (step.roundDone || !step.next) {
-      setProgress("done");
-      finish(step.roundId, true);
+    } else if (over) {
+      askForScore(step.roundId);
+      // From here a reload opens the score, not another round
+      window.history.replaceState(window.history.state, "", scorePath(step.roundId));
+      setProgress("closing");
+      setFocusTarget("skip");
     } else {
       setProgress("active");
       setFocusTarget("answer");
@@ -697,6 +746,8 @@ export function Rehearsal() {
       roundStart.current = nowMs();
       setStartedAt(roundStart.current);
       setItems([]);
+      lastWords.current = null;
+      setLastSaid(false);
       addStep(step);
     } catch (e) {
       const message = errorMessage(e);
@@ -823,6 +874,12 @@ export function Rehearsal() {
     finish(roundId, hasAnswer(items), phase);
   }
 
+  /** After the round's last words, or past them with Skip: the score. */
+  function openScore() {
+    skipSpeech();
+    finish(roundId, true);
+  }
+
   /** Pauses the round, or lets it go on. */
   function holdRound(on: boolean) {
     pausedRef.current = on;
@@ -844,22 +901,23 @@ export function Rehearsal() {
   function resume() {
     setCrisisOpen(false);
     holdRound(false);
+    const last = lastWords.current;
     // The crisis card can come on the round's last turn: no question is left, so the round is over
-    if (!next) {
+    if (!next && !last) {
       setProgress("done");
       setFocusTarget("end");
       finish(roundId, hasAnswer(items));
       return;
     }
-    setFocusTarget("answer");
-    const read = unread.current;
+    setFocusTarget(last ? "skip" : "answer");
+    // A reply that came while the round was paused, or what the pause left of the round's last words
+    const read = unread.current ?? (last && (() => void sayLastWords(last)));
     unread.current = null;
     if (!read) return;
     openSound(); // in the tap, as the reply is read now
     read();
   }
 
-  const inRound = status === "active" || status === "sending" || status === "paused";
   // The case page and the exhibits sheet leave out a file that couldn't be read until it's replaced
   const exhibits = caseState.status === "ready" ? usableExhibits(caseState.data.exhibits) : [];
   const exhibitNumbers = caseState.status === "ready" ? exhibits.map((x) => x.number) : undefined;
@@ -924,8 +982,22 @@ export function Rehearsal() {
               ? "writing"
               : status === "active" && dockState === "ready"
                 ? "yourturn"
-                : null;
+                : status === "closing" && lastSaid // the light goes down, as Between rounds has it
+                  ? "rest"
+                  : null;
   const held = moreOpen || exhibitsOpen || leaveOpen;
+
+  // The round's last words are said: a breath, and the score opens by itself. Never from under a pause, a
+  // sheet or a question you've opened: then it waits until that's closed
+  const openScoreRef = useRef(openScore);
+  useEffect(() => {
+    openScoreRef.current = openScore;
+  });
+  useEffect(() => {
+    if (status !== "closing" || !lastSaid || held) return;
+    const timer = setTimeout(() => openScoreRef.current(), BREATH_MS);
+    return () => clearTimeout(timer);
+  }, [status, lastSaid, held]);
   // Under way: the parts show, and the current part's moment is drawn over the room
   const underway = status !== "starting" && status !== "failed" && !crisis;
   const parts = partsFor(caseType);
@@ -977,7 +1049,7 @@ export function Rehearsal() {
                     className="round__pause"
                     aria-pressed={status === "paused"}
                     onClick={pause}
-                    disabled={status !== "active"}
+                    disabled={status !== "active" && status !== "closing"}
                   />
                   <IconButton
                     label="More"
@@ -1046,7 +1118,7 @@ export function Rehearsal() {
                   }
                   const { turn } = item;
                   return (
-                    <div key={item.key} ref={item === question ? questionRef : undefined}>
+                    <div key={item.key} ref={item === question ? questionRef : undefined} data-its-turn={quietLine === item.key || undefined}>
                       <TurnEntry
                         speaker={turn.speaker}
                         seconds={item.at}
@@ -1106,7 +1178,7 @@ export function Rehearsal() {
             )}
           </div>
 
-          {(status === "active" || status === "sending") && next && (
+          {(status === "closing" || (live && next)) && (
             <form
               ref={dockRef}
               className="round__dock"
@@ -1116,7 +1188,8 @@ export function Rehearsal() {
               }}
               noValidate
             >
-              <AnswerDock
+              {status === "closing" && <LastDock onSkip={openScore} skipRef={skipRef} />}
+              {status !== "closing" && next && <AnswerDock
                 state={dockState}
                 mode={mode}
                 answering={answerLabel(next.turn, caseType, askedBy)}
@@ -1146,7 +1219,7 @@ export function Rehearsal() {
                 onExhibits={exhibits.length > 0 ? () => setExhibitsOpen(true) : undefined}
                 refused={refused === "long" && draft.text.trim().length <= MAX_ANSWER_CHARS ? null : refused}
                 answerRef={answerRef}
-              />
+              />}
             </form>
           )}
         </div>

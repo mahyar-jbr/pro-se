@@ -508,6 +508,11 @@
     max-width: none;
     border-radius: 0 0 6px 0;
   }
+
+  /* After your last answer: Skip, at the end of the row, where it and Send answer were */
+  .round__dock .sb-dock--last .sb-btn {
+    justify-self: end;
+  }
 }
 
 /* Shorter still (a 1366×768 screen leaves the browser about 650px): the answer box stops at three

@@ -95,12 +95,13 @@ it("shares one scoring request when the screen effect starts twice", async () =>
   await screen.findByRole("region", { name: "Clarity" });
   expect(requests).toBe(1);
   const { rounds } = await api("GET /cases/:id", { params: { id: caseId } });
-  expect(rounds[0]).toMatchObject({ id: round.roundId, checks: mockScore([], "x").checks });
+  expect(rounds[0]).toMatchObject({ id: round.roundId, checks: mockScore([], "x", true).checks });
 });
 
 it("scores the round when it ends, with the caption word for word", async () => {
   renderAt(`/cases/${caseId}/rehearse`);
   await playRound(FIVE);
+  await userEvent.click(await screen.findByRole("button", { name: "Skip" })); // the round's last words
   const card = await screen.findByRole("region", { name: "Clarity" });
   const expected = mockScore(FIVE, "x");
   expect(card.querySelector(".sb-clarity__num")?.textContent).toBe(String(expected.clarity));
@@ -160,6 +161,21 @@ it("scores a round the user ends early, and says when there's nothing to score",
   await screen.findByRole("log"); // the round starts as its screen opens
   await endRound();
   expect(screen.getByText("You ended the round before answering, so there's nothing to score yet.")).toBeTruthy();
+});
+
+it("says what a round that ended early didn't reach, with the score and before its checks", async () => {
+  renderAt(`/cases/${caseId}/rehearse`);
+  await playRound(["I'm the tenant."]);
+  failScore = true;
+  await endRound();
+  await screen.findByRole("alert");
+  expect(screen.queryByText(/^Not reached this round/)).toBeNull(); // it's about the score, so it comes with one
+  failScore = false;
+  await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+  const card = await screen.findByRole("region", { name: "Clarity" });
+  const line = screen.getByText("Not reached this round: Landlord's side, Questions, Closing.");
+  expect(card.closest(".between__sheet")!.contains(line)).toBe(true);
+  expect(line.compareDocumentPosition(screen.getByRole("list", { name: "Clarity" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 
 it("compares round 1 with the latest round", async () => {

@@ -11,8 +11,11 @@ import type { AiSpeaker } from "../../../api/contract";
 import type { Expression, Face } from "../lib/cast";
 import { LETTERS_MAX_MS, letterMarks, loudnessMouth, readFrame, type Mouth } from "../voice/mouth";
 
-/** What moves a talking mouth: a playing voice, or a line's letters (looped while the device's voice reads it). */
-export type MouthSource = { kind: "voice"; analyser: AnalyserNode } | { kind: "letters"; text: string; loop?: boolean };
+/**
+ * What moves a talking mouth: a playing voice, or a line's letters (looped while the device's voice reads
+ * it, or `whole`, to its last letter, where there's time to read it).
+ */
+export type MouthSource = { kind: "voice"; analyser: AnalyserNode } | { kind: "letters"; text: string; loop?: boolean; whole?: boolean };
 
 type Art = Record<AiSpeaker, string>;
 type Look = { eyes: string; rest: "closed" | "flat" | "side" };
@@ -100,7 +103,7 @@ function driveMouth(svg: SVGSVGElement, source: MouthSource): () => void {
       set("closed");
     };
   }
-  const marks = letterMarks(source.text, source.loop ? Infinity : LETTERS_MAX_MS);
+  const marks = letterMarks(source.text, source.loop || source.whole ? Infinity : LETTERS_MAX_MS);
   const timers: number[] = [];
   const run = () => {
     for (const [t, m] of marks) timers.push(window.setTimeout(() => set(m), t));

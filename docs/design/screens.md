@@ -64,7 +64,7 @@ ready ──tap mic──► listening ──tap stop──► waiting ──►
 - **By keyboard:** focus stays on the mic from one answer to the next, so Space or Enter opens it again when it's the person's turn. While the mic is off they do nothing. Someone who has moved to another control keeps their place. When the button they pressed goes away (**Use the mic**, or **Keep practising** after leaving the page or on the crisis card), focus goes to the mic. When **Try again** fails too, focus is back on it. A reply never takes focus out of a sheet that's open.
 - **Over time:** the timer reads "+0:12 over" in ink and keeps counting. Nothing flashes or stops the person.
 - **Who's speaking:** the hearing table lights the speaker's placard on every turn, and a polite live region says it in words.
-- **Phases:** the phase track moves on when the adjudicator does. The last part is Closing; after it the round ends by itself. Each new part brings its card for three seconds. On a phone the card hangs from the cover, or from under the round's bar once the record has scrolled the cover away. It never covers the newest line or the answer box: where room is short it shows only the part's name, and where there's none it stays away. On a laptop it covers the list of parts, and there too it shows only the part's name where the list is too short for its words.
+- **Phases:** the phase track moves on when the adjudicator does. The last part is Closing; after it the round ends by itself (section 7). Each new part brings its card for three seconds. On a phone the card hangs from the cover, or from under the round's bar once the record has scrolled the cover away. It never covers the newest line or the answer box: where room is short it shows only the part's name, and where there's none it stays away. On a laptop it covers the list of parts, and there too it shows only the part's name where the list is too short for its words.
 
 ## 4. Typing instead
 
@@ -85,6 +85,7 @@ ready ──tap mic──► listening ──tap stop──► waiting ──►
 ## 7. Leaving and ending a round
 
 - **End the round**, a button in the round's bar where other screens have the back arrow: a dialog asks "Leave this round?" with **End the round** (scores what was said so far) and **Keep practising**. The browser's Back, the back gesture and Android's Back ask the same. When the round ends, BetweenRounds opens. Parts that weren't reached are named under the score.
+- **After your last answer** come the round's last words: the other side's closing, then the adjudicator's "That's the end of this practice round." They show in the record and are read aloud, or stay up for as long as they'd take to say when replies are muted. **Skip** is all that's left in the dock and goes straight to the score. Otherwise the score opens by itself, a breath after the last word. It's worked out meanwhile, so nobody waits for it twice. A pause, a sheet or a question the person has opened holds it back, and a reload opens the score.
 - **End the round** in More, or while the round is paused, ends it at once.
 - **On a phone or a tablet** the round's bar stays at the top of the window while the record scrolls, so End the round, Pause and More are always one tap away. A very short window (a phone on its side, or Android's keyboard up) lets the bar go, so the question keeps its room.
 - **View** on an exhibit, in **Your exhibits** or on a laptop's case page, opens its file in a new tab. The mic closes and the words so far stay in the record to go on from. Leaving for that tab pauses the round, as below.
@@ -92,7 +93,7 @@ ready ──tap mic──► listening ──tap stop──► waiting ──►
 
 ## 8. Between rounds, and the day itself
 
-- **BetweenRounds:** the Clarity card reveals itself once, just after the round (coming back to the page shows it whole), then the round history and two optional questions for testers. **Start round N+1** and **Get the hearing pack** never wait behind those questions: they're in the action bar on a phone, and above the questions on a laptop.
+- **BetweenRounds:** the Clarity card reveals itself once, just after the round (coming back to the page shows it whole), then the round history and two optional questions for testers. A round that ended early says what it didn't reach right under the ruler, on the score's own sheet, because a check that had nothing to look at gives 0. **Start round N+1** and **Get the hearing pack** never wait behind those questions: they're in the action bar on a phone, and above the questions on a laptop.
 - **HearingPack:** a PDF to print or keep on the phone, made from the checked timeline and the exhibits. It downloads as `pro-se-hearing-pack.pdf`. **Download PDF** and **Print** are always in view as the page opens: in the bottom bar on a phone, and beside the title on a laptop. When it's ready, a slip by the button says so and its link takes focus. If it can't be made, the error shows there and takes focus instead. Someone who has gone on to something else keeps their place, and a screen reader tells them.
 - **After the hearing date:** the case header reads "Hearing was on…" and practice stays open until the case is deleted.
 
