@@ -41,7 +41,7 @@ const PROTECT: { icon: ReactNode; title: string; text: string; wide?: boolean }[
   {
     icon: <Mic className="sb-icon" />,
     title: "Your voice.",
-    text: "When your browser supports it, your speech is turned into text on your device. Otherwise your browser's speech service may process it. You can always type instead.",
+    text: "When your browser supports it, your speech is turned into text on your device. Otherwise your browser's speech service may process it. In Chrome on a computer, the page also reads how loud you are, to find your pauses. It keeps no sound. You can always type instead.",
   },
   { icon: <Trash2 className="sb-icon" />, title: "Delete my case", text: "removes your files and everything saved about the case right away." },
   {

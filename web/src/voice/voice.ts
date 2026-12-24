@@ -6,6 +6,7 @@
  */
 import type { AiSpeaker } from "../../../api/contract";
 import { withExhibitNumbers } from "./exhibitNumbers";
+import { openMic, type Mic } from "./pauses";
 
 const LANG = "en-CA";
 
@@ -26,13 +27,15 @@ export interface RecognitionLike {
   onresult: ((e: RecognitionEventLike) => void) | null;
   onerror: ((e: RecognitionErrorLike) => void) | null;
   onend: (() => void) | null;
-  /** The mic opened; sound or speech began; it stopped. Not every browser sends all of them. */
+  /** The mic opened, or closed; sound or speech began; it stopped. Not every browser sends all of them. */
   onaudiostart?: (() => void) | null;
+  onaudioend?: (() => void) | null;
   onsoundstart?: (() => void) | null;
   onspeechstart?: (() => void) | null;
   onspeechend?: (() => void) | null;
   onsoundend?: (() => void) | null;
-  start(): void;
+  /** With a track, Chrome listens to that instead of opening the mic itself. */
+  start(track?: MediaStreamTrack): void;
   stop(): void;
   abort(): void;
 }
@@ -54,15 +57,29 @@ type VoiceEnv = {
   synth: SynthLike | null;
   makeUtterance: (text: string) => SpeechSynthesisUtterance;
   now: () => number;
+  /** Opens the page's own line to the mic. Only where long answers need it. */
+  openMic: typeof openMic | null;
 };
+
+/**
+ * Chrome on a computer, or a browser made from it. Not Edge, which has a speech service of its own, and
+ * not a phone or a tablet, where the page and the recognizer may not get the mic together.
+ */
+function isDesktopChrome(): boolean {
+  const about = (navigator as Navigator & { userAgentData?: { platform: string; brands: { brand: string }[] } }).userAgentData;
+  return !!about && ["macOS", "Windows", "Chrome OS"].includes(about.platform) && !about.brands.some((b) => b.brand === "Microsoft Edge");
+}
 
 function detect(): VoiceEnv {
   const w = globalThis as unknown as Record<string, unknown>;
+  const Recognition = ((w.SpeechRecognition ?? w.webkitSpeechRecognition) as RecognitionCtor | undefined) ?? null;
   return {
-    Recognition: ((w.SpeechRecognition ?? w.webkitSpeechRecognition) as RecognitionCtor | undefined) ?? null,
+    Recognition,
     synth: (w.speechSynthesis as SynthLike | undefined) ?? null,
     makeUtterance: (text) => new SpeechSynthesisUtterance(text),
     now: () => Date.now(),
+    // `available` came just after the recognizer learned to listen to a track, which can't be asked for
+    openMic: Recognition?.available && isDesktopChrome() ? openMic : null,
   };
 }
 
@@ -72,7 +89,7 @@ const getEnv = () => (env ??= detect());
 /** Tests swap in fakes. */
 export function configureVoice(options: Partial<VoiceEnv>): void {
   env = { ...getEnv(), ...options };
-  lastWordsWait = PATIENT;
+  saysWhenDone = null;
 }
 
 /** True when this browser can turn speech into text. */
@@ -150,12 +167,32 @@ type ListenOptions = {
 
 /**
  * How long the last words may take after Stop, in milliseconds. The browser says when it's done, mostly
- * within a tenth of a second, but a slow speech service can take two seconds over them. Some browsers
- * never say it, so after an answer where this one didn't, the wait is shorter until it does.
+ * within a tenth of a second, but a slow speech service can take seconds over them: it gets this long for
+ * the next words, starting over with each piece, up to a limit. Some browsers never say they're done, so
+ * after an answer where this one didn't, and sent nothing either, the wait is shorter until it does.
  */
 const PATIENT = 4000;
 const SHORT = 1500;
-let lastWordsWait = PATIENT;
+const AT_MOST = 10_000;
+let saysWhenDone: boolean | null = null;
+
+/**
+ * Chrome's online speech service works more slowly than people talk. In a long session it falls behind,
+ * and what it hasn't got to when the session stops is lost: the end of the last sentence, for all 36
+ * people we tried, reading for 50 seconds (SB-159). So every few seconds a new session takes over, at a
+ * pause, while the one before it settles its words. After five seconds it takes a pause of 0.3 seconds,
+ * later a shorter one, and after ten none.
+ */
+const HAND_OVER_FROM = 5000;
+const HAND_OVER_BY = 10_000;
+const pauseNeeded = (age: number) => Math.max(0, (HAND_OVER_BY - age) * 0.06);
+/** When the page opens its own mic, to know the room and the voice by the first hand-over. */
+const OPEN_MIC_AFTER = 2000;
+
+/** Words that came together, with all the browser's guesses at them, the likeliest first. */
+type Piece = { guesses: string[]; settled: boolean };
+/** One of the browser's sessions, and what it has heard. `lent`: it listens to the page's mic, not to its own. */
+type Session = { rec: RecognitionLike; lent: boolean; since: number; pieces: Piece[]; leaving: boolean; ended: boolean };
 
 /**
  * One answer, or the rest of one that was interrupted (`before`). Browsers end a session after a
@@ -163,14 +200,14 @@ let lastWordsWait = PATIENT;
  * new one. `openMs` is how long the mic was open, from the tap to talk to the tap to stop.
  */
 export class Listener {
-  private rec: RecognitionLike | null = null;
-  private settled = "";
-  private sessionSettled = "";
-  private guessing = "";
+  private sessions: Session[] = [];
   private listening = false;
   private startedAt = 0;
   private stoppedAt: number | null = null;
-  private ended: (() => void) | null = null;
+  private mic: Mic | null = null;
+  private opening: ReturnType<typeof setTimeout> | undefined;
+  /** After Stop: what to do when more words come, and when the browser says it's done. */
+  private settling: { more: () => void; done: () => void } | null = null;
 
   constructor(private readonly opts: ListenOptions) {}
 
@@ -182,41 +219,62 @@ export class Listener {
 
   /** The whole answer so far, as the record shows it, or null while nothing new has been heard. */
   get heard(): Answer | null {
-    const text = join(join(this.settled, this.sessionSettled), this.guessing);
-    if (text === tidy(this.opts.before?.text ?? "")) return null;
+    const before = this.opts.before?.text ?? "";
+    const text = join(before, inOrder(this.pieces));
+    if (text === tidy(before)) return null;
     return { ...this.opts.before, text, openMs: this.openMs };
   }
 
   start(): void {
-    const { Recognition, now } = getEnv();
+    const { Recognition, now, openMic } = getEnv();
     if (!Recognition) throw new Error("No speech recognition");
     this.listening = true;
     this.startedAt = now();
-    this.settled = tidy(this.opts.before?.text ?? "");
     this.openSession(Recognition);
+    // The mic check sends no answer, so it does without
+    if (openMic && !this.opts.onDevice && !this.opts.onSound) this.opening = setTimeout(() => void this.followPauses(openMic), OPEN_MIC_AFTER);
+  }
+
+  /** Ends the session at a pause once it has gone on a while. The next one opens as soon as it has let the mic go. */
+  private async followPauses(open: typeof openMic) {
+    const mic = await open((quiet) => {
+      const session = this.sessions.at(-1)!;
+      const age = getEnv().now() - session.since;
+      if (!this.listening || session.leaving || age < HAND_OVER_FROM || quiet === null || quiet < pauseNeeded(age)) return;
+      session.leaving = true;
+      session.rec.stop();
+    });
+    if (this.listening) this.mic = mic;
+    else mic?.close();
+  }
+
+  private get pieces(): Piece[] {
+    return this.sessions.flatMap((s) => s.pieces);
+  }
+
+  /** Everything heard so far, in order. From the first words still being guessed, it can all change. */
+  private tell() {
+    const { pieces } = this;
+    const guess = pieces.findIndex((p) => !p.settled);
+    const settled = guess < 0 ? pieces.length : guess;
+    this.opts.onText(join(this.opts.before?.text ?? "", inOrder(pieces.slice(0, settled))), inOrder(pieces.slice(settled)));
   }
 
   private openSession(Recognition: RecognitionCtor) {
     const rec = new Recognition();
+    const track = this.mic?.track.readyState === "live" ? this.mic.track : null;
+    const session: Session = { rec, lent: track !== null, since: getEnv().now(), pieces: [], leaving: false, ended: false };
+    this.sessions.push(session);
     rec.lang = LANG;
     rec.continuous = true;
     rec.interimResults = true;
     rec.maxAlternatives = 10; // its other guesses often have an exhibit's number
     if (this.opts.onDevice) rec.processLocally = true;
-    this.sessionSettled = "";
     rec.onresult = (e) => {
-      // Pieces come one after another; some browsers start each with a space, some don't.
-      const settled: string[] = [];
-      const guessing: string[] = [];
-      for (let i = 0; i < e.results.length; i++) {
-        const r = e.results[i]!;
-        const words = withExhibitNumbers(Array.from(r, (guess) => guess.transcript));
-        if (r.isFinal) settled.push(words);
-        else if (i >= e.resultIndex) guessing.push(words);
-      }
-      this.sessionSettled = tidy(settled.join(" "));
-      this.guessing = tidy(guessing.join(" "));
-      this.opts.onText(join(this.settled, this.sessionSettled), this.guessing);
+      const pieces = Array.from(e.results, (r) => ({ guesses: Array.from(r, (guess) => guess.transcript), settled: r.isFinal }));
+      session.pieces = pieces.filter((piece, i) => piece.settled || i >= e.resultIndex);
+      this.tell();
+      this.settling?.more();
     };
     const sound = this.opts.onSound;
     if (sound) {
@@ -224,21 +282,27 @@ export class Listener {
       rec.onsoundstart = rec.onspeechstart = () => sound("start");
       rec.onspeechend = rec.onsoundend = () => sound("end");
     }
+    const newest = () => session === this.sessions.at(-1);
     rec.onerror = (e) => {
-      if (this.listening && listenProblem(e.error)) {
-        this.listening = false;
-        this.opts.onProblem(e.error);
-      }
+      // Once another session listens, this one can only lose its last words: no reason to stop the person
+      if (!this.listening || !newest() || !listenProblem(e.error)) return;
+      if (session.lent) return this.closeMic(); // it may not take the page's mic: the next one gets its own
+      this.listening = false;
+      this.opts.onProblem(e.error);
+    };
+    rec.onaudioend = () => {
+      if (!this.listening) this.closeMic();
+      else if (session.leaving && newest()) this.openSession(Recognition);
     };
     rec.onend = () => {
       // Words the browser was still guessing count too: a new session won't hear them again
-      this.settled = join(join(this.settled, this.sessionSettled), this.guessing);
-      this.sessionSettled = this.guessing = "";
-      if (this.listening) this.openSession(Recognition);
-      else this.ended?.();
+      for (const piece of session.pieces) piece.settled = true;
+      session.ended = true;
+      if (this.listening && newest()) this.openSession(Recognition);
+      else if (this.sessions.every((s) => s.ended)) this.settling?.done();
     };
-    this.rec = rec;
-    rec.start();
+    if (track) rec.start(track);
+    else rec.start();
   }
 
   /**
@@ -249,37 +313,74 @@ export class Listener {
   stop(): Promise<Answer | null> {
     this.stoppedAt = getEnv().now();
     this.listening = false;
+    clearTimeout(this.opening);
     return new Promise((resolve) => {
+      let quiet: ReturnType<typeof setTimeout> | undefined;
       const finish = () => {
+        clearTimeout(quiet);
         clearTimeout(limit);
         this.abort();
         resolve(this.heard);
       };
-      const limit = setTimeout(() => {
-        lastWordsWait = SHORT;
-        finish();
-      }, lastWordsWait);
-      this.ended = () => {
-        lastWordsWait = PATIENT;
-        finish();
+      const limit = setTimeout(finish, AT_MOST);
+      const wait = (sent: boolean) => {
+        clearTimeout(quiet);
+        quiet = setTimeout(
+          () => {
+            if (!sent) saysWhenDone ??= false;
+            finish();
+          },
+          saysWhenDone === false ? SHORT : PATIENT,
+        );
       };
-      if (!this.rec) return finish();
-      this.rec.stop();
+      wait(false);
+      this.settling = {
+        more: () => wait(true),
+        done: () => {
+          saysWhenDone = true;
+          finish();
+        },
+      };
+      const newest = this.sessions.at(-1);
+      if (!newest) return finish();
+      newest.rec.stop();
     });
   }
 
   /** Lets the mic go at once. Whatever the browser still sends goes nowhere. */
   abort(): void {
     this.listening = false;
-    this.ended = null;
-    if (!this.rec) return;
-    this.rec.onresult = this.rec.onerror = this.rec.onend = null;
-    this.rec.abort();
+    this.settling = null;
+    clearTimeout(this.opening);
+    this.closeMic();
+    for (const { rec } of this.sessions) {
+      rec.onresult = rec.onerror = rec.onaudioend = rec.onend = null;
+      rec.abort();
+    }
+  }
+
+  private closeMic() {
+    this.mic?.close();
+    this.mic = null;
   }
 }
 
 const tidy = (text: string) => text.replace(/\s+/g, " ").trim();
-const join = (a: string, b: string) => tidy(`${a} ${b}`);
+/** Some browsers start each piece with a space, some don't. */
+const join = (...parts: string[]) => tidy(parts.join(" "));
+
+/**
+ * The pieces as one text. Someone who pauses before a number, "Exhibit ... two", has it in the next piece,
+ * where the browser hears "to". So the word before it goes in front of each of its guesses.
+ */
+function inOrder(pieces: Piece[]): string {
+  let text = "";
+  for (const { guesses } of pieces) {
+    const from = /\bexhibit(?: number)?$/i.exec(text)?.index ?? text.length;
+    text = join(text.slice(0, from), withExhibitNumbers(guesses.map((guess) => join(text.slice(from), guess))));
+  }
+  return text;
+}
 
 // ---------------------------------------------------------------------------
 // Speaking: two distinct voices, Skip, and nothing heard twice
