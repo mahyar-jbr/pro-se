@@ -88,7 +88,7 @@ describe("markParts", () => {
   });
 
   // The score counts the same ones: both read api/dates.ts and api/exhibits.ts, which have tests of their own (ai/test)
-  it.each(["november third", "twenty-first of november", "3 November 2026", "May 2024", "2026-11-03", "11/3"])("marks a date as it's heard or typed: %s", (date) => {
+  it.each(["november third", "twenty-first of november", "November the 3rd, 2026", "3 November 2026", "May 2024", "2026-11-03", "11/3"])("marks a date as it's heard or typed: %s", (date) => {
     expect(markParts(`The heat went off on ${date} and I sent exhibit two.`)).toEqual(["The heat went off on ", { date }, " and I sent ", { exhibit: "exhibit two" }, "."]);
   });
 
