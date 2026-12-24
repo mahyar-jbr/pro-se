@@ -14,6 +14,9 @@ const rightWidth = contentWidth - columnGap - leftWidth;
 const bodySize = 9.75;
 const lineHeight = 13.5;
 const footerTop = 748;
+const sides = { left: { x: margin, w: leftWidth }, right: { x: margin + leftWidth + columnGap, w: rightWidth } };
+/** A last page that stops above this is nearly empty: less than a quarter of it is used. */
+const nearlyEmpty = 255;
 const colours = {
   ink: hex("16171b"), soft: hex("4f5158"), cover: hex("16171b"), onCover: hex("f4f3ef"),
   coverSoft: hex("a3a5ac"), ruleStrong: hex("85877f"), rule: hex("e5e5e1"), white: rgb(1, 1, 1),
@@ -46,6 +49,15 @@ function box(page: PDFPage, x: number, top: number, w: number, h: number, r: num
 
 type Face = "body" | "strong" | "brand" | "serif";
 type Cell = { text: string; face?: Face; sticker?: boolean };
+/** Where a column has got to: its page, from 0, and how far down it. */
+type Spot = { page: number; y: number };
+
+type Side = keyof typeof sides;
+/** Every way to share Your exhibits, Your rounds and Free legal help between the columns, the design's own first. */
+const places: [exhibits: Side, rounds: Side, help: Side][] = [
+  ["left", "left", "right"], ["left", "right", "right"], ["right", "left", "right"], ["right", "right", "right"],
+  ["left", "left", "left"], ["left", "right", "left"], ["right", "left", "left"], ["right", "right", "left"],
+];
 
 /** Draw the same approved pack for paper in every theme. No evidence content or URLs enter the file. */
 export async function renderHearingPack(snapshot: CaseRes, now = new Date()): Promise<Uint8Array> {
@@ -101,12 +113,12 @@ export async function renderHearingPack(snapshot: CaseRes, now = new Date()): Pr
     .filter((fact): fact is [string, string] => Boolean(fact[1]));
 
   function pageAt(index: number) {
-    const existing = doc.getPages()[index];
-    if (existing) return existing;
-    const page = doc.addPage([width, height]);
-    page.drawRectangle({ x: 0, y: height - 49, width, height: 49, color: colours.cover });
-    font.draw(page, heading, margin, 17, 11.25, colours.onCover, "brand");
-    return page;
+    while (doc.getPageCount() <= index) {
+      const page = doc.addPage([width, height]);
+      page.drawRectangle({ x: 0, y: height - 49, width, height: 49, color: colours.cover });
+      font.draw(page, heading, margin, 17, 11.25, colours.onCover, "brand");
+    }
+    return doc.getPage(index);
   }
 
   let start = bandHeight + 18;
@@ -139,31 +151,50 @@ export async function renderHearingPack(snapshot: CaseRes, now = new Date()): Pr
   }
   start += 11;
 
-  function column(x: number, w: number) {
-    let pageIndex = startPage;
-    let page = pageAt(pageIndex);
-    let y = start;
+  /**
+   * A column from a place on, laid out first and drawn after: each of its `drawings` puts one piece on
+   * its page. With `whole`, a list that a page can hold moves to the next one instead of being cut.
+   */
+  function column(side: Side, from: Spot = { page: startPage, y: start }, whole = false) {
+    const { x, w } = sides[side];
+    let { page, y } = from;
+    const drawings: (() => void)[] = [];
+    /** Draws `what` later, on the page the column is on now. */
+    const later = <A extends unknown[]>(what: (on: PDFPage, ...args: A) => void) => (...args: A) => {
+      const on = page;
+      drawings.push(() => what(pageAt(on), ...args));
+    };
+    const text = later(font.draw);
+    const line = later(rule);
+    const frame = later(box);
+    const tick = later((on, left: number, top: number) => on.drawRectangle({
+      x: left, y: height - top - 9, width: 9, height: 9, borderColor: colours.ink, borderWidth: 1.125,
+    }));
     function advance() {
-      page = pageAt(++pageIndex);
+      page++;
       y = 70;
     }
     function reserve(h: number) {
       if (y + h > footerTop - 13) advance();
     }
+    function reserveList(all: number, firstPart: number) {
+      reserve(whole && 70 + all <= footerTop - 13 ? all : firstPart);
+    }
     function section(name: string) {
       reserve(40);
-      font.draw(page, name, x, y, 13.5, colours.ink, "serif");
+      text(name, x, y, 13.5, colours.ink, "serif");
       y += 23;
     }
-    function paragraph(text: string, face: Face = "body", inset = 0) {
-      for (const line of font.lines(text, w - inset, bodySize, face)) {
+    function paragraph(words: string, face: Face = "body", inset = 0) {
+      for (const part of font.lines(words, w - inset, bodySize, face)) {
         reserve(lineHeight);
-        font.draw(page, line, x + inset, y, bodySize, colours.ink, face);
+        text(part, x + inset, y, bodySize, colours.ink, face);
         y += lineHeight;
       }
     }
+    /** A list under its heading. Returns where the heading is. */
     function table(name: string, columns: { label: string; width: number }[], rows: Cell[][], empty: string,
-      caption?: string) {
+      caption?: string): Spot {
       function header() {
         section(name);
         if (caption) {
@@ -172,25 +203,35 @@ export async function renderHearingPack(snapshot: CaseRes, now = new Date()): Pr
         }
         let offset = x;
         for (const col of columns) {
-          font.draw(page, col.label, offset, y, bodySize, colours.soft, "strong");
+          text(col.label, offset, y, bodySize, colours.soft, "strong");
           offset += col.width;
         }
         y += 17;
-        rule(page, x, y, w, colours.ruleStrong);
+        line(x, y, w, colours.ruleStrong);
       }
-      reserve(66 + (caption ? lineHeight * font.lines(caption, w, bodySize).length + 5 : 0));
+      const headerHeight = 40 + (caption ? lineHeight * font.lines(caption, w, bodySize).length + 5 : 0);
+      const laid = rows.map((row) => {
+        const lines = row.map((cell, i) => cell.sticker ? [cell.text] :
+          font.lines(cell.text, columns[i].width - 6, bodySize, cell.face));
+        return { row, lines, count: Math.max(...lines.map((cell) => cell.length)) };
+      });
+      /** The room a row asks for: all its lines, so a page end never cuts it, unless no page could hold them. */
+      function room(count: number) {
+        const h = 12 + count * lineHeight;
+        return 70 + headerHeight + h <= footerTop - 13 ? h : 12 + lineHeight;
+      }
+      const firstPart = headerHeight + room(laid[0]?.count ?? 1);
+      reserveList(laid.reduce((sum, { count }, i) => i ? sum + 12 + count * lineHeight : sum, firstPart), firstPart);
+      const top = { page, y };
       header();
       if (!rows.length) {
         y += 6;
         paragraph(empty);
       }
-      for (const row of rows) {
-        const lines = row.map((cell, i) => cell.sticker ? [cell.text] :
-          font.lines(cell.text, columns[i].width - 6, bodySize, cell.face));
-        const count = Math.max(...lines.map((cell) => cell.length));
+      for (const { row, lines, count } of laid) {
         let at = 0;
         while (at < count) {
-          if (y + lineHeight + 12 > footerTop - 13) {
+          if (y + room(count - at) > footerTop - 13) {
             advance();
             header();
           }
@@ -201,27 +242,28 @@ export async function renderHearingPack(snapshot: CaseRes, now = new Date()): Pr
               if (at === 0) {
                 const stickerSize = Math.min(8.25, 8.25 * (columns[i].width - 10) / font.width(cell.text, 8.25, "strong"));
                 const labelW = font.width(cell.text, stickerSize, "strong") + 9;
-                box(page, offset + 0.6, y + 3, labelW, 17, 2.25, 1.125, colours.ink, colours.white);
-                box(page, offset + 2.8, y + 5.2, labelW - 4.4, 12.6, 1.4, 0.5625, colours.ink);
-                font.draw(page, cell.text, offset + 5.1, y + 6, stickerSize, colours.ink, "strong");
+                frame(offset + 0.6, y + 3, labelW, 17, 2.25, 1.125, colours.ink, colours.white);
+                frame(offset + 2.8, y + 5.2, labelW - 4.4, 12.6, 1.4, 0.5625, colours.ink);
+                text(cell.text, offset + 5.1, y + 6, stickerSize, colours.ink, "strong");
               }
-            } else lines[i].slice(at, at + take).forEach((line, j) =>
-              font.draw(page, line, offset, y + 5 + j * lineHeight, bodySize, colours.ink, cell.face));
+            } else lines[i].slice(at, at + take).forEach((part, j) =>
+              text(part, offset, y + 5 + j * lineHeight, bodySize, colours.ink, cell.face));
             offset += columns[i].width;
           });
           y += 12 + take * lineHeight;
-          rule(page, x, y, w);
+          line(x, y, w);
           at += take;
         }
       }
       y += 15;
+      return top;
     }
 
     function checklist() {
       section(HEARING_DAY_TITLE);
       for (const item of HEARING_DAY_CHECKLIST) {
         reserve(16);
-        page.drawRectangle({ x: x + 0.6, y: height - y - 11, width: 9, height: 9, borderColor: colours.ink, borderWidth: 1.125 });
+        tick(x + 0.6, y + 2);
         paragraph(item, "body", 16);
         y += 4;
       }
@@ -236,8 +278,9 @@ export async function renderHearingPack(snapshot: CaseRes, now = new Date()): Pr
         reserve(18 + lineHeight);
         const count = Math.min(lines.length - at, Math.floor((footerTop - 13 - y - 18) / lineHeight));
         const h = count * lineHeight + 18;
-        box(page, x, y, w, h, 4.5, 0.75, colours.ruleStrong);
-        lines.slice(at, at + count).forEach((line, j) => font.draw(page, line, x + 9, y + 8 + j * lineHeight, bodySize, colours.ink));
+        frame(x, y, w, h, 4.5, 0.75, colours.ruleStrong);
+        lines.slice(at, at + count).forEach((part, j) =>
+          text(part, x + 9, y + 8 + j * lineHeight, bodySize, colours.ink));
         y += h;
         at += count;
         if (at < lines.length) {
@@ -250,52 +293,85 @@ export async function renderHearingPack(snapshot: CaseRes, now = new Date()): Pr
 
     function help() {
       const label = "Free legal help";
-      reserve(58);
+      const links = legalHelpFor(type).map(({ name, by, url }) => {
+        const service = `${name} (${by})`;
+        const count = font.lines(service, w, bodySize, "strong").length + font.lines(url, w, bodySize).length;
+        return { service, url, h: lineHeight * count };
+      });
+      reserveList(links.reduce((sum, { h }) => sum + h + 5, 23), 58);
       section(label);
-      for (const item of legalHelpFor(type)) {
-        const name = `${item.name} (${item.by})`;
-        const linkHeight = lineHeight * (font.lines(name, w, bodySize, "strong").length + font.lines(item.url, w, bodySize).length);
-        if (y + linkHeight > footerTop - 13) {
+      for (const { service, url, h } of links) {
+        if (y + h > footerTop - 13) {
           advance();
           section(label);
         }
-        paragraph(name, "strong");
-        paragraph(item.url);
+        paragraph(service, "strong");
+        paragraph(url);
         y += 5;
       }
+      y += 10;
+    }
+
+    // The on-screen pack's columns, empty lines and exhibit tabs ("Exhibit 2"), with room for the tab at full size
+    function timeline() {
+      table("Your timeline", [{ label: "Date", width: 73 }, { label: "What happened", width: w - 131 },
+        { label: "Exhibit", width: 58 }], events.map((event) => [
+        { text: dateLabel(event.date), face: "strong" }, { text: event.what },
+        event.exhibitNumber === undefined ? { text: "–" } : { text: `Exhibit ${event.exhibitNumber}`, sticker: true },
+      ]), "No checked events yet.");
+    }
+
+    function exhibitList() {
+      return table("Your exhibits", [{ label: "Exhibit", width: 58 }, { label: "What it is", width: w - 131 },
+        { label: "Dated", width: 73 }], exhibits.map((exhibit) => [
+        { text: `Exhibit ${exhibit.number}`, sticker: true }, { text: exhibit.title },
+        { text: exhibit.date ? dateLabel(exhibit.date) : "", face: "strong" },
+      ]), "No exhibits yet.");
     }
 
     // Between rounds' list in its own words: each round's date as the timeline writes it, and its
     // Clarity score with the caption word for word under the heading. No rounds, no section.
     function practice() {
-      if (!history.length) return;
+      if (!history.length) return undefined;
       const scored = history.some((round) => round.clarity !== undefined);
-      table("Your rounds", [{ label: "Date", width: 95 }, { label: "Round", width: w - 95 }],
+      return table("Your rounds", [{ label: "Date", width: 73 }, { label: "Round", width: w - 73 }],
         history.map((round, i) => [
           { text: dateLabel(torontoDay.format(new Date(round.startedAt))), face: "strong" },
           { text: round.clarity === undefined ? `Round ${i + 1}` : `Round ${i + 1}: Clarity ${round.clarity} out of 100` },
         ]), "", scored ? SCORE_CAPTION : undefined);
     }
-    return { table, checklist, notesBox, help, practice };
+    return { timeline, exhibitList, practice, checklist, notesBox, help, drawings, end: (): Spot => ({ page, y }) };
   }
 
-  const left = column(margin, leftWidth);
-  const right = column(margin + leftWidth + columnGap, rightWidth);
-  // The on-screen pack's columns, empty lines and exhibit tabs ("Exhibit 2"), with room for the tab at full size
-  left.table("Your timeline", [{ label: "Date", width: 73 }, { label: "What happened", width: leftWidth - 131 },
-    { label: "Exhibit", width: 58 }], events.map((event) => [
-    { text: dateLabel(event.date), face: "strong" }, { text: event.what },
-    event.exhibitNumber === undefined ? { text: "–" } : { text: `Exhibit ${event.exhibitNumber}`, sticker: true },
-  ]), "No checked events yet.");
-  left.table("Your exhibits", [{ label: "Exhibit", width: 58 }, { label: "What it is", width: leftWidth - 131 },
-    { label: "Dated", width: 73 }], exhibits.map((exhibit) => [
-    { text: `Exhibit ${exhibit.number}`, sticker: true }, { text: exhibit.title },
-    { text: exhibit.date ? dateLabel(exhibit.date) : "", face: "strong" },
-  ]), "No exhibits yet.");
-  left.practice();
+  const left = column("left");
+  left.timeline();
+  const right = column("right");
   if (type === "LTB_T6") right.checklist();
   right.notesBox();
-  right.help();
+
+  // Your exhibits, Your rounds and Free legal help go where there's room. The shortest pack wins, then one
+  // whose last page isn't nearly empty or blank on its left, then Your exhibits ahead of Your rounds, because
+  // that's what people look for on the day, then lists in one piece, then the design's places.
+  let best: { score: number; columns: { drawings: (() => void)[] }[] } | undefined;
+  for (const whole of [true, false]) {
+    for (const [exhibitsOn, roundsOn, helpOn] of places) {
+      const under = { left: column("left", left.end(), whole), right: column("right", right.end(), whole) };
+      if (helpOn === "right") under.right.help();
+      const listed = under[exhibitsOn].exhibitList();
+      const practised = under[roundsOn].practice() ?? listed;
+      if (helpOn === "left") under.left.help();
+      const [l, r] = [under.left.end(), under.right.end()];
+      const last = Math.max(l.page, r.page);
+      const foot = Math.max(l.page === last ? l.y : 0, r.page === last ? r.y : 0);
+      const sparse = last > 0 && (l.page < last || foot < nearlyEmpty);
+      const ahead = listed.page < practised.page ||
+        (listed.page === practised.page && (exhibitsOn === "left" || listed.y <= practised.y));
+      const score = last * 4 + (sparse ? 2 : 0) + (ahead ? 0 : 1);
+      if (best && best.score <= score) continue;
+      best = { score, columns: [left, under.left, right, under.right] };
+    }
+  }
+  for (const { drawings } of best!.columns) for (const draw of drawings) draw();
 
   doc.getPages().forEach((page, i) => {
     rule(page, margin, footerTop, contentWidth);

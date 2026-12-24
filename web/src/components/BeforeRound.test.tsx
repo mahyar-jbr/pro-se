@@ -84,6 +84,65 @@ it("explains first, then hears the person's own words before the round", async (
   expect(savedMode()).toBe("voice");
 });
 
+it("hears a browser that never settles the words: they show, then stop", async () => {
+  const done: AnswerMode[] = [];
+  renderCheck((m) => done.push(m));
+  await userEvent.click(screen.getByRole("button", { name: "Turn on the microphone" }));
+  const rec = FakeRecognition.latest;
+  vi.useFakeTimers();
+  try {
+    for (const guess of ["My", "My name", "My name is Sam", "My name is Sam Rivera"]) {
+      act(() => rec.hear("", guess));
+      act(() => vi.advanceTimersByTime(600));
+      expect(status().textContent).toContain("Waiting to hear you"); // more words keep coming, so don't cut in
+    }
+    act(() => vi.advanceTimersByTime(300));
+    expect(status().textContent).toBe("We can hear you.");
+    expect(screen.getByText("My name is Sam Rivera")).toBeTruthy(); // their words stay on the slip
+  } finally {
+    vi.useRealTimers();
+  }
+  await userEvent.click(screen.getByRole("button", { name: "Sounds good" }));
+  expect(done).toEqual(["voice"]);
+  expect(savedMode()).toBe("voice");
+});
+
+it("counts words it's still guessing once the browser says speech ended, but never a sound alone", async () => {
+  renderCheck();
+  await userEvent.click(screen.getByRole("button", { name: "Turn on the microphone" }));
+  const rec = FakeRecognition.latest;
+  act(() => rec.sound("speechstart"));
+  act(() => rec.sound("speechend")); // a door, a cough
+  expect(status().textContent).toContain("Waiting to hear you");
+  act(() => rec.hear("", "My name is Sam"));
+  expect(status().textContent).toContain("Waiting to hear you");
+  act(() => rec.sound("speechend"));
+  expect(status().textContent).toBe("We can hear you.");
+});
+
+it("on a laptop, opens the binder: the words and the buttons on the left page, the scene on the right", async () => {
+  const onCover = () => document.querySelector(".sb-masthead .sb-micscene");
+  const phone = renderCheck();
+  expect(onCover()).not.toBeNull();
+  phone.unmount();
+
+  vi.stubGlobal("matchMedia", (query: string) => ({ matches: true, media: query, addEventListener() {}, removeEventListener() {} }));
+  try {
+    renderCheck();
+    const left = screen.getByRole("heading", { level: 1, name: "Check your microphone" }).parentElement!;
+    expect(left.className).toContain("binder-spread__page--left");
+    expect(left.nextElementSibling?.contains(scene())).toBe(true);
+    expect(document.querySelectorAll(".sb-micscene")).toHaveLength(1);
+    expect(onCover()).toBeNull();
+    await userEvent.click(within(left).getByRole("button", { name: "Turn on the microphone" }));
+    expect(left.contains(status())).toBe(true);
+    expect(document.activeElement).toBe(status());
+    expect(within(left).getByRole("button", { name: "Type my answers instead" })).toBeTruthy();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 it("moves the bars with what the recognizer hears, not with loudness", async () => {
   renderCheck();
   expect(scene().className).toContain("sb-micscene--idle"); // flat until the mic opens

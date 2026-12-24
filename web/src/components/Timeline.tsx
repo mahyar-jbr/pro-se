@@ -3,7 +3,7 @@
  * and Edit. Events still to check are marked with the highlighter. Each can be edited or deleted
  * in a sheet, new ones added, and Looks right checks them all. Pencil until you check it: a row
  * still to check is in pencil, its day on the ribbon in outline, and Looks right inks them in one
- * after another. On a laptop the binder lies open: the calendar ribbon and Looks right on the left
+ * after another. On a laptop the binder lies open: Looks right and the calendar ribbon on the left
  * page, the events on the right. A phone puts the work first: while anything is to check, the list,
  * then the sketched ribbon, with Looks right in the bar pinned under them; once all is checked, the
  * inked ribbon on top.
@@ -15,6 +15,7 @@ import { ApiRequestError, MESSAGES, api } from "../api/client";
 import { byDay, formatDay, isDay, mediumDay } from "../lib/dates";
 import { Button, IconButton } from "./Button";
 import { TextField } from "./fields";
+import { ViewExhibit } from "./casebits";
 import { ActionBar } from "./frame";
 import { Notice, StatusChip } from "./notices";
 import { Sheet } from "./overlays";
@@ -55,8 +56,8 @@ function rowKeys(events: readonly TimelineEvent[]): string[] {
   });
 }
 
-/** One event: its date, what happened, To check or Added by you, and its sticker over Edit. */
-function EventRow(props: { event: TimelineEvent; onEdit: () => void; disabled: boolean; inkOrder?: number }) {
+/** One event: its date, its exhibit's sticker with View, what happened, Edit, and To check or Added by you. */
+function EventRow(props: { caseId: string; event: TimelineEvent; exhibit?: Exhibit; onEdit: () => void; disabled: boolean; inkOrder?: number }) {
   const { event } = props;
   const toCheck = !event.approved;
   const mine = event.source === "user";
@@ -64,9 +65,16 @@ function EventRow(props: { event: TimelineEvent; onEdit: () => void; disabled: b
   const style = props.inkOrder === undefined ? undefined : ({ "--sb-ink": props.inkOrder } as CSSProperties);
   return (
     <li className={toCheck ? "sb-event sb-event--check" : "sb-event"} style={style}>
-      <time className="sb-event__date" dateTime={event.date}>
-        {mediumDay(event.date)}
-      </time>
+      <div className="sb-event__head">
+        <time className="sb-event__date" dateTime={event.date}>
+          {mediumDay(event.date)}
+        </time>
+        {event.exhibitNumber !== undefined && (
+          <ViewExhibit caseId={props.caseId} exhibit={props.exhibit}>
+            <span className="exhibit-tab">Exhibit {event.exhibitNumber}</span>
+          </ViewExhibit>
+        )}
+      </div>
       <p className="sb-event__what">{event.what}</p>
       {(toCheck || mine) && (
         <p className="sb-event__tags">
@@ -74,16 +82,13 @@ function EventRow(props: { event: TimelineEvent; onEdit: () => void; disabled: b
           {mine && <StatusChip tone="you">Added by you</StatusChip>}
         </p>
       )}
-      <span className="sb-event__side">
-        {event.exhibitNumber !== undefined && <span className="exhibit-tab">Exhibit {event.exhibitNumber}</span>}
-        <IconButton
-          className="sb-event__edit"
-          label={`Edit the event on ${formatDay(event.date)}`}
-          icon={<Pencil className="sb-icon" />}
-          onClick={props.onEdit}
-          disabled={props.disabled}
-        />
-      </span>
+      <IconButton
+        className="sb-event__edit"
+        label={`Edit the event on ${formatDay(event.date)}`}
+        icon={<Pencil className="sb-icon" />}
+        onClick={props.onEdit}
+        disabled={props.disabled}
+      />
     </li>
   );
 }
@@ -206,7 +211,15 @@ export function Timeline(props: {
   const list = events.length > 0 && (
     <ol className="sb-timeline" aria-label="Timeline">
       {events.map((event, i) => (
-        <EventRow key={keys[i]} event={event} onEdit={() => open(event)} disabled={saving} inkOrder={inking[keys[i]!]} />
+        <EventRow
+          key={keys[i]}
+          caseId={caseId}
+          event={event}
+          exhibit={exhibits.find((x) => x.number === event.exhibitNumber)}
+          onEdit={() => open(event)}
+          disabled={saving}
+          inkOrder={inking[keys[i]!]}
+        />
       ))}
     </ol>
   );
@@ -272,7 +285,8 @@ export function Timeline(props: {
     </Sheet>
   );
 
-  // A laptop opens the binder: the ribbon and Looks right on the left page, the events on the right.
+  // A laptop opens the binder: Looks right and the ribbon on the left page, the events on the right.
+  // Looks right comes first, so it's in view on a short window, beside the events it's about.
   // The ribbon shows from the first event, sketched in pencil, so nothing pops in as events are checked.
   // On a phone it waits under the list while there's checking to do, then sits on top: the first
   // screen shows the first event to check.
@@ -282,8 +296,8 @@ export function Timeline(props: {
       <div className="case-spread timeline-spread">
         <section className="case-spread__page timeline__page" aria-labelledby={titleId}>
           {intro}
-          <CalendarRibbon events={events} hearingDate={props.hearingDate} />
           {check}
+          <CalendarRibbon events={events} hearingDate={props.hearingDate} />
         </section>
         <div className="case-spread__page timeline__page">
           {list}

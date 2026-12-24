@@ -469,15 +469,15 @@
 
 /* Your notes, on lined paper */
 .pack__lined {
-  min-height: 288px;
+  min-height: 18rem;
   margin-top: 10px;
-  background: repeating-linear-gradient(180deg, transparent 0 31px, var(--lined) 31px 32px);
+  background: repeating-linear-gradient(180deg, transparent 0 calc(2rem - 1px), var(--lined) calc(2rem - 1px) 2rem);
 }
 
 .pack__notes {
   white-space: pre-wrap;
   font-size: var(--text-label);
-  line-height: 32px;
+  line-height: 2rem; /* a line of the paper */
 }
 
 .pack__empty,

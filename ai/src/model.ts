@@ -27,6 +27,11 @@ export type JsonCallOptions<T> = {
   maxTokens: number;
   /** Used when the model fails twice, so the caller always gets a valid value. */
   fallback: T;
+  /**
+   * For a list that can be longer than the reply (SB-151): how to close a reply that ran out of room, and
+   * whether what it holds by then is enough. Without this, or without enough, it counts as a bad answer.
+   */
+  cutOff?: { close: string; enough: (value: T) => boolean };
   converse: ConverseFn;
   signal?: AbortSignal;
   toolName?: string;
@@ -113,8 +118,8 @@ function withRetryNote(messages: Message[]): Message[] {
   return copy;
 }
 
-/** The tool input, or the JSON object in the reply text. Undefined when there is none. */
-export function extractJson(res: ConverseCommandOutput, mode: "tool" | "text"): unknown {
+/** The tool input, or the JSON object in the reply text, ended with `close` if it has no end. Undefined when there is none. */
+export function extractJson(res: ConverseCommandOutput, mode: "tool" | "text", close = ""): unknown {
   const content: ContentBlock[] = res.output?.message?.content ?? [];
   if (mode === "tool") return content.find((b) => b.toolUse)?.toolUse?.input;
   const text = content.map((b) => b.text ?? "").join("");
@@ -122,10 +127,19 @@ export function extractJson(res: ConverseCommandOutput, mode: "tool" | "text"): 
   const end = text.lastIndexOf("}");
   if (start < 0 || end <= start) return undefined;
   try {
-    return JSON.parse(text.slice(start, end + 1));
+    return JSON.parse(text.slice(start, end + 1) + close);
   } catch {
     return undefined;
   }
+}
+
+/** The answer, when it matches the schema. A list that ran out of room can still be one, up to its last whole item. */
+function answerIn<T>(res: ConverseCommandOutput, o: JsonCallOptions<T>): { value: T } | undefined {
+  const whole = o.schema.safeParse(extractJson(res, o.mode));
+  if (whole.success) return { value: whole.data };
+  if (!o.cutOff || res.stopReason !== "max_tokens") return undefined;
+  const part = o.schema.safeParse(extractJson(res, o.mode, o.cutOff.close));
+  return part.success && o.cutOff.enough(part.data) ? { value: part.data } : undefined;
 }
 
 /**
@@ -155,10 +169,10 @@ export async function callModelJson<T>(o: JsonCallOptions<T>): Promise<JsonCallR
       const res = await o.converse(buildConverseInput(o, attempt > 1), o.signal);
       inputTokens += res.usage?.inputTokens ?? 0;
       outputTokens += res.usage?.outputTokens ?? 0;
-      const parsed = o.schema.safeParse(extractJson(res, o.mode));
-      if (parsed.success) {
+      const answer = answerIn(res, o);
+      if (answer) {
         log({ job: o.job, model, inputTokens, outputTokens, latencyMs: now() - started, attempts: attempt, outcome: "ok" });
-        return { value: parsed.data, ok: true, attempts: attempt };
+        return { value: answer.value, ok: true, attempts: attempt };
       }
     } catch (err) {
       errorName = err instanceof Error ? err.name : "UnknownError";

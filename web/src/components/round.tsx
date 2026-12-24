@@ -29,7 +29,7 @@ import { byDay, hearingLine, shortDay } from "../lib/dates";
 import { markParts, partsFor, partsTitle, speakerName, timecode } from "../lib/hearing";
 import { useTheme } from "../lib/theme";
 import { Button, Spinner } from "./Button";
-import { ExhibitItem, ExhibitList, Stub, exhibitLook } from "./casebits";
+import { ExhibitItem, ExhibitList, Stub, ViewExhibit, exhibitLook } from "./casebits";
 import { CastSeat, useCastArt, type MouthSource } from "./cast";
 import { TextField } from "./fields";
 
@@ -435,7 +435,7 @@ export function PhaseTrack(props: { phase: Phase; before?: boolean; caseType?: C
 
 /**
  * The person's own words with their dates and exhibit numbers marked. `fresh` draws the marks as
- * they're heard. A sticker keeps the full stop or comma after it on its line.
+ * they're heard. A mark keeps the full stop or comma after it on its line.
  */
 export function Marked(props: { text: string; fresh?: boolean }) {
   const parts = markParts(props.text);
@@ -444,31 +444,30 @@ export function Marked(props: { text: string; fresh?: boolean }) {
     const p = parts[i]!;
     if (typeof p === "string") {
       out.push(p);
-    } else if ("date" in p) {
-      out.push(
+      continue;
+    }
+    const mark =
+      "date" in p ? (
         <mark key={i} className={props.fresh ? "date-mark date-mark--fresh" : "date-mark"}>
           {p.date}
-        </mark>,
-      );
-    } else {
-      const sticker = (
+        </mark>
+      ) : (
         <span key={i} className={props.fresh ? "exhibit-tab exhibit-tab--fresh" : "exhibit-tab"}>
           {p.exhibit}
         </span>
       );
-      const after = parts[i + 1];
-      const stop = typeof after === "string" ? /^[.,;:!?)”"]+/.exec(after)?.[0] : undefined;
-      if (stop) {
-        out.push(
-          <span key={`keep-${i}`} className="sb-keep">
-            {sticker}
-            {stop}
-          </span>,
-        );
-        parts[i + 1] = (after as string).slice(stop.length);
-      } else {
-        out.push(sticker);
-      }
+    const after = parts[i + 1];
+    const stop = typeof after === "string" ? /^[.,;:!?)”"]+/.exec(after)?.[0] : undefined;
+    if (stop) {
+      out.push(
+        <span key={`keep-${i}`} className="sb-keep">
+          {mark}
+          {stop}
+        </span>,
+      );
+      parts[i + 1] = (after as string).slice(stop.length);
+    } else {
+      out.push(mark);
     }
   }
   return <>{out}</>;
@@ -705,10 +704,13 @@ export function AnswerDock(props: {
  * order; on a phone the exhibits are a tap away in More instead.
  */
 export function CasePage(props: {
+  caseId: string;
   hearingDate?: string;
   today: string;
   events: TimelineEvent[];
   exhibits: Exhibit[];
+  /** View on one of the exhibits was used: its file is opening in a new tab. */
+  onOpenFile?: () => void;
   held?: boolean;
   caseType?: CaseType;
 }) {
@@ -758,6 +760,7 @@ export function CasePage(props: {
                 title={x.title}
                 meta={x.date ? shortDay(x.date) : undefined}
                 status={{ tone: x.status === "read" ? "done" : "neutral", text: x.status === "read" ? "Read" : "Uploaded" }}
+                view={<ViewExhibit caseId={props.caseId} exhibit={x} onOpen={props.onOpenFile} />}
               />
             ))}
           </ExhibitList>
