@@ -348,6 +348,8 @@ describe("the six lines", () => {
     expect(lines.how_long).toContain(`${minutes(TIME_LIMITS_SEC.opening)} for your opening, and ${minutes(TIME_LIMITS_SEC.answer)} for each answer`);
     expect(lines.how_long).toContain(`About ${minutes(Number(/ROUND_MINUTES = (\d+);/.exec(web("copy.ts"))![1]) * 60)} in all`);
     expect(web("components/round.tsx")).toContain('"Your exhibits"');
+    // "Are you a real person?" gets a true answer.
+    expect(lines.real).toContain("with an AI");
     expect(web("screens/Rehearsal.tsx")).toContain('label="Pause the round"');
   });
 });
