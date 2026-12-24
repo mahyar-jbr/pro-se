@@ -2,9 +2,9 @@
 
 Every open ticket: who owns it, what it needs first, and where it stands. For phases and gates, see [ROADMAP.md](ROADMAP.md). For how the parts fit together, see [ARCHITECTURE.md](ARCHITECTURE.md).
 
-> **Now:** Phase 3, Small Claims and polish (Dec 17 to Jan 3). **Phases 1 and 2 are built and live:** 91 tickets from Dec 7 to 17. Their rows are in [the backlog as of Dec 17](https://github.com/mahyar-jbr/pro-se/blob/4236c9070984838d80f2e236daeeb8dcc30d47e6/BACKLOG.md). **Live since then:** replacing a failed file in place, the hearing pack PDF, the night theme, the Pro Se address, a nightly check of the live app, and Small Claims (SB-104 to SB-106), a week early. **New on Dec 23:** a round takes about 5 minutes, because the adjudicator listens and skips what you've already answered (SB-126), the other side sticks to the case (SB-131), the score is fairer (SB-132), and a question before the start gets an answer (SB-133). A long spoken answer keeps its last words in Chrome on a computer (SB-159). The AI reads every message for signs of distress and for someone at the door right now, and Call 9-1-1 comes first when someone else is a danger right now (SB-140, SB-153, SB-154, SB-158). [A written rule](ai/README.md#what-stops-a-release) says what stops a release. Files are read for the right kind of case and the right year, long ones too (SB-139, SB-147, SB-151), and every exhibit opens where you check your files (SB-152). The AI has a daily spending cap (SB-161). **Next:** SB-134 and SB-136, with small fixes from our walk on the live app (SB-164, SB-165), then the clips for the demo video (SB-148) and one small fix to the crisis card (SB-163). Then January's list: the visuals, the screenshots, the freeze on Jan 10, the video and the article. **One check is left for Gate 2 and Small Claims** (SB-60, SB-107): a signed-in round on production, due Jan 5. **Testers are optional,** and no gate depends on tester numbers. **On track.**
+> **Now:** Phase 3, Small Claims and polish (Dec 17 to Jan 3). **Phases 1 and 2 are built and live:** 91 tickets from Dec 7 to 17. Their rows are in [the backlog as of Dec 17](https://github.com/mahyar-jbr/pro-se/blob/4236c9070984838d80f2e236daeeb8dcc30d47e6/BACKLOG.md). **Live since then:** replacing a failed file in place, the hearing pack PDF, the night theme, the Pro Se address, a daily check of the live app, Small Claims (SB-104 to SB-106), a week early, and on Dec 23 shorter rounds that listen better, a fairer score, a crisis check on every message and better file reading (SB-126 to SB-161). **New on Dec 24:** events on the same day keep their order (SB-134, SB-136), the adjudicator doesn't ask for what you've just said (SB-164), the sample case opens even when the app wakes slowly (SB-166, SB-167) and sooner on a phone (SB-168), every fixed line plays at once (SB-171), and the app will stay awake on weekdays during judging (SB-169). [A written rule](ai/README.md#what-stops-a-release) says what stops a release. **Next:** seven small fixes from our own walks, in one January release (SB-172 to SB-178). Then the visuals, the screenshots, the freeze on Jan 10, the video and the article. **One check is left for Gate 2 and Small Claims** (SB-60, SB-107): a signed-in round on production, due Jan 5. **Testers are optional,** and no gate depends on tester numbers. **On track.**
 
-**State:** ⬜ To do · 🔨 Doing · 👀 In review · ✅ Done · ⏳ Waiting · 🚫 Blocked
+**State:** ⬜ To do · 🔨 Doing · 👀 In review · ✅ Done · ⏳ Waiting · 🚫 Blocked · ✂️ Dropped
 **Size:** S = a few hours · M = about a day · L = two days or more
 **Lanes:** 🧭 coordination · 📋 accounts and admin · ☁️ hosting · 🤖 AI · 🎨 front end · 🗄️ backend and data · 📣 testers and writing · 🎬 video
 
@@ -19,7 +19,7 @@ Every open ticket: who owns it, what it needs first, and where it stands. For ph
 
 ## Who waits on whom
 
-SB-134 and SB-136 (one pull request, with a migration): Kasra has checked the fixes. What's left is a check on the preview site, then their release. Nobody else is waiting on anyone.
+Nobody is waiting on anyone. SB-60 and SB-107 need one signed-in round on production, which Mahyar runs.
 
 ## Closing Phase 2 (by Jan 5)
 
@@ -39,12 +39,12 @@ SB-134 and SB-136 (one pull request, with a migration): Kasra has checked the fi
 | Lane | Owner | Tickets | Done |
 |---|---|---|---|
 | 🧭 Coordination | Mahyar | 1 | 0 of 1 |
-| ☁️ Hosting | Mahyar | 3 | 3 of 3 |
-| 🤖 AI | Mahyar | 21 | 19 of 21 |
-| 🎨 Front end | Mahyar | 27 | 26 of 27 |
-| 🗄️ Backend and data | Kasra | 3 | 1 of 3 |
+| ☁️ Hosting | Mahyar | 4 | 4 of 4 |
+| 🤖 AI | Mahyar | 25 | 22 of 25 |
+| 🎨 Front end | Mahyar | 33 | 29 of 33 |
+| 🗄️ Backend and data | Kasra | 3 | 3 of 3 |
 | 📣 Testers and writing | Kasra | 1 | 0 of 1 |
-| **Total** | | **56** | **49 of 56** |
+| **Total** | | **67** | **58 of 67** |
 
 | State | ID | Task | Owner | Size | Needs | Due | Done when |
 |---|---|---|---|---|---|---|---|
@@ -101,9 +101,21 @@ SB-134 and SB-136 (one pull request, with a migration): Kasra has checked the fi
 | ✅ | SB-160 | 🤖 An answer full of account numbers is saved like any other | Mahyar | S | none | Jan 4 | An answer that gets longer when its numbers are hidden is still saved; the crisis check and the AI get the whole answer; tests cover the longest case |
 | ✅ | SB-161 | 🤖 A daily cap on the AI's cost | Mahyar | S | SB-157 | Jan 8 | The AI has a daily cost cap, as the voices do; past it, rounds go on from code and the crisis rules still work; an email tells us; a normal turn isn't slower |
 | ✅ | SB-162 | 🤖 Guest limits count a whole home network | Mahyar | S | none | Jan 6 | A day's guest rounds are counted per network, so one home can't use up the day for every other guest; tests cover both kinds of address |
-| ⬜ | SB-163 | 🤖 A figure of speech before the start opens no crisis card | Mahyar | S | SB-133 | Jan 8 | When the crisis check has read a message before the start and heard nothing, the step that sorts the message no longer opens the card by itself; if the crisis check fails, that step still can; no hint on our lists is newly missed |
+| ✂️ | SB-163 | 🤖 A figure of speech before the start opens no crisis card | Mahyar | S | SB-133 | Jan 8 | Tried on Dec 24 and dropped, so it isn't in the counts: with the change, one message that needs the card got it in 1 of 20 plays, against 13 of 20 without. A card nobody needed costs a tap; a missed one can cost far more |
 | ✅ | SB-164 | 🤖 The adjudicator doesn't ask for what you've just said | Mahyar | S | SB-126 | Jan 5 | After a spoken opening with no full stops, an exhibit you named isn't asked for again; "I texted the property manager that morning" answers when you told the landlord, if the day is in the sentence before; an exhibit you named for something else still gets its question; checked on our 64 saved rounds, with no question wrongly left out |
 | ✅ | SB-165 | 🎨 Two small things from the live walk | Mahyar | S | none | Jan 6 | On the hearing pack's cover, "Unit 4" stays on one line; at night on a phone, the space under the crisis card is the same colour as the page; no new words; checked at phone and laptop size, by day and by night |
+| ✅ | SB-166 | 🎨 The sample case opens even when the app wakes slowly | Mahyar | S | none | Jan 5 | When the app has been asleep and needs longer than usual, Try the sample case keeps trying by itself for about 45 seconds before it shows an error; limits still show at once; no new words; a test covers a 30-second wake-up |
+| ✅ | SB-167 | 🤖 Signed in stays signed in when the app wakes slowly | Mahyar | S | none | Jan 8 | When the backend is slow to wake, a signed-in person is told to try again, never to sign in; My cases tries again by itself; a bad or expired sign-in is still refused; tests cover slow keys, no connection and a bad token |
+| ✅ | SB-168 | 🎨 The site opens fast on an ordinary phone | Mahyar | S | none | Jan 8 | Lighthouse's phone test is run on the live site's main pages and the numbers are written down; whatever costs about half a second or more is fixed, with no new words and no visible change |
+| ✅ | SB-169 | ☁️ The live app stays awake on weekdays during judging | Mahyar | S | none | Jan 8 | On weekdays from Jan 18 to Feb 12, in the daytime, a schedule calls the live app every few minutes, so nobody waits for it to wake; it ends by itself and stops for the month well before the free backend hours run out; it never counts as real use |
+| ✅ | SB-171 | 🤖 The adjudicator's fixed lines always play at once | Mahyar | S | none | Jan 8 | Every line the app always says in the same words has a ready-made recording, also "I can't give advice in this hearing" and the line that pauses the round; a test fails if one is missing; no words change |
+| ⬜ | SB-172 | 🎨 Your own photos show on their cards | Mahyar | S | none | Jan 8 | A photo or screenshot shows its own picture on its card from the moment it's added and when the person comes back; PDFs, and pictures that can't load, keep the drawing; nothing new is saved anywhere; a case with ten photos opens as fast as before on a phone |
+| ⬜ | SB-173 | 🤖 "Tired, but not sleepy" brings the crisis card | Mahyar | S | none | Jan 8 | The rules bring the card for that whole family of phrases, typed and spoken, at every question; ordinary tiredness still brings none, and no ordinary answer on our lists gets a new card |
+| ⬜ | SB-174 | 🎨 The hearing ends properly | Mahyar | S | none | Jan 8 | After the closing, the other side's last words and the adjudicator's end of the round show in the record and are read aloud, then the score opens by itself; a typed round leaves time to read; Skip goes straight to the score; no new words |
+| ⬜ | SB-175 | 🤖 No second question for a date just given, and no wrong exhibit in a note | Mahyar | S | none | Jan 8 | "That same morning" or "the same day" right after a date brings neither "What was the exact date?" nor a note; the note about exhibits no longer gives an example number; fair answers keep their points on our lists |
+| ⬜ | SB-176 | 🎨 Addresses in the hearing pack can be tapped | Mahyar | S | none | Jan 8 | On screen each free legal help address is a link that opens in a new tab; the printed page and the PDF stay as they are. On a laptop, Privacy and Free legal help keep their picture's room from the start, so the text doesn't move when it arrives |
+| ⬜ | SB-177 | 🎨 The sample case says what Sam is asking for | Mahyar | S | none | Jan 8 | Before the round it says who you're playing and what you're asking for, in words Mahyar approves |
+| ⬜ | SB-178 | 🤖 A question before the start gets a real answer | Mahyar | M | none | Jan 8 | The most common questions about how the round runs each get their own short answer, in words Mahyar approves; anything else gets today's line; requests for advice are still refused; no hint on our lists is newly missed |
 
 ## Next: freeze and submission (Jan 4 to 14)
 
@@ -113,12 +125,13 @@ Gate 3 on Jan 10 is the feature freeze. We submit on Jan 14, a day before the de
 |---|---|---|---|---|---|---|---|
 | ⬜ | SB-90 | 🎨 Final submission visuals | Mahyar | S | SB-89 | Jan 7 | The Builder Center card, the article's cover and section art, and the video's title, hook and end cards show the final cast, faces and screens, and the end card's "Built on" line matches the README. Saved in docs/design/submission/, credited in docs/design/credits.md |
 | ⏳ | SB-9 | 📋 Add Kasra to the Builder Center team | Mahyar | S | Kasra shows in team search | Jan 8 | Kasra is listed on our team |
-| ⬜ | SB-111 | 🎨 Screenshots retaken on the live app | Mahyar | S | SB-101, SB-107 | Jan 8 | The README's phone screenshots (rehearsal, Clarity card, hearing pack) and one laptop shot are retaken from the sample case at the Pro Se address, in `docs/screenshots/`, with no real person's data |
+| ⬜ | SB-111 | 🎨 Screenshots retaken on the live app | Mahyar | S | SB-101 | Jan 8 | The README's phone screenshots (rehearsal, Clarity card, hearing pack) and one laptop shot are retaken from the sample case at the Pro Se address, in `docs/screenshots/`, with no real person's data; a picture is taken again after Jan 10 if its screen has changed |
 | ⬜ | SB-92 | 🧭 A person's screen reader pass | Mahyar | S | SB-91 | Jan 10 | Mahyar or a volunteer runs the 10-minute VoiceOver walk on an iPhone (TalkBack too if someone has Android) and replies with step numbers and what was heard; the front end fixes what's found |
 | ⬜ | SB-112 | 🧭 Gate 3: feature freeze | Mahyar | S | SB-107 | Jan 10 | Only fixes merge after Jan 10; the guard set passes on production and the nightly live check is green; the ROADMAP status line says so |
-| 👀 | SB-148 | 🎬 Clips for the demo video | Mahyar | M | SB-146 | Jan 4 | One command plays the sample case in a laptop-sized and a phone-sized window and saves clean clips with the app's own sound; nothing on screen is faked; it can be run again after the freeze |
+| ✅ | SB-148 | 🎬 Clips for the demo video | Mahyar | M | SB-146 | Jan 4 | One command plays the sample case in a laptop-sized and a phone-sized window and saves clean clips with the app's own sound; nothing on screen is faked; it can be run again after the freeze |
 | ✅ | SB-150 | 📣 A README that lets someone else run the code | Mahyar | S | none | Jan 8 | The run steps work from a fresh copy, from the web app alone to the local backend, and the repo map matches the folders |
-| ⬜ | SB-113 | 🎬 Demo video | Mahyar | M | SB-90, SB-112 | Jan 12 | Under 3 minutes and public on YouTube or Vimeo; it says out loud that it was made for the AWS Amplify your Ideas Competition, its description starts with `#AWSAmplifyCompetition`, and it uses no third-party logos or music without permission; it shows the live app (the sample case, a voice round, the Clarity card with its caption, the pack) and SB-109's numbers, with tester results only if they're real |
+| ⬜ | SB-170 | 📣 The public docs are short and up to date | Mahyar | S | none | Jan 10 | A judge can read the README's cost and results, and ARCHITECTURE's crisis section, in a minute each; every number is from the last release; no old repo links |
+| 🔨 | SB-113 | 🎬 Demo video | Mahyar | M | SB-90, SB-112 | Jan 12 | Under 3 minutes and public on YouTube or Vimeo; it says out loud that it was made for the AWS Amplify your Ideas Competition, its description starts with `#AWSAmplifyCompetition`, and it uses no third-party logos or music without permission; it shows the live app (the sample case, a voice round, the Clarity card with its caption, the pack) and SB-109's numbers, with tester results only if they're real |
 | ⬜ | SB-114 | 📣 Article published on Builder Center | Kasra | S | SB-110, SB-113 | Jan 13 | The draft, edited and approved by Mahyar, is published: 500+ words with every part the Terms ask for, including what it costs to run, our category, and links to the live app, the repo and the video |
 | ⬜ | SB-115 | 🧭 Submit | Mahyar | S | SB-9, SB-113, SB-114 | Jan 14 | The README is final (live URL, video, article, architecture diagram); the Agent Toolkit proof is in `docs/proof/`; the Builder Center project has one tag, `#daily-life-enhancement`, and both of us listed; every final-day check passes; submitted on Jan 14 |
 
