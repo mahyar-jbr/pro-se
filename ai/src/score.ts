@@ -137,6 +137,16 @@ function pairs(transcript: Turn[], items: Map<string, BankItem>): Pair[] {
   return out;
 }
 
+// The parts of a round that come after the person's own side, in both kinds of case.
+const AFTER_THEIR_SIDE = new Set(["respondent_case", "questions", "closing"]);
+/**
+ * Whether the round ended before the person's own side was over: nobody said a line from a later part. Dates and exhibits
+ * that never came up earn no points then (SB-179), or saying only a name would score 100. A round that ended at the crisis
+ * card doesn't count as one, so nobody sees zeros right after that card.
+ */
+const endedEarly = (transcript: Turn[], items: Map<string, BankItem>) =>
+  !isPause(transcript.at(-1)) && !transcript.some((t) => AFTER_THEIR_SIDE.has(items.get(t.questionId ?? "")?.phase ?? ""));
+
 type Candidate = Highlight & { kind: "answer" | "date" | "exhibit" | "time"; turn: number };
 
 const GIVE_THE_DATE = "Give the date instead, for example the day and the month.";
@@ -144,7 +154,7 @@ const ASKED_WHEN = "You were asked when. Start with the date.";
 
 // Dates: of the times the user placed an event in time, how often they gave a real date. A vague time
 // with its date beside it is fine: "I told them a while ago. It was November 3."
-function datesCheck(ps: Pair[], found: Candidate[]): number {
+function datesCheck(ps: Pair[], found: Candidate[], early: boolean): number {
   let dated = 0;
   let undated = 0;
   for (const p of ps) {
@@ -160,7 +170,8 @@ function datesCheck(ps: Pair[], found: Candidate[]): number {
     const rough = vague[0] ?? roughTime(said);
     found.push({ kind: "date", turn: p.index, quote: quote(rough ?? text), note: rough ? GIVE_THE_DATE : ASKED_WHEN });
   }
-  return dated + undated === 0 ? 25 : toPoints(dated / (dated + undated));
+  if (dated + undated === 0) return early ? 0 : 25;
+  return toPoints(dated / (dated + undated));
 }
 
 /** "Apart from what's in your exhibits, did you contact our office?" asks about things that have no number. */
@@ -169,7 +180,7 @@ const OUTSIDE_EXHIBITS = /\bapart from\b[^?]*\bexhibits\b/i;
 // Exhibits: of the times the user referred to evidence, how often they named its number. A number for a
 // file the person can't see (it failed, or it isn't in the binder) is skipped: no credit and no penalty.
 // So is a text or an email named in answer to a question about things outside the exhibits (SB-127).
-function exhibitsCheck(ps: Pair[], found: Candidate[], exhibits: ScoreInput["exhibits"]): number {
+function exhibitsCheck(ps: Pair[], found: Candidate[], exhibits: ScoreInput["exhibits"], early: boolean): number {
   // With nothing in the binder, there's no number to give.
   if (!exhibits.length) return 25;
   const readable = new Set(exhibits.map(({ number }) => number));
@@ -189,7 +200,8 @@ function exhibitsCheck(ps: Pair[], found: Candidate[], exhibits: ScoreInput["exh
       found.push({ kind: "exhibit", turn: p.index, quote: quote(s, DOCUMENT_WORD), note: 'Name it by its exhibit number, for example "Exhibit 3".' });
     }
   }
-  return numbered + unnumbered === 0 ? 25 : toPoints(numbered / (numbered + unnumbered));
+  if (numbered + unnumbered === 0) return early ? 0 : 25;
+  return toPoints(numbered / (numbered + unnumbered));
 }
 
 // Time: each answer against its limit, from mic time or from words at 150 a minute. A question the
@@ -408,8 +420,9 @@ export async function scoreRound(input: ScoreInput, deps?: ScoreDeps): Promise<S
   const leftOut = countLeftOut(bank, input.transcript, [...readable]);
   // Nobody gives evidence before the opening: "When do I show my photos?" leaves out no number.
   const told = ps.filter((p) => p.questionItem?.phase !== "roll_call" && p.questionItem?.phase !== "procedure");
-  const dates = datesCheck(told, found);
-  const exhibits = exhibitsCheck(told, found, input.exhibits);
+  const early = endedEarly(input.transcript, items);
+  const dates = datesCheck(told, found, early);
+  const exhibits = exhibitsCheck(told, found, input.exhibits, early);
   const time = timeCheck(ps, found, leftOut);
   const answers = await answersCheck(ps, found, readable, input.caseType, leftOut, deps);
   const checks: ClarityChecks = { dates, exhibits, answers, time };
