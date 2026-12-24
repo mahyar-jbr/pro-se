@@ -1183,7 +1183,7 @@ export function Rehearsal() {
               ? [
                   {
                     icon: <FileText className="sb-icon" />,
-                    label: `Exhibits (${exhibits.length})`,
+                    label: `Your exhibits (${exhibits.length})`,
                     description: "Your numbered evidence",
                     onClick: () => {
                       setMoreOpen(false);

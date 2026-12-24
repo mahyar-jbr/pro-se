@@ -226,7 +226,7 @@ it("rehearsal: a round with the referral and crisis cards, and the score", async
   await userEvent.click(screen.getByRole("button", { name: "More" }));
   await screen.findByRole("dialog", { name: "More" });
   await expectAccessible(document.body);
-  await userEvent.click(screen.getByRole("button", { name: /^Exhibits/ }));
+  await userEvent.click(screen.getByRole("button", { name: /^Your exhibits/ }));
   await screen.findByRole("dialog", { name: "Your exhibits" });
   await expectAccessible(document.body);
   await userEvent.keyboard("{Escape}");

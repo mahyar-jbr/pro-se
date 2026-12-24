@@ -557,7 +557,7 @@ it("opens the exhibits from the dock while speaking your answers, and leaves the
   await userEvent.click(screen.getByRole("button", { name: "More" }));
   const more = await screen.findByRole("dialog", { name: "More" });
   expect(within(more).getByRole("button", { name: /^End the round/ })).toBeTruthy();
-  expect(within(more).queryByRole("button", { name: /^Exhibits/ })).toBeNull();
+  expect(within(more).queryByRole("button", { name: /^Your exhibits/ })).toBeNull();
 });
 
 it("reads replies only in voices on the device: with only network voices, nothing goes to them", async () => {
