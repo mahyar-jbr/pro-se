@@ -35,7 +35,7 @@ A guest can practise up to 5 rounds. Nothing about the guest is kept after 24 ho
 
 ## 2. Your own case
 
-1. **MyCases**, empty the first time: "No cases yet. Start one with your hearing or trial notice nearby." **Start a new case** in the action bar. Like the sample case, it keeps trying for about 45 seconds if the backend is slow to wake.
+1. **MyCases**, empty the first time: "No cases yet. Start one with your hearing or trial notice nearby." **Start a new case** in the action bar. If the backend is slow to wake, the list and each case keep trying for about 45 seconds, like the sample case.
 2. **NewCase.** The kind of hearing (the LTB's Form T6, or Small Claims Court for the person who sued), a short title, the hearing or trial date, optional details for the first lines, and the consent checkbox. **Create my case** opens the case on its Evidence tab.
 3. **Evidence**, then **AddAFile**: take a photo, choose a photo, or choose a file. Each file becomes the next exhibit number, in the order they were picked, and is read in the background, two at a time. The person can keep adding while earlier files are read. Once a file is read, **View** on its card opens it in a new tab. A file that gave 20 dates, the most we list, says so on its card, because there may be more in it to add by hand.
 4. **TimelineCheck.** Events from the files, in date order, each with its exhibit. **View**, beside the exhibit's sticker at the end of the date's line, opens the file to check the event against. Fix, add, then **Looks right**. A file added later brings back the action bar with its new events marked to check.
@@ -89,7 +89,7 @@ ready ──tap mic──► listening ──tap stop──► waiting ──►
 - **End the round** in More, or while the round is paused, ends it at once.
 - **On a phone or a tablet** the round's bar stays at the top of the window while the record scrolls, so End the round, Pause and More are always one tap away. A very short window (a phone on its side, or Android's keyboard up) lets the bar go, so the question keeps its room.
 - **View** on an exhibit, in **Your exhibits** or on a laptop's case page, opens its file in a new tab. The mic closes and the words so far stay in the record to go on from. Leaving for that tab pauses the round, as below.
-- **The page goes to the background** (another app, the screen locking): listening stops and the round pauses. Coming back shows it paused, with **Keep practising**, and half an answer is still there to go on from. An answer that was already on its way still goes, and the round stays paused when its reply comes: the reply is read aloud once the round goes on. During a round the screen is kept awake, so this only happens when the person leaves.
+- **The page goes to the background** (another app, the screen locking): listening stops and the round pauses. Coming back shows it paused, with **Keep practising**, and half an answer is still there to go on from. An answer that was already on its way still goes, and the round stays paused when its reply comes: the reply is read aloud once the round goes on. A round that starts while they're away waits for them the same way, before its first line. While a round starts and until it ends the screen is kept awake, so this only happens when the person leaves.
 
 ## 8. Between rounds, and the day itself
 
@@ -99,6 +99,8 @@ ready ──tap mic──► listening ──tap stop──► waiting ──►
 
 ## 9. Slow moments and errors
 
+- **After a long read** (a timeline, a score, the page before a round), the backend may have gone to sleep. The first touch, key or pointer move wakes it, and so does coming back to the page, so the next button is quick.
+- **A round is slow to start:** the room waits in low light with "Starting the round…"; after 10 seconds a line adds "Still working on it." It keeps trying for about 45 seconds, then says "The round didn't start" with **Try again**. However often it tries, it's one round. **End the round** leaves at once. A daily limit, or a timeline that isn't checked yet, shows at once.
 - **A reply is slow:** "Getting the reply…" stays; after 10 seconds a line adds "Still working on it." Nothing is lost by waiting.
 - **An answer didn't send:** an error notice in the transcript, "Your answer wasn't sent", with what to do and **Try again**. The words are kept, a spoken answer's in the record above the notice; trying again can't send them twice. Tapping the mic instead says the answer again from the start.
 - **An answer is too long to send** (over 4,000 characters, or nearly five minutes of talking): nothing goes, and the answer box says "That answer is too long to send. Shorten it, then send it again." until it's short enough. A spoken answer opens in the box with all its words, because that's where it can be shortened. **Use the mic** says it again from the start instead.

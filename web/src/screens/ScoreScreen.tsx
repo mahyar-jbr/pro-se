@@ -19,7 +19,7 @@ import { GUEST_NOTE } from "../../../api/contract";
 import { ApiRequestError, MESSAGES, loadGuest } from "../api/client";
 import { scoreOf } from "../api/score";
 import { useCase } from "../api/useCase";
-import { savedMode } from "../components/BeforeRound";
+import { savedMode, type RoundLabel } from "../components/BeforeRound";
 import { Button, ButtonLink } from "../components/Button";
 import { usableExhibits } from "../components/casebits";
 import { ClarityCard, ClarityChecks, ClarityNotes, type RevealStage } from "../components/ClarityCard";
@@ -88,11 +88,15 @@ export function ScoreScreen() {
   const parts = partsFor(caseType);
   const notReached = ended.endedAt ? parts.slice(parts.findIndex((p) => p.id === ended.endedAt) + 1) : [];
 
+  // The case may not list this round yet: its score comes first
+  const nextNumber = rounds.length + (index >= 0 ? 1 : 2);
+
   function nextRound() {
     if (canSpeak()) unlockSpeech(); // iPhone reads replies aloud only after a tap
     unlockAudio(); // the natural voices, where they're on
     markMove("forward");
-    navigate(`/cases/${caseId}/rehearse`, { state: { mode: savedMode() ?? "voice", caseType }, viewTransition: true });
+    const label: Partial<RoundLabel> = { round: nextNumber, ...(caseState.status === "ready" && { title: caseState.data.title, caseType: caseState.data.type }) };
+    navigate(`/cases/${caseId}/rehearse`, { state: { mode: savedMode() ?? "voice", ...label }, viewTransition: true });
   }
 
   const ready = score.status === "ready" ? score.data : null;
@@ -142,7 +146,7 @@ export function ScoreScreen() {
   const actions = (
     <>
       <Button size="lg" full={!wide} icon={<Mic className="sb-icon" />} onClick={nextRound}>
-        {`Start round ${rounds.length + (index >= 0 ? 1 : 2)}`}
+        {`Start round ${nextNumber}`}
       </Button>
       <ButtonLink variant="secondary" full={!wide} icon={<Download className="sb-icon" />} to={`/cases/${caseId}/pack`} viewTransition>
         Get the hearing pack

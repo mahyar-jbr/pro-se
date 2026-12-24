@@ -6,8 +6,8 @@
  */
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type Ref } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
-import type { AiSpeaker, NextTurnInfo, Phase, Referral, RoundStepRes, Turn } from "../../../api/contract";
-import { ApiRequestError, MESSAGES, api } from "../api/client";
+import type { AiSpeaker, NextTurnInfo, Phase, Referral, RoundStepRes, StartRoundReq, Turn } from "../../../api/contract";
+import { ApiRequestError, MESSAGES, api, keepTrying } from "../api/client";
 import { askForScore } from "../api/score";
 import { useCase } from "../api/useCase";
 import { Ellipsis, FileText, MessageSquare, Pause, Phone, RotateCcw } from "lucide-react";
@@ -149,6 +149,7 @@ export function Rehearsal() {
   const navigate = useNavigate();
 
   const [progress, setProgress] = useState<Exclude<Status, "paused">>("starting");
+  const [attempt, setAttempt] = useState(0); // each start of a round here
   // Kept apart from the rest, so an answer on its way is still on its way after a pause
   const [paused, setPaused] = useState(false);
   const inRound = progress === "active" || progress === "sending" || progress === "closing";
@@ -497,9 +498,11 @@ export function Rehearsal() {
     return () => document.removeEventListener("visibilitychange", onHide);
   }, [live]);
 
-  // The screen stays on for the length of a round, so it doesn't lock in the middle of an answer.
+  // The screen stays on while a round starts and for its length, so it doesn't lock in the middle of an answer.
+  // Once it's live the lock is asked for again: a look at another page meanwhile has ended the first one.
+  const starting = status === "starting";
   useEffect(() => {
-    if (!live) return;
+    if (!live && !starting) return;
     let lock: WakeLockSentinel | null = null;
     let wanted = true;
     void navigator.wakeLock
@@ -513,7 +516,7 @@ export function Rehearsal() {
       wanted = false;
       void lock?.release();
     };
-  }, [live]);
+  }, [live, starting]);
 
   const wide = useWide();
   const oneTap = useOneTap();
@@ -735,27 +738,21 @@ export function Rehearsal() {
     setArrival(null);
   }
 
-  /** Starts the round. The tap that opened this screen unlocked speech on iPhone. */
-  async function begin() {
-    try {
-      const step = await api("POST /rounds", { body: { caseId, mode: micOn && !typing ? "voice" : "typed" } });
-      // Known at once, so the bar counts this round right while the lights come up
-      submissionRef.current = { roundId: step.roundId, sending: false };
-      setRoundId(step.roundId);
-      await lightsUp();
-      if (!mounted.current) return;
-      roundStart.current = nowMs();
-      setStartedAt(roundStart.current);
-      setItems([]);
-      lastWords.current = null;
-      setLastSaid(false);
-      addStep(step);
-    } catch (e) {
-      const message = errorMessage(e);
-      setStartProblem({ message, timelineFirst: e instanceof ApiRequestError && e.code === "invalid_input" });
-      setProgress("failed");
-      setFocusTarget("problem");
-    }
+  /** The round has started: the lights come up, then its first line comes. */
+  async function begin(step: RoundStepRes, signal: AbortSignal) {
+    // Known at once, so the bar counts this round right while the lights come up
+    submissionRef.current = { roundId: step.roundId, sending: false };
+    setRoundId(step.roundId);
+    await lightsUp();
+    if (signal.aborted) return;
+    roundStart.current = nowMs();
+    setStartedAt(roundStart.current);
+    setItems([]);
+    lastWords.current = null;
+    setLastSaid(false);
+    // Someone who went to another page while it started comes back to a paused round, with nothing missed
+    if (document.visibilityState === "hidden") holdRound(true);
+    addStep(step);
   }
 
   /**
@@ -781,11 +778,9 @@ export function Rehearsal() {
     setStartProblem(null);
     setArrival("dim");
     openedAt.current = nowMs();
-    void begin();
+    setAttempt((n) => n + 1);
   }
 
-  // The round starts as the screen opens, once.
-  const begun = useRef(false);
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -793,12 +788,24 @@ export function Rehearsal() {
       mounted.current = false;
     };
   }, []);
+  // The round starts as the screen opens (the tap that opened it unlocked speech on iPhone), and at each
+  // retry. It keeps trying while the backend wakes, until you leave: the same start, sent again, gets the
+  // round it already opened (SB-180).
   useEffect(() => {
-    if (begun.current) return;
-    begun.current = true;
-    void begin();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on arrival
-  }, []);
+    const controller = new AbortController();
+    const { signal } = controller;
+    const body: StartRoundReq = { caseId, mode };
+    keepTrying(() => api("POST /rounds", { body, signal }), signal)
+      .then((step) => begin(step, signal))
+      .catch((e: unknown) => {
+        if (signal.aborted) return;
+        setStartProblem({ message: errorMessage(e), timelineFirst: e instanceof ApiRequestError && e.code === "invalid_input" });
+        setProgress("failed");
+        setFocusTarget("problem");
+      });
+    return () => controller.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each attempt
+  }, [attempt]);
 
   async function send(answer: Answer = draft) {
     const submission = submissionRef.current;
@@ -1021,7 +1028,10 @@ export function Rehearsal() {
       {status !== "failed" && !crisis && caseType && <PhaseTrack phase={phase} caseType={caseType} newLines={wide ? undefined : newLines} />}
     </>
   );
-  const roundNumber = caseState.status === "ready" ? caseState.data.rounds.filter((r) => r.id !== roundId).length + 1 : (arrived?.round ?? 1);
+  // Until the round's ID is known, its number is the one on the button that started it: after a slow start,
+  // the case may list this round already
+  const counted = caseState.status === "ready" && (roundId || !arrived?.round) ? caseState.data.rounds.filter((r) => r.id !== roundId).length + 1 : undefined;
+  const roundNumber = counted ?? arrived?.round ?? 1;
   usePageTitle(`Round ${roundNumber}`);
   const caseTitle = caseState.status === "ready" ? caseState.data.title : (arrived?.title ?? "");
   const back = () => {

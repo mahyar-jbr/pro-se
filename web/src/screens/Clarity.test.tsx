@@ -192,6 +192,18 @@ it("compares round 1 with the latest round", async () => {
   expect(await within(card).findByText(`Round 1: ${first}. This round: ${latest}.`)).toBeTruthy();
 });
 
+it("gives the next round its number and the case's name, for its bar until the case has loaded there", async () => {
+  renderAt(`/cases/${caseId}/rehearse`);
+  await playRound(["I'm the tenant."]);
+  await endRound();
+  await screen.findByRole("region", { name: "Clarity" });
+  configureApi({ fetch: () => new Promise(() => {}) }); // nothing answers for now
+  await userEvent.click(screen.getByRole("button", { name: "Start round 2" }));
+  const bar = within(document.querySelector(".sb-appbar") as HTMLElement);
+  expect(bar.getByText("Round 2")).toBeTruthy();
+  expect(bar.getByText("No heat, Nov 3 to Dec 14 (sample)")).toBeTruthy();
+});
+
 it("on a laptop, opens the binder: the card and your rounds on the left page, what's next before the tester questions on the right", async () => {
   vi.stubGlobal("matchMedia", (query: string) => ({ matches: true, media: query, addEventListener() {}, removeEventListener() {} }));
   try {

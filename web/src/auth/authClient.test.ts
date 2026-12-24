@@ -100,7 +100,9 @@ describe("authClient", () => {
 });
 
 describe("over Gen 3's real client", () => {
-  const jwt = `e30.${btoa(JSON.stringify({ sub: "u1", email: "sam@example.test", exp: 4102444800 }))}.signature`;
+  /** A token that runs out then. Its parts have no "=" at the end, or the client can't read when that is. */
+  const jwtUntil = (exp: number) => ["{}", JSON.stringify({ sub: "u1", email: "sam@example.test", exp }), "sig"].map((part) => btoa(part).replace(/=+$/, "")).join(".");
+  const jwt = jwtUntil(4102444800);
 
   /** Gen 3's own client in token mode, over a stand-in backend that takes a moment to answer and records each request. */
   async function real() {
@@ -111,10 +113,13 @@ describe("over Gen 3's real client", () => {
       "/auth/get-session": { user: sam, session: { id: "s1", userId: sam.id } },
       "/auth/token": { token: jwt },
     };
+    /** What the backend does instead of answering. */
+    const trouble: { now: null | (() => Response) } = { now: null };
     const backend = async (input: RequestInfo | URL) => {
       const { pathname } = new URL(input instanceof Request ? input.url : String(input));
       requests.push(pathname);
       await new Promise((done) => setTimeout(done, 10));
+      if (trouble.now) return trouble.now();
       const headers: HeadersInit = pathname === "/auth/sign-in/email" ? { "X-AmplifyGen3-Set-Session": JSON.stringify(["__Host-amplifygen3.session_token=one; Path=/; Secure"]) } : {};
       return Response.json(answers[pathname] ?? {}, { headers });
     };
@@ -122,7 +127,7 @@ describe("over Gen 3's real client", () => {
       auth: { authMode: "token", sessionStore: "memory" },
       global: { fetch: backend },
     });
-    return { client: authClientOver(auth), requests };
+    return { client: authClientOver(auth), requests, answers, trouble };
   }
 
   it("gives the first call its token when Sign in was pressed before the client had loaded", async () => {
@@ -140,6 +145,23 @@ describe("over Gen 3's real client", () => {
     await new Promise((done) => setTimeout(done, 20)); // the client's own start-up check has run
     expect(await client.getToken()).toBeNull();
     expect(requests).toEqual([]);
+  });
+
+  it("doesn't take someone for signed out when the backend can't renew their token", async () => {
+    const { client, answers, trouble } = await real();
+    answers["/auth/token"] = { token: jwtUntil(1) }; // ran out long ago
+    await client.signIn("sam@example.test", "long-enough");
+    await new Promise((done) => setTimeout(done, 60)); // the client's own checks after a sign-in are over
+    trouble.now = () => Response.json({ message: "waking" }, { status: 500 });
+    await expect(client.getToken()).rejects.toMatchObject({ code: "server_error", status: 500, message: MESSAGES.server });
+    trouble.now = () => {
+      throw new TypeError("Failed to fetch");
+    };
+    await expect(client.getToken()).rejects.toMatchObject({ code: "network", status: null, message: MESSAGES.network });
+
+    trouble.now = null;
+    answers["/auth/get-session"] = {}; // but when the backend answers that nobody is signed in, there's no token
+    expect(await client.getToken()).toBeNull();
   });
 });
 

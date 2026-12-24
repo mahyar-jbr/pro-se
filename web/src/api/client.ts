@@ -166,6 +166,15 @@ export async function ensureGuest(): Promise<StoredGuest> {
 // The call
 // ---------------------------------------------------------------------------
 
+/** When the API was last asked for anything. */
+let lastAsked = 0;
+
+/** Every call to the API goes out through here, so it's known how long it has been quiet. */
+function send(url: string, init: RequestInit): Promise<Response> {
+  lastAsked = Date.now();
+  return config.fetch(url, init);
+}
+
 /** Fills ":id"-style parts of a route path, encoded. Throws if one is missing. */
 export function buildPath(path: string, params: Record<string, string> = {}): string {
   return path.replace(/:(\w+)/g, (_, name: string) => {
@@ -199,6 +208,7 @@ export async function api<K extends RouteKey>(route: K, options: CallOptions<K>)
   // Making a guest is the one call that's nobody's yet, and the sample case waits for it. So it goes out
   // at once, not after the sign-in client's file.
   const who = route === "POST /guest" ? {} : await whoHeaders(guest);
+  options.signal?.throwIfAborted(); // the screen has gone meanwhile: nothing is asked for it
   const headers: Record<string, string> = { Accept: "application/json", ...who };
   if (options.body !== undefined) headers["Content-Type"] = "application/json";
 
@@ -213,7 +223,7 @@ export async function api<K extends RouteKey>(route: K, options: CallOptions<K>)
 
   let response: Response;
   try {
-    response = await config.fetch(url, {
+    response = await send(url, {
       method,
       headers,
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
@@ -240,7 +250,17 @@ export async function api<K extends RouteKey>(route: K, options: CallOptions<K>)
   throw new ApiRequestError("server_error", MESSAGES.server, response.status);
 }
 
-/** The backend sleeps when nobody uses it, and has taken 30 seconds to wake. */
+/** The backend sleeps after 5 minutes without a call. */
+const QUIET_MS = 4.5 * 60_000;
+
+/** Wakes a backend that may have gone to sleep, so the next real call doesn't wait for it. Does nothing while it's awake. */
+export function wakeBackend(): void {
+  if (Date.now() - lastAsked <= QUIET_MS) return;
+  lastAsked = Date.now(); // now, not once the token is there: a moving pointer calls this many times a second
+  api("GET /health", {}).catch(() => {});
+}
+
+/** Waking has taken 30 seconds. */
 const KEEP_TRYING_MS = 40_000;
 const BETWEEN_TRIES_MS = 2_000;
 
@@ -283,7 +303,7 @@ export async function speechAudio(body: SpeechReq, signal?: AbortSignal): Promis
   const onCallerAbort = () => controller.abort();
   signal?.addEventListener("abort", onCallerAbort, { once: true });
   try {
-    const response = await config.fetch(`${config.baseUrl}/speech`, {
+    const response = await send(`${config.baseUrl}/speech`, {
       method: "POST",
       headers: { Accept: "audio/mpeg", "Content-Type": "application/json", ...(await whoHeaders(loadGuest())) },
       body: JSON.stringify(body),

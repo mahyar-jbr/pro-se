@@ -73,6 +73,19 @@ describe("errors", () => {
     const error = await call.catch((e: unknown) => e);
     expect(error).not.toBeInstanceOf(ApiRequestError);
   });
+
+  it("asks for nothing once the screen has gone, even when the sign-in's token comes after that", async () => {
+    let tokenComes = (_token: string | null) => {};
+    let asked = 0;
+    const token = new Promise<string | null>((resolve) => (tokenComes = resolve));
+    configureApi({ getAuthToken: () => token, fetch: async () => jsonResponse(200, { asked: ++asked }) });
+    const controller = new AbortController();
+    const call = api("POST /rounds", { body: { caseId: "c1", mode: "typed" }, signal: controller.signal });
+    controller.abort();
+    tokenComes("user-token");
+    await expect(call).rejects.toMatchObject({ name: "AbortError" });
+    expect(asked).toBe(0);
+  });
 });
 
 describe("requests", () => {

@@ -1,5 +1,6 @@
 /** The app's routes: which screen shows at which address, and which ones need sign-in. */
 import { Route, Routes } from "react-router";
+import { useAwakeBackend } from "./api/useAwakeBackend";
 import { RequireAuth } from "./auth/AuthContext";
 import { RESET_PATH } from "./auth/authClient";
 import { Layout } from "./components/Layout";
@@ -25,6 +26,7 @@ import { Privacy } from "./screens/info/Privacy";
 
 export function App() {
   useNewPage();
+  useAwakeBackend();
   return (
     <Routes>
       <Route element={<Layout cover />}>
