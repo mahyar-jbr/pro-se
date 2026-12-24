@@ -653,6 +653,8 @@ A direct insert, update or delete from the browser fails, and so does calling a 
 | Reading one evidence file | Under 10 s |
 | Cold start | A few seconds while a sleeping backend wakes, hidden by the landing page waking it early; under a second for the API Lambda. Measured Dec 9 to 20: 0.8 s at the median, for the 164 of 2,895 API requests that woke it |
 | Longest request | The API Lambda allows up to 15 minutes; the Data API stops a signed-in user's query after 8 seconds |
+| Speed on a phone (simulated) | Lighthouse's speed score is 99 for Home, 87 for the sample case, 95 for How it works and 95 for Privacy. Its accessibility, best practices and search scores are 100 on all four. Lighthouse 13.9.1 with its phone settings (slow 4G and a slowed processor), on the live site on Dec 24, in the day theme, the middle one of three runs a page |
+| Automated accessibility check | 2 places flagged in 226 checks, and we left both: the name plates in the hearing room picture while the crisis card dims it, and the first line of the pack's contents, which a small phone's bottom bar covers until you scroll. axe-core in Chromium with its rules for WCAG 2.2 A and AA and its best practices, on Dec 24, on a copy of the live version with made-up data. 49 screens and states at phone and laptop size, by day and at night; the 15 states of a spoken round also on a phone held sideways. A tool like this finds only part of what can go wrong: a person's pass with a screen reader is still to come |
 
 | Call (measured Dec 10 on Claude Haiku 5.5) | Input tokens | Output tokens | Cost |
 |---|---|---|---|
