@@ -342,10 +342,29 @@ describe("the number of something else isn't the text's (SB-164)", () => {
     expect(typed("My daughter was there and she texted them on November 3. That's Exhibit 1.")).toBe(false);
   });
 
+  it("goes by the first time they told them, up to the number that follows it", () => {
+    const all = (text: string) => { const said = clauses(text); return leavesOutExhibit(said, said.map((_, i) => i), exhibits); };
+    // The email's number isn't the text's, and the photo's number ends what they said about the text.
+    expect(all("I texted them on November 3. It was 15 degrees, Exhibit 3. I sent them an email on November 17, that's Exhibit 4.")).toBe(true);
+    // Two words for the same message.
+    expect(all("I wrote to them on November 3. The text is Exhibit 1.")).toBe(false);
+    // A photo was the first thing they sent.
+    expect(all("I sent them a photo of the thermostat on November 3, that's Exhibit 3. I texted them later too.")).toBe(false);
+  });
+
+  it("reaches the round: the adjudicator asks for the text's number, and only when it wasn't given", async () => {
+    const titled: CaseFacts = { ...heat, exhibits };
+    const opening = "There was no heat in my unit from November 3 to December 14. On November 3 I texted the property manager. It was 15 degrees inside, Exhibit 3.";
+    expect((await play(titled, model({ hears: HEARS }).deps, says(opening))).asked("told_exhibit")).toBe(1);
+    expect((await play(titled, model({ hears: HEARS }).deps, says(opening.replace("manager.", "manager, Exhibit 1.")))).asked("told_exhibit")).toBe(0);
+  });
+
   it("counts a photo they sent", () => {
     expect(typed("I texted them a photo of the thermostat on November 3, Exhibit 3.")).toBe(false);
     expect(typed("I sent them photos on November 3. That's Exhibit 3.")).toBe(false);
     expect(typed("I sent them photos on November 3. My hydro bill went up, Exhibit 6.")).toBe(true);
+    // One they only took is still something to number when there's nothing else to show.
+    expect(typed("I told them on November 3 and took a photo that day.")).toBe(true);
   });
 });
 
