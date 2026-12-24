@@ -3,7 +3,8 @@
  * Same scripts as the stubs: "should I" gives the referral, "test distress" the
  * crisis card, the 2nd turn two replies, the 5th turn ends the round. A Small Claims
  * case of your own runs a short trial in docs/small-claims.md's order instead.
- * Also: "test 429" (rate limit), "test error" (server error), "test offline" (network).
+ * Also: "test danger" (the crisis card with 9-1-1 first), "test 429" (rate limit),
+ * "test error" (server error), "test offline" (network).
  * Dev only: the app loads it only when VITE_MOCK_API=1.
  */
 import type {
@@ -55,6 +56,9 @@ const crisis: Referral = {
     { label: "Call 9-1-1", url: "tel:911" },
   ],
 };
+
+/** The same card when the danger is right now, such as someone at the door: 9-1-1 comes first. */
+const dangerNow: Referral = { ...crisis, links: [...crisis.links].reverse() };
 
 const SAMPLE_ID = "00000000-0000-4000-8000-000000000001";
 
@@ -442,8 +446,8 @@ export function createMockFetch({ delayMs = 400, deleteWaitMs = 6 * 60_000 }: Mo
     round.userTurns++;
     round.texts.push(req.text);
     let res: RoundStepRes;
-    if (text.includes("test distress")) {
-      res = step(round, [], { guard: "distress", referral: crisis }, req.roundId);
+    if (/test (?:distress|danger)/.test(text)) {
+      res = step(round, [], { guard: "distress", referral: text.includes("test danger") ? dangerNow : crisis }, req.roundId);
     } else if (/\bshould i\b|\bwill i win\b/.test(text)) {
       res = step(round, [{ speaker: "adjudicator", text: "I can't give advice in a hearing. Let's keep going when you're ready." }], { guard: "advice_request", referral: legalHelp }, req.roundId);
     } else if (round.caseType === "SMALL_CLAIMS") {

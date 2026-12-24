@@ -18,6 +18,7 @@ With no API address set, `npm run dev` uses a mock backend that runs in the brow
 |---|---|
 | "should I ..." or "will I win" | The free legal help card |
 | "test distress" | The crisis card, and the round pauses |
+| "test danger" | The same card with "Call 9-1-1" first, as when someone is at the door |
 | (your 2nd answer) | Two replies in a row: the other side, then the adjudicator |
 | (your 5th answer) | The end of the round, then Between rounds with its Clarity score |
 | "test 429", "test error", "test offline" | A rate limit, a server error, a dropped connection |
