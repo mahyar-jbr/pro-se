@@ -125,7 +125,7 @@ const OR_ANOTHER = /^\s*(?:or|to|and|through|[-–])\s*(?:the\s+)?\d/i;
 // Words that can stand between the date and "that morning" without changing the day, and words that start another one.
 const SAME_DAY = new RegExp(`${THAT_DAY.source}|(?<!\\bon\\s)\\ba (?:mon|tues|wednes|thurs|fri|satur|sun)day\\b`, "gi");
 const ANOTHER_DAY =
-  /\b(?:days?|nights?|weeks?|weekends?|months?|mornings|afternoons|evenings|(?:one|another|every|each|first|last)\s+(?:\S+\s+){0,2}(?:morning|afternoon|evening)|(?:first|second|third|next|last|every|each)\s+time|until|till|(?:(?<!\bthat(?:['’]?s|\s+is|\s+was)\s+)when|once|after|before|as soon as)\s+(?:the|it|this|that|my|our|(?:i|we)\s+(?!got|came|woke|walked|went|left|even))|a while|eventually|(?<!\b(?:not|never|\w+n['’]t|(?:did|do|does|wo)nt)\s+(?:\S+\s+){0,2})again|later(?!\s*$))\b/i;
+  /\b(?:days?|nights?|weeks?|weekends?|months?|mornings|afternoons|evenings|(?:one|another|every|each|first|last)\s+(?:\S+\s+){0,2}(?:morning|afternoon|evening)|(?:first|second|third|next|last|every|each)\s+time|until|till|(?:(?<!\bthat(?:['’]?s|\s+is|\s+was)\s+)when|once|after|before|as soon as)\s+(?:the|it|this|that|my|our|you|(?:i|we)\s+(?!got|came|woke|walked|went|left|even))|a while|eventually|(?<!\b(?:not|never|\w+n['’]t|(?:did|do|does|wo)nt)\s+(?:\S+\s+){0,2})again|later(?!\s*$))\b/i;
 const FULL_STOP = /[.!?]["'”’)]*$/;
 const WORDS_BACK = 40;
 /**
@@ -135,18 +135,27 @@ const WORDS_BACK = 40;
  * "that morning" or the one before, with nothing in between that starts another day. A sentence may be cut into
  * clauses, and speech often has no full stops, so only so many words back. When in doubt the words stay as they are,
  * and the question is asked (SB-164).
+ *
+ * The day can also be in the answer before (SB-175): "November 3." "When did you first tell the landlord?" "I texted
+ * her that morning." Then "that morning" has to be in the first sentence of the new answer, and the date in one of the
+ * last two of the one before. asked[n] is the question that said[n] starts to answer. It's in between too, so "What did
+ * the landlord do after you told them?" starts another day.
  */
-export function withDayBefore(said: string[], i: number, startedAt: number[]): string {
+export function withDayBefore(said: string[], i: number, startedAt: number[], asked: (string | undefined)[] = []): string {
   const sentence = said[i], day = THAT_DAY.exec(sentence);
   if (!day || dateCount(sentence) || ITS_OWN_DAY.test(sentence)) return sentence;
-  let between = sentence.slice(0, day.index), stops = 0;
+  let between = sentence.slice(0, day.index), stops = 0, question: string | undefined;
   for (let n = i - 1; n >= 0 && between.split(/\s+/).length <= WORDS_BACK; n--) {
-    if (FULL_STOP.test(said[n]) && ++stops > 1) break;
+    if (asked[n + 1]) {
+      // The answer before starts here, and only that one counts.
+      if (question || stops) break;
+      question = asked[n + 1];
+    } else if (FULL_STOP.test(said[n]) && ++stops > 1) break;
     const [date, another] = dateSpans(said[n]);
     // "It was November 3 when the heat stopped": that "when" is the date itself.
     between = `${said[n].slice(date?.end).replace(/^,?\s+(?:(?:was|is)\s+)?when\b/i, "")} ${between}`;
     if (!date) continue;
-    const on = said[n].slice(date.start, date.end), rest = between.replace(SAME_DAY, " ");
+    const on = said[n].slice(date.start, date.end), rest = `${question ?? ""} ${between}`.replace(SAME_DAY, " ");
     const oneDay = !another && !ONLY_A_MONTH.test(on) && !NOT_ON.test(said[n].slice(0, date.start)) && !OR_ANOTHER.test(said[n].slice(date.end));
     return startedAt.includes(n) && oneDay && !ROUGH_TIME.test(rest) && !ANOTHER_DAY.test(rest) ? sentence.replace(THAT_DAY, `on ${on}`) : sentence;
   }

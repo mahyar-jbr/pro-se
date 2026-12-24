@@ -388,13 +388,10 @@ describe('the day is one sentence earlier: "I texted her that morning." (SB-164)
     expect(await asksOf(`${HEAT} I texted the property manager that morning. ${end}`)).toEqual({ told: 0, exhibit: 1 });
   });
 
-  it("still asks when the day isn't right before it, in the same answer", async () => {
+  it("still asks when the day isn't right before it", async () => {
     const TOLD = "I texted the property manager that morning. That's Exhibit 1.";
     expect(await asksOf(`My heat stopped working. ${TOLD}`)).toEqual({ told: 1, exhibit: 0 });
     expect(await asksOf(`${HEAT} It was freezing. ${TOLD}`)).toEqual({ told: 1, exhibit: 0 });
-    // The date is in the answer before, and the adjudicator has asked something else since.
-    const more = { "t6.applicant.why_filed": HEAT, "t6.applicant.problem": TOLD };
-    expect((await play(heat, model({ hears }).deps, says("", more))).asked("told_landlord")).toBe(1);
   });
 
   it("only takes the day the problem started, as the model hears it or as the answer to that question", async () => {
@@ -484,6 +481,84 @@ describe('the day is one sentence earlier: "I texted her that morning." (SB-164)
     expect(last("the heat stopped on November 3 it was so cold in there and we wore our coats in the kitchen and I texted her that morning")).toBe("and I texted her on November 3");
     const long = "and we wore our coats in the kitchen and we moved the beds and we boiled water for the bath and we borrowed a heater from my sister and it kept blowing the fuse and we ate in the car and I texted her that morning";
     expect(last(`the heat stopped on November 3 it was so cold in there ${long}`)).toBe("and I texted her that morning");
+  });
+});
+
+// FE's walk on dev, Dec 24: right after "November 3.", "that same morning" was asked for its exact date again.
+describe('the day is in the answer before: "November 3." "I texted her that morning." (SB-175)', () => {
+  const HEAT = "My heat stopped working on November 3, 2026.";
+  const TOLD = "I texted the property manager that same morning. I still have the text.";
+  const WHEN = "When did you first tell the landlord about the problem, and how?";
+  const HEARD = { "What exactly is the problem": /stopped working/, "When did the problem start": /stopped working/ };
+  // The model says a "when" without a date is missing its date, and hears only what `hears` gives it.
+  const dateMissing = (message: string) => (/QUESTION: (?:When|What was the exact date)/.test(message) ? { answered: "partly", missing: "date" } : { answered: "yes", missing: "none" });
+  const round = async (words: Record<string, string>, hears: Script["hears"] = {}) =>
+    play(heat, model({ hears, judge: dateMissing }).deps, says("My unit had no heat.", Object.fromEntries(Object.entries(words).map(([id, text]) => [`t6.${id}`, text]))));
+
+  it("doesn't ask for the exact date again, in FE's own words", async () => {
+    const { turns, asked } = await round({
+      "applicant.started": "Sometime in early November.",
+      "followup.exact_date": "November 3.",
+      "applicant.told_landlord": TOLD,
+    });
+    expect(asked("exact_date")).toBe(1);
+    expect(turns[turns.findIndex((t) => t.text === TOLD) + 1].questionId).toBe("t6.applicant.landlord_response");
+  });
+
+  it("doesn't ask for it when the first answer about the start gave the day, or the opening did", async () => {
+    expect((await round({ "applicant.started": "It started on November 3. It was freezing.", "applicant.told_landlord": TOLD })).asked("exact_date")).toBe(0);
+    // The question about the start was left out, so the only date in the opening is that day.
+    const opening = await round({ "applicant.why_filed": HEAT, "applicant.told_landlord": TOLD }, HEARD);
+    expect([opening.asked("started"), opening.asked("told_landlord"), opening.asked("exact_date")]).toEqual([0, 1, 0]);
+  });
+
+  it("leaves out the question about telling the landlord when the next answer gives it", async () => {
+    const hears = { "When did the problem start": /stopped working/, "When did you first tell the landlord": /I texted/ };
+    expect((await round({ "applicant.why_filed": HEAT, "applicant.problem": "I texted the property manager that morning. That's Exhibit 1." }, hears)).asked("told_landlord")).toBe(0);
+  });
+
+  it.each([
+    ["no one day was given", { "applicant.started": "Sometime in early November.", "followup.exact_date": "I don't remember.", "applicant.told_landlord": TOLD }],
+    ["another day starts in between", { "applicant.started": "It started on November 3. The next day it was worse.", "applicant.told_landlord": TOLD }],
+    ["the day isn't the first thing they say", { "applicant.started": "It started on November 3.", "applicant.told_landlord": "I called first. I texted her that same morning." }],
+  ])("still asks when %s", async (_, words) => {
+    const { turns } = await round(words);
+    const told = turns.findIndex((t) => t.text === words["applicant.told_landlord"]);
+    expect(turns[told + 1].questionId).toBe("t6.followup.exact_date");
+  });
+
+  it("still asks when the opening gave two dates and the question about the start was left out", async () => {
+    const words = { "applicant.why_filed": `The city inspected on November 24. ${HEAT}`, "applicant.told_landlord": TOLD };
+    const { turns } = await round(words, HEARD);
+    expect(turns[turns.findIndex((t) => t.text === TOLD) + 1].questionId).toBe("t6.followup.exact_date");
+  });
+
+  // said, the sentence each answer starts with, and the question it answers.
+  const over = (before: string[], question: string, after: string[], startedAt = [...before.keys()]) => {
+    const said = [...before, ...after];
+    return withDayBefore(said, said.length - 1, startedAt, said.map((_, n) => (n === before.length ? question : undefined)));
+  };
+  it.each([
+    [["November 3."], WHEN, ["I texted her that morning."]],
+    [["november 3rd 2026"], WHEN, ["i texted her that morning"]],
+    [["It started on November 3.", "It was freezing."], WHEN, ["I texted her that morning."]],
+    [[HEAT], "What exactly is the problem in the unit?", ["There's no heat, and I texted her that morning."]],
+  ])("takes the day from %j, then %s %j", (before, question, after) => expect(over(before, question, after)).toMatch(/^(?:i|There's no heat, and I) texted her on November 3(?:rd|, 2026| 2026|rd 2026)?\.?$/i));
+
+  it.each([
+    [["November 3.", "It was freezing.", "I had to buy a heater."], WHEN, ["I texted her that morning."]],
+    [["November 3."], WHEN, ["The window broke too.", "I texted her that morning."]],
+    [["November 3."], "What did the landlord do after you told them?", ["They sent somebody that same day."]],
+    [["November 3."], "Is the problem still happening today? If it stopped, on what date?", ["It stopped that same day."]],
+    [["November 3."], "You said when you first told the landlord. Which exhibit shows that?", ["The text from that morning."]],
+    [["November 3, but I only saw it on the 5th."], WHEN, ["I texted her that morning."]],
+    [["November 3 or 4."], WHEN, ["I texted her that morning."]],
+  ])("leaves the words alone after %j, then %s %j", (before, question, after) => expect(over(before, question, after)).toBe(after.at(-1)));
+
+  it("takes only the answer right before, and only the day the problem started", () => {
+    const said = ["November 3.", "It was freezing.", "I texted her that morning."];
+    expect(withDayBefore(said, 2, [0], [undefined, "How did the problem affect your use of the unit?", WHEN])).toBe(said[2]);
+    expect(over(["The city inspected on November 24."], WHEN, ["I texted her that morning."], [])).toBe("I texted her that morning.");
   });
 });
 

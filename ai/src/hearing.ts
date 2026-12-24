@@ -18,7 +18,7 @@ import {
 import { getBank, poolOf, sequenceOf, type Bank, type BankItem } from "./bank.ts";
 import { checkInput, checkReply, crisisCard, GUARD_LINES, referralFor, safeLine } from "./guard.ts";
 import { datesOnFile, type DatesOnFile } from "./on-file.ts";
-import { asksAgain, asksNothing, clauses, exhibitNumbers, holdsAnswer, saysOfExhibit, sentences } from "./text.ts";
+import { asksAgain, asksNothing, clauses, dateCount, exhibitNumbers, holdsAnswer, saysOfExhibit, sentences, withDayBefore } from "./text.ts";
 
 type Reply = AiStep["replies"][number];
 
@@ -243,23 +243,54 @@ export function canLeaveOut(bank: Bank, turns: Turn[]): BankItem[] {
   return sequenceOf(bank).slice(cursorFrom(bank, turns)).filter((i) => i.answeredBy);
 }
 
+/** A sentence of theirs, the line it answered, that line's question (a followup asks about the one before it) and its turn. */
+type OwnWords = { text: string; asked: string; question?: string; turn: number };
+
 /**
  * What the person has said in their own side so far, sentence by sentence, each with the line it
  * answered. Their questions aren't part of it, and neither is a message the guard stopped.
  */
-export function ownWords(bank: Bank, turns: Turn[]): { text: string; asked: string }[] {
+export function ownWords(bank: Bank, turns: Turn[]): OwnWords[] {
   const items = new Map(bank.items.map((i) => [i.id, i]));
-  const words: { text: string; asked: string }[] = [];
+  const words: OwnWords[] = [];
   let phase: BankItem["phase"] = "roll_call";
   let asked = "";
+  let question: string | undefined;
   turns.forEach((t, i) => {
     const item = items.get(t.questionId ?? "");
     if (item && item.phase !== "any") phase = item.phase;
     if (item && item.expects !== "none") asked = t.text;
+    if (item?.kind === "question") question = item.id;
     if (t.speaker !== "user" || phase !== "applicant_case" || stopped(turns, i)) return;
-    for (const text of clauses(t.text)) if (!text.endsWith("?")) words.push({ text, asked });
+    for (const text of clauses(t.text)) if (!text.endsWith("?")) words.push({ text, asked, question, turn: i });
   });
   return words;
+}
+
+/**
+ * Their own words with the day put in where they only point back to the day the problem started: "I texted her that
+ * morning." They say which day that is when they're asked, or before: `heard` are the sentences the model points at.
+ * When that question was left out, they had given its date already, so it's the only date they had given by then.
+ */
+export function datedWords(bank: Bank, turns: Turn[], said = ownWords(bank, turns), heard: number[] = []): string[] {
+  const places = placesOf(bank);
+  const started = bank.items.find((i) => i.id.endsWith(".applicant.started"))?.id ?? "";
+  const startedAt = [...said.keys()].filter((n) => said[n].question === started).concat(heard);
+  const after = turns.findIndex((t) => (places.get(t.questionId ?? "") ?? -1) >= (places.get(started) ?? Infinity));
+  if (after >= 0 && turns[after].questionId !== started) {
+    const dated = [...said.keys()].filter((n) => said[n].turn < after && dateCount(said[n].text) > 0);
+    if (dated.length === 1) startedAt.push(dated[0]);
+  }
+  const asked = said.map((s, n) => (n && s.turn !== said[n - 1].turn ? s.asked : undefined));
+  return said.map((_, n) => withDayBefore(said.map((s) => s.text), n, startedAt, asked));
+}
+
+/** One answer with the day put in, or as they said it. */
+export function datedAnswer(bank: Bank, turns: Turn[], turn: number): string {
+  const said = ownWords(bank, turns);
+  const dated = datedWords(bank, turns, said);
+  const own = [...said.keys()].filter((n) => said[n].turn === turn);
+  return own.some((n) => dated[n] !== said[n].text) ? own.map((n) => dated[n]).join(" ") : turns[turn].text;
 }
 
 /**

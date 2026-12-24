@@ -17,8 +17,8 @@ import {
   type ScoreResult,
   type Turn,
 } from "../../api/contract.ts";
-import { getBank, type BankItem } from "./bank.ts";
-import { countLeftOut, isGoAhead, stopped } from "./hearing.ts";
+import { getBank, type Bank, type BankItem } from "./bank.ts";
+import { countLeftOut, datedAnswer, isGoAhead, stopped } from "./hearing.ts";
 import { rolesFor, type Roles } from "./roles.ts";
 import { checkReply, isPause } from "./guard.ts";
 import { callModelJson, type ConverseFn } from "./model.ts";
@@ -153,15 +153,17 @@ const GIVE_THE_DATE = "Give the date instead, for example the day and the month.
 const ASKED_WHEN = "You were asked when. Start with the date.";
 
 // Dates: of the times the user placed an event in time, how often they gave a real date. A vague time
-// with its date beside it is fine: "I told them a while ago. It was November 3."
-function datesCheck(ps: Pair[], found: Candidate[], early: boolean): number {
+// with its date beside it is fine: "I told them a while ago. It was November 3." So is "I texted her that
+// morning" for a question that asks when, right after they said which day that was (SB-175).
+function datesCheck(ps: Pair[], found: Candidate[], early: boolean, bank: Bank, transcript: Turn[]): number {
   let dated = 0;
   let undated = 0;
   for (const p of ps) {
-    const text = p.answer.text;
+    const owes = (answer: string) => (p.question ? stillWants(p.question.text, answer) === "date" : false);
+    const text = owes(p.answer.text) ? datedAnswer(bank, transcript, p.index) : p.answer.text;
     const said = clauses(text);
     const vague = said.filter((_, i) => !hasDate(said, i)).flatMap((s) => s.match(VAGUE_TIME) ?? []);
-    const owesDate = p.question ? stillWants(p.question.text, text) === "date" : false;
+    const owesDate = owes(text);
     dated += dateCount(text);
     undated += vague.length;
     if (owesDate && vague.length === 0) undated += 1;
@@ -197,7 +199,7 @@ function exhibitsCheck(ps: Pair[], found: Candidate[], exhibits: ScoreInput["exh
     if (p.exhibits.length) continue;
     unnumbered += without.length;
     for (const s of without) {
-      found.push({ kind: "exhibit", turn: p.index, quote: quote(s, DOCUMENT_WORD), note: 'Name it by its exhibit number, for example "Exhibit 3".' });
+      found.push({ kind: "exhibit", turn: p.index, quote: quote(s, DOCUMENT_WORD), note: "Name it by its exhibit number." });
     }
   }
   if (numbered + unnumbered === 0) return early ? 0 : 25;
@@ -421,7 +423,7 @@ export async function scoreRound(input: ScoreInput, deps?: ScoreDeps): Promise<S
   // Nobody gives evidence before the opening: "When do I show my photos?" leaves out no number.
   const told = ps.filter((p) => p.questionItem?.phase !== "roll_call" && p.questionItem?.phase !== "procedure");
   const early = endedEarly(input.transcript, items);
-  const dates = datesCheck(told, found, early);
+  const dates = datesCheck(told, found, early, bank, input.transcript);
   const exhibits = exhibitsCheck(told, found, input.exhibits, early);
   const time = timeCheck(ps, found, leftOut);
   const answers = await answersCheck(ps, found, readable, input.caseType, leftOut, deps);

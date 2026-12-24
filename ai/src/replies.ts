@@ -23,7 +23,7 @@ import { CANADIAN_SPELLING } from "./config.ts";
 import { callModelJson, type ConverseFn } from "./model.ts";
 import { addedTo, answerSentences, canSayFixed, datesOnFile, factsBehind, factsOnFile, landlordNamed, otherSideName, withNames, type Fact } from "./on-file.ts";
 import { rolesFor, type Roles } from "./roles.ts";
-import { asksAgain, dateCount, exhibitNumbers, holdsAnswer, IF_PART_RULE, leavesOutExhibit, namesAnotherExhibit, OPENING_TOPIC, sentences, stillWants, withDayBefore } from "./text.ts";
+import { asksAgain, dateCount, exhibitNumbers, holdsAnswer, IF_PART_RULE, leavesOutExhibit, namesAnotherExhibit, OPENING_TOPIC, sentences, stillWants } from "./text.ts";
 
 export type ModelDeps = {
   converse: ConverseFn;
@@ -163,11 +163,10 @@ async function findAnswered(bank: Bank, facts: CaseFacts, turns: Turn[], r: Role
     const at = value.questions.filter((a) => a.question === i + 1 && a.answered).flatMap((a) => a.sentences.map((n) => n - 1));
     return [...new Set(at)].filter((n) => texts[n] !== undefined);
   };
-  // Where they say when the problem started: what the model points at, or their answer to that question itself.
-  const started = bank.items.find((x) => x.id.endsWith(".applicant.started"));
-  const startedAt = said.flatMap((s, n) => (s.asked === started?.text ? [n] : [])).concat(pointedAt(questions.findIndex((q) => q.id === started?.id)));
-  // "I texted her that morning" gives a date when it points back to that day, in the same answer.
-  const dated = said.map((s, n) => withDayBefore(texts, n, startedAt.filter((x) => said[x].asked === s.asked)));
+  // Where they say when the problem started, as the model hears it.
+  const heard = pointedAt(questions.findIndex((q) => q.id.endsWith(".applicant.started")));
+  // "I texted her that morning" gives a date when it points back to that day.
+  const dated = hearing.datedWords(bank, turns, said, heard);
   return questions.flatMap((q, i) => {
     const pointed = pointedAt(i);
     if (!holdsAnswer(q.text, pointed.map((n) => dated[n]).join(" "))) return [];
@@ -482,7 +481,9 @@ async function nextStep(facts: CaseFacts, round: RoundState, userText: string, d
   ]);
   choices.answered = answered;
   if (verdict) {
-    const missing = stillMissing(question, userText, verdict, asked?.expects === "opening" ? OPENING_TOPIC[facts.caseType] : undefined);
+    // "I texted her that morning" gives the date when they've just said which day that was (SB-175).
+    const given = hearing.datedAnswer(bank, turns, turns.length - 1);
+    const missing = stillMissing(question, given, verdict, asked?.expects === "opening" ? OPENING_TOPIC[facts.caseType] : undefined);
     // After an opening, a later line asks which exhibit: the one asked instead, or in Small Claims the question about documents.
     const comesLater =
       missing === "exhibit" && asked?.expects === "opening" && (answered.some((a) => a.ask) || bank.items.some((i) => i.id.endsWith(".applicant.documents")));

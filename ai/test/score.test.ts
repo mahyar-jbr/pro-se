@@ -160,7 +160,7 @@ describe("time", () => {
 const ANSWER_NOTE = "Your first sentence didn't answer the question. Lead with the answer, then add the rest.";
 const WHEN_NOTE = "You were asked when. Start with the date.";
 const DATE_NOTE = "Give the date instead, for example the day and the month.";
-const EXHIBIT_NOTE = 'Name it by its exhibit number, for example "Exhibit 3".';
+const EXHIBIT_NOTE = "Name it by its exhibit number.";
 
 /** A fake model. It's asked about one answer at a time, and `reply` says which sentence answers: 1, 2... or 0. */
 function fakeModel(reply: (text: string) => unknown) {
