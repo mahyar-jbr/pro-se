@@ -37,6 +37,23 @@ const THEIR_CASE = new RegExp(
 const SAYS_NO = /^\W*(?:(?:um+|uh+|well)\W+)*(?:no|nope|nah|not really)\b/i;
 const ASKS = /\?|\b(?:how|what|when|where|which|who|whether|wondering|(?:can|could|may|do|does|is|are|am|will) (?:i|we|you|it|this|that|there)|(?:if|unless) i)\b/i;
 
+// "Is this the real hearing or just practice?", "Are you a robot?", "Will this affect my real case?", "How will I know how I did?"
+const REAL_OR_NOT =
+  "(?:(?:an?|the|my|even|actually|really|just|only|like|legally|real|actual|official|live|human|practi[cs]e|deputy) )*" +
+  "(?:real|official|binding|practi[cs]e|person|human(?: being)?|robot|(?:chat ?)?bot|computer|machine|a\\.?i\\.?|judge|adjudicator|hearing|trial|court|board|thing|simulation|test)";
+const ONLY_IF_REAL = new RegExp(
+  `^\\W*(?:(?:um+|uh+|oh|so|sorry|wait|hi|hello|okay|ok|well|yes|yeah|no|but|and|just)\\W+)*(?:${[
+    `(?:is|isn['’]?t|are|am) (?:this|it|that|you|i (?:talking|speaking) (?:to|with))(?: not)? ${REAL_OR_NOT}(?:,? or (?:(?:is|are) (?:this|it|you) )?${REAL_OR_NOT})?`,
+    `(?:this|it|that|you)(?: is|['’]?s| are|['’]?re)(?: not|n['’]?t)? ${REAL_OR_NOT}`,
+    "(?:will|does|can|could) (?:this|it|any of this|(?:anything|what) i say(?: here)?) (?:affect|change) my (?:real|actual) (?:case|hearing|trial)",
+    "how (?:will|do|would) i know how i(?: did|['’]?m doing)",
+  ].join("|")})(?:\\W+(?:right|then|though|here|now|or not|or what))*\\W*$`,
+  "i",
+);
+
+/** Whether that's all they ask: if this is real, if they're talking to an AI, or how they'll know how they did. */
+export const onlyAsksIfReal = (text: string): boolean => ONLY_IF_REAL.test(text);
+
 // Saying what they want to know first makes the pick more accurate. It's never logged, shown or kept.
 const Pick = z.object({ asks: z.string(), answer: z.number().int() });
 

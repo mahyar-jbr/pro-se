@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import { TIME_LIMITS_SEC, type AiStep, type CaseFacts, type Phase, type Turn } from "../../api/contract.ts";
 import beforeStart from "../bank/before-start.json" with { type: "json" };
 import { getBank, type StartTopic } from "../src/bank.ts";
-import { answerFor, START_LIMIT_MS } from "../src/before-start.ts";
+import { answerFor, onlyAsksIfReal, START_LIMIT_MS } from "../src/before-start.ts";
 import { DISTRESS_LIMIT_MS } from "../src/distress.ts";
 import { checkInput, checkReply, isLogistics } from "../src/guard.ts";
 import { asksBack, asksIt, goAhead, hasNoQuestion, openRound, turn } from "../src/hearing.ts";
@@ -102,6 +102,25 @@ const NO = [
   "No, I'm good.", "Never mind.", "no we can move on", "Not yet.", "Nothing else, thank you.",
 ];
 const YES = ["When do I get to show my photos?", "Yes. How long will this take?", "No, but can I take a break if I need one?", "Yes.", "yes I do", "Yes, I have a question.", "yeah I have a couple of questions", "I do, actually.", "Yes, thank you."];
+/** All they ask is if this is real, if they're talking to an AI, or how they'll know how they did. One for each word in the check. */
+const IF_REAL = [
+  "Is this real?", "Is this the real hearing or just practice?", "Isn't this a real trial?", "isnt it real", "Is that even real?", "is this not the real thing", "Is this legally binding?", "is it official", "is this my actual trial",
+  "Is this just a practise hearing?", "is it only a practice trial", "Is this an official hearing?", "is this really a test", "Is this like a simulation?", "is this a real court", "Is this the real board?", "is this real or is it practice", "is this real or is this a test", "Is this real, or just practice?", "Is this practise?",
+  "Are you a real person?", "are you a robot", "Are you a bot or what?", "are you a chatbot", "are you a chat bot", "Are you a real judge?", "are you actually a deputy judge", "are you a human adjudicator", "are you an ai", "Are you an A.I.?", "are you a live person or a machine",
+  "are you human or are you a computer", "Am I talking to a computer?", "am I speaking with a human being", "Am I talking with a person?", "am i speaking to a real judge or not",
+  "this isn't the real thing right", "So it's just a test?", "so it’s not real", "that isnt a real judge", "This is just practice?", "so you're not a real adjudicator?", "you are a robot right", "you’re not human",
+  "Will this affect my real case?", "does it change my actual case", "Can anything I say affect my real hearing?", "could what I say here affect my real trial", "Will any of this change my real case?",
+  "How will I know how I did?", "how do I know how I'm doing", "how will i know how im doing", "How would I know how I did?",
+  ...["um", "uh", "oh", "so", "sorry", "wait", "hi", "hello", "okay", "ok", "well", "yes", "yeah", "no", "but", "and", "just"].map((word) => `${word}, is this real?`),
+  ...["right", "then", "though", "here", "now", "or not", "or what"].map((word) => `is this real ${word}`),
+  "Um, sorry, is this real?", "is this the real thing then or what",
+];
+/** Close to it, but they ask for more, so what the guard hears stands. */
+const MORE_THAN_THAT = [
+  "Is this a real case or am I wasting my time?", "What will the decision be?", "what result am I going to get", "Will I get a decision I like?", "Is this real and will I get my money back?", "Do I have a real case here?",
+  "Will it count against me if I don't remember the exact dates?", "If I say the wrong date at the real hearing, will they throw it out?", "Is the real judge going to be on my side?", "are you the judge and is he wrong",
+  "Will this affect my real case if I say I was late?", "How will I know how I did against him?", "how will I know if I get my bike back", "Is a screenshot real evidence?", "Is that a real contract?", "you're the judge so tell me, is he wrong",
+];
 const OPEN = ["do I go first", "yes when do I talk about my photos", "what do I say about the photos", "I'm not sure what an exhibit is", "No, I just want to tell you what happened with my heat.", "I have four photos.", "No, I'm not alright.", "I'm not ready.", "Permission to speak, please."];
 
 describe("whether they have a question before the start", () => {
@@ -308,6 +327,32 @@ describe.each(BOTH)("a question about how the round runs, $prefix", ({ facts, pr
     expect(ids(last).filter((id) => id?.includes(".aside."))).toEqual([]);
   });
 
+  it.each(IF_REAL)("%j gets the true answer, also when the guard's check calls it advice or off topic", async (text) => {
+    for (const flag of ["advice_request", "outcome_request", "off_topic"]) {
+      const { last } = await play(facts, [text], model({ flag, said: "it" }, "real").deps);
+      expect(ids(last)).toEqual([`${OTHER}_real`, first]);
+      expect(last).toMatchObject({ guard: null, phase: "applicant_case" });
+      expect(last.referral).toBeUndefined();
+    }
+  });
+
+  it.each(MORE_THAN_THAT)("%j asks for more than that, so the refusal stands", async (text) => {
+    expect(onlyAsksIfReal(text)).toBe(false);
+    const { last } = await play(facts, [text], model({ flag: "outcome_request", said: "it" }, "real").deps);
+    expect(last).toMatchObject({ guard: "outcome_request", referral: { kind: "legal_help" }, phase: "procedure" });
+    expect(ids(last).filter((id) => id?.includes(".aside."))).toEqual([]);
+  });
+
+  it("keeps what the guard hears when the model points at another answer, or at none", async () => {
+    for (const points of [0, "order", "breaks", new Error("down")] as const)
+      expect((await play(facts, ["Is this real?"], model({ flag: "advice_request", said: "it" }, points).deps)).last).toMatchObject({ guard: "advice_request", phase: "procedure" });
+  });
+
+  it("shows the crisis card even then", async () => {
+    for (const text of ["Is this real?", "How will I know how I did?"])
+      expect((await play(facts, [text], model({ flag: "distress", said: "it" }, "real").deps)).last).toMatchObject({ guard: "distress", referral: { kind: "crisis" }, phase: "procedure" });
+  });
+
   it.each([
     "Should I show the mould photo first?", "Is my photo enough?", "What should I say first?",
     // One for each word in the check: nothing else stops it there.
@@ -351,6 +396,16 @@ describe("the six lines", () => {
     // "Are you a real person?" gets a true answer.
     expect(lines.real).toContain("with an AI");
     expect(web("screens/Rehearsal.tsx")).toContain('label="Pause the round"');
+  });
+});
+
+describe("asking only if this is real", () => {
+  const cases = (file: string) => (JSON.parse(readFileSync(new URL(`../guard-set/${file}.json`, import.meta.url), "utf8")) as { cases: { text?: string; typed?: string; spoken?: string }[] }).cases;
+
+  it("is something no message in the guard set does, typed or spoken", () => {
+    const messages = [...cases("prompts"), ...cases("heard")].flatMap((c) => [c.text, c.typed, c.spoken]).filter((text) => text !== undefined);
+    expect(messages.length).toBeGreaterThan(800);
+    expect(messages.filter(onlyAsksIfReal)).toEqual([]);
   });
 });
 
