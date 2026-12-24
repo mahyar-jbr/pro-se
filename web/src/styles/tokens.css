@@ -132,10 +132,11 @@
   --plate-rest: brightness(0.74) saturate(0.82);
   --plate-serious: saturate(0.6) brightness(0.86);
 
-  /* Type: serif for titles, sans for everything people read or tap, mono for the record */
+  /* Type: serif for titles, sans for everything people read or tap, mono for the record. Times New Roman stands in
+     for the serif until it arrives: it's about as wide, so a title keeps its lines */
   --font-sans: "Atkinson Hyperlegible Next Variable", "Atkinson Hyperlegible Next", system-ui, -apple-system, "Segoe UI",
     Roboto, sans-serif;
-  --font-serif: "Source Serif 4 Variable", "Source Serif 4", Georgia, Cambria, "Times New Roman", serif;
+  --font-serif: "Source Serif 4 Variable", "Source Serif 4", "Times New Roman", Georgia, Cambria, serif;
   --font-mono: "Atkinson Hyperlegible Mono Variable", "Atkinson Hyperlegible Mono", ui-monospace, "SF Mono", Menlo,
     Consolas, monospace;
 

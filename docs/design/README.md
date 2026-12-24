@@ -71,7 +71,7 @@ Every text pair passes WCAG 2.2 AA in both themes. A few to remember: `ink` on `
 
 Three faces, each with one job. All are open-licensed and self-hosted from npm (`@fontsource-variable/atkinson-hyperlegible-next`, `atkinson-hyperlegible-mono` and `source-serif-4`), never loaded from a font service, so no third party sees who visits.
 
-- **Source Serif 4** (Adobe, by Frank Grießhammer) for titles only: the case's name on its cover, screen and section titles, sheet and dialog titles, the landing headline. Titles set like the documents in a binder are what make the product feel prepared and serious. It is a variable font with optical sizes, so large titles get the sharper display cut on their own.
+- **Source Serif 4** (Adobe, by Frank Grießhammer) for titles only: the case's name on its cover, screen and section titles, sheet and dialog titles, the landing headline. Titles set like the documents in a binder are what make the product feel prepared and serious. It is a variable font with optical sizes, so large titles get the sharper display cut on their own. Until it arrives, Times New Roman stands in: it's about as wide, so a title keeps its lines.
 - **Atkinson Hyperlegible Next** (Braille Institute) for everything people read or tap: body text, buttons, labels, the Clarity number. Designed for readers with low vision, it keeps 0 and O, and 1, l and I, clearly apart, and its zero is slashed on purpose. Dates and exhibit numbers are what Clarity counts, so numerals people can't misread are the point.
 - **Atkinson Hyperlegible Mono** for the record: the transcript's timecodes, the answer timer, points on the scorecard and the ruler's numbers. Anything a court reporter or a scorekeeper would write down.
 
