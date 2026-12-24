@@ -411,6 +411,20 @@ it("keeps a mark, a date's or an exhibit's, and the full stop or comma after it 
   expect(container.textContent).toBe(said);
 });
 
+it("lets a long date run on to the next line, and keeps a shorter one whole", async () => {
+  const { Marked } = await import("./round");
+  const { container } = render(
+    <p>
+      <Marked text="On November 17, 2026 I wrote, and on the twenty-seventh of november 2026 they came." fresh />
+    </p>,
+  );
+  const marks = [...container.querySelectorAll("mark")].map((m) => [m.textContent, m.classList.contains("date-mark--long"), m.classList.contains("date-mark--fresh")]);
+  expect(marks).toEqual([
+    ["November 17, 2026", false, true],
+    ["twenty-seventh of november 2026", true, true],
+  ]);
+});
+
 it("hangs each part by its icon, and brings a new part's card for three seconds with its words read out", async () => {
   vi.useFakeTimers();
   try {

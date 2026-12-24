@@ -355,7 +355,7 @@ it("marks the person's own dates and exhibits, never the other side's", async ()
   await approveTimeline();
   await startRound();
   await say("I'm the tenant.");
-  await say("The heat stopped on November 3, 2026. That's Exhibit 1.");
+  await say("The heat stopped on November 3, 2026. That's Exhibit 1, not Exhibit 12."); // the sample case has six
   const mine = (await screen.findByText(/The heat stopped on/, { selector: ".sb-turn__text" })) as HTMLElement;
   expect(Array.from(mine.querySelectorAll(".date-mark")).map((m) => m.textContent)).toEqual(["November 3, 2026"]);
   expect(Array.from(mine.querySelectorAll(".exhibit-tab")).map((m) => m.textContent)).toEqual(["Exhibit 1"]);

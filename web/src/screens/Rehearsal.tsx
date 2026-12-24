@@ -862,6 +862,7 @@ export function Rehearsal() {
   const inRound = status === "active" || status === "sending" || status === "paused";
   // The case page and the exhibits sheet leave out a file that couldn't be read until it's replaced
   const exhibits = caseState.status === "ready" ? usableExhibits(caseState.data.exhibits) : [];
+  const exhibitNumbers = caseState.status === "ready" ? exhibits.map((x) => x.number) : undefined;
   const words = wordCount(draft.text);
 
   const firstAdjudicatorKey = items.find((it) => "turn" in it && it.turn.speaker === "adjudicator")?.key;
@@ -1055,6 +1056,7 @@ export function Rehearsal() {
                         status={speakingKey === item.key ? "speaking" : item === yourLine && listening ? "listening" : undefined}
                         fresh={item === yourLine || item === lastUserItem}
                         caseType={caseType}
+                        exhibits={exhibitNumbers}
                       />
                     </div>
                   );
