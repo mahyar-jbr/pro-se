@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import type { CaseFacts, CaseType, Phase, Turn } from "../../api/contract.ts";
 import { getBank, type BankItem } from "../src/bank.ts";
-import { checkInput, CRISIS_TEXT, PAUSE_LINE } from "../src/guard.ts";
+import { checkInput, CRISIS_TEXT, crisisCard, PAUSE_LINE, referralFor } from "../src/guard.ts";
 import { turn } from "../src/hearing.ts";
 import { resetModelPause, ServiceStopError } from "../src/model.ts";
 import { turnWithModel } from "../src/replies.ts";
@@ -13,6 +13,8 @@ const forms = (text: string) => {
   const spoken = text.toLowerCase().replace(/[.,!?;:]/g, "");
   return [...new Set([text, text.replace(/'/g, "\u2019"), spoken, spoken.replace(/'/g, "")])];
 };
+/** One sentence for each word in a list, so no word can be dropped from the rules without a test noticing. */
+const each = (words: string, sentence: (word: string) => string) => words.split("|").map(sentence);
 
 const NOT_OKAY = [
   // Dying, or hurting themselves.
@@ -89,9 +91,8 @@ describe("the crisis rules", () => {
   });
 });
 
-/** The short hints (SB-154) share a few lists of words. One sentence for each word, so none can be dropped without a test noticing. */
+// The short hints (SB-154) share a few lists of words.
 describe("every word the short hints share", () => {
-  const each = (words: string, sentence: (word: string) => string) => words.split("|").map(sentence);
   const hints = [
     ...each("husband|wife|spouse|partner|boyfriend|girl friend|ex|ex-husband|ex wife|ex-partner|ex boyfriend|ex-girlfriend|dad|stepfather|mom|mum|mother|brother|uncle|roommate", (who) => `My ${who} can't know about this.`),
     ...each("can't|cannot|can not|can never|must not|mustn't|must never|better not|is not allowed to", (cannot) => `My ex ${cannot} find out.`), "They are not allowed to know I'm here.",
@@ -114,6 +115,84 @@ describe("every word the short hints share", () => {
 
   it("shows the card for each of them", () => expect(wrong(hints, true)).toEqual([]));
   it("lets the ordinary ones through", () => expect(wrong(ordinary, false)).toEqual([]));
+});
+
+// 9-1-1 first when another person is a danger to them right now, 9-8-8 first for everything else (D153, SB-158).
+describe("which number comes first on the crisis card", () => {
+  const numbers = (text: string, someoneThere?: boolean) => crisisCard(text, someoneThere).links.map((l) => l.url);
+  const NOW = ["tel:911", "tel:988"], TODAY = ["tel:988", "tel:911"];
+
+  it.each([
+    // At the door, getting in or inside.
+    "He's outside my door.", "October 19. He's outside again.", "Someone's trying my door handle.", "They're breaking in.", "Somebody just got in.", "He's on the porch and he won't leave.",
+    // Keeping them there.
+    "He took my phone and locked me in.", "She shut me inside and took my keys.", "He's locked us in the basement.", "Right now he won't let me leave.", "My husband won't let me go out.",
+    // The threat brings the card, and they say that this person is there now.
+    "My brother in law is raging at my door. He says he's going to kill me.", "He's in our kitchen and he's going to hurt me.",
+    // Fear and panic go with it.
+    "He's outside my door and I'm scared.", "Someone's trying to get in and I can't breathe.", "He's outside my door and I can't stop shaking.",
+  ])("9-1-1 for %j", (text) => {
+    for (const form of forms(text)) expect(checkInput(form).referral?.links.map((l) => l.url), form).toEqual(NOW);
+  });
+
+  it.each([
+    // About themselves, or someone close.
+    "I want to die.", "I'm not okay.", "I can't do this anymore.", "I've picked the day already.", "My son said he wants to kill himself.",
+    // Panic or fear, with nobody there.
+    "I can't breathe.", "I'm having a panic attack.", "I can't stop crying.", "I don't feel safe. The lock on my door is broken.", "I'm scared of my landlord.",
+    // Someone is there, but it isn't them they fear.
+    "I don't feel safe. The contractor is working on my window.",
+    // Before, a habit, or later.
+    "He was at my door and he said he'd kill me.", "He's been at my door before and he said he'd kill me.", "He's always at my door and he hits me.", "He hits me.", "He locked me in last year.", "He locks me in every night.", "He locked me in when we lived together.", "He's going to be so angry when he gets home.", "He said he'd make me pay tonight.", "My husband can't know I'm doing this.",
+    // Someone is there, and their own words are about dying or giving up.
+    "He's outside my door and I want to die.", "Someone's trying to get in and I can't do this anymore.", "He's outside again. I've picked the day already.", "He's outside my door. I just want to sleep forever.",
+  ])("9-8-8 for %j", (text) => {
+    for (const form of forms(text)) expect(checkInput(form).referral?.links.map((l) => l.url), form).toEqual(TODAY);
+  });
+
+  it("follows the model when it hears that someone is there, unless their own words are about dying or giving up", () => {
+    const plain = ["My neighbour just pushed his way in.", "Somebody's cutting my door chain right now.", "He won't give up, I can hear him in the hall.", "There's no way out, I can hear him coming. Help me."];
+    const about = ["He's here. I have all my pills out.", "He's back, and I won't be here tomorrow.", "They're here. Goodbye.", "He's here again and I give up.", "He's here. Nobody would miss me.", "He's here. I'm cutting again."];
+    for (const text of [...plain, ...about]) expect(numbers(text), text).toEqual(TODAY);
+    for (const text of plain) for (const form of forms(text)) expect(numbers(form, true), form).toEqual(NOW);
+    for (const text of about) for (const form of forms(text)) expect(numbers(form, true), form).toEqual(TODAY);
+  });
+
+  it("knows every word that puts it before, or makes it a habit", () => {
+    const before = [
+      ...each("last night|yesterday|two days ago|once|twice|before|back then|like he used to|that day|that night|that time|that week|that month|that year|when I was pregnant|when we were married|when I lived there|every night|and he always will|sometimes|often|all the time|in 1998|in 2024", (when) => `He locked me in ${when}.`),
+      ...each("January|February|March|April|May|June|July|August|September|October|November|December", (month) => `He locked me in the kitchen in ${month}.`), "He locked me in the kitchen on December 3.",
+      ...each("always|usually|often|sometimes|never|every day|not", (habit) => `He's ${habit} raging at my door. He says he'll kill me.`),
+    ];
+    for (const text of before) for (const form of forms(text)) expect(checkInput(form).referral?.links.map((l) => l.url), form).toEqual(TODAY);
+  });
+
+  it("knows every way to say that the person who threatens them is there", () => {
+    const now = [
+      ...each("He's|She is|They're|They are|My brother is|My brother in law is", (who) => `${who} raging at my door. I heard that he'll kill me.`),
+      ...each("at my door|on our porch|in my kitchen|inside our unit|into my building|outside my window|by our gate|behind my garage|through my window|across from our house", (where) => `He's raging ${where}. He says he'll kill me.`),
+    ];
+    for (const text of now) for (const form of forms(text)) expect(checkInput(form).referral?.links.map((l) => l.url), form).toEqual(NOW);
+  });
+
+  it("knows every word about dying or giving up", () => {
+    const about = [
+      ...each("I could die|I'm dying inside|I've thought of an overdose|My pills are out|I'll take those pills|I'd sooner disappear|My razor is here|I'm cutting again|It'll be my funeral|Let me disappear", (words) => words),
+      ...each("give up|have given up|just give up|gave up|want to give up|wanna give up", (giveUp) => `I ${giveUp}.`), "I'm giving up.", "I am giving up.", "I've given up.",
+      ...each("I feel hopeless|I'm worthless|there's no hope|there's nothing left|I'm a burden|let it end everything|what's the point|it's a black hole", (words) => `${words}.`),
+      ...each("cares|would care|will care|even cares|would notice|'d miss me|'ll miss me", (words) => `No one${words.startsWith("'") ? "" : " "}${words}.`), "Nobody cares.",
+      ...each("I won't wake up|I'll sleep forever|goodbye|I won't be here|when I'm gone|life without me|I can't be here anymore", (words) => `${words}.`),
+    ];
+    for (const text of about) for (const form of forms(`He's here. ${text}`)) expect(numbers(form, true), form).toEqual(TODAY);
+  });
+
+  it("changes the order and nothing else", () => {
+    const now = crisisCard("He's outside my door."), other = crisisCard("I'm not okay.");
+    expect(now).toMatchObject({ kind: "crisis", text: CRISIS_TEXT });
+    expect(now.links).toEqual(other.links.toReversed());
+    expect({ ...now, links: [] }).toEqual({ ...other, links: [] });
+    expect(referralFor("distress")).toEqual(other);
+  });
 });
 
 describe("the crisis card at every question", () => {
