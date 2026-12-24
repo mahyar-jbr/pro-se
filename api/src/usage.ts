@@ -101,6 +101,12 @@ export async function readUsage(client: Pick<AmplifyGen3Client, "send">, app: st
   return reading;
 }
 
+/** This month's backend hours alone, or undefined when Gen 3 doesn't report them. The count is about an hour late. */
+export async function readBackendHours(client: Pick<AmplifyGen3Client, "send">, app: string): Promise<number | undefined> {
+  const got = await client.send(new GetAppCommand({ AppName: app }));
+  return got.Backend?.DatabaseUsage?.MonthlyBackendCapacityUnitHours;
+}
+
 async function monthsDeploys(client: Pick<AmplifyGen3Client, "send">, app: string, now: Date) {
   const start = Date.parse(`${monthOf(now)}-01T00:00:00Z`);
   let count = 0;

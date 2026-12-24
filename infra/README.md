@@ -30,7 +30,7 @@ One stack per Amplify Gen 3 app: `shadowbox-dev-api` for the dev app and `shadow
 
 - **The API:** the Hono app in `api/` on one Lambda, behind a Function URL with CORS for the app's addresses only. Every deploy publishes a version and points the `live` alias at it. It runs at most 50 requests at once in production and 10 on dev.
 - **The evidence bucket:** private, encrypted, HTTPS only, with CORS for pre-signed POST uploads from the app. A lifecycle rule deletes anything under `cases/` after 61 days, as a backstop to the nightly purge, and another deletes the AI's daily counts after a day.
-- **The nightly check:** a Lambda that EventBridge Scheduler runs at 3 AM Toronto time. It calls `/health` and emails the alert address through SNS if it fails.
+- **The nightly check:** a Lambda that EventBridge Scheduler runs at 3 AM Toronto time. It calls `/health` and emails the alert address through SNS if it fails. In production a second schedule uses the same Lambda to keep the app awake during judging. See [Awake during judging](#awake-during-judging).
 
 The API may call Nova 2 Lite only through the `us.` inference profile, so prompts stay in US Regions.
 
@@ -160,6 +160,21 @@ aws lambda invoke --function-name "$FN" --cli-binary-format raw-in-base64-out \
 ```
 
 Deploys never run it: only its 3 AM schedule does.
+
+### Awake during judging
+
+On weekdays from January 18 to February 12, 2027, the `shadowbox-awake` schedule starts the nightly Lambda every 3 minutes with `{"job":"awake"}`, and it calls `/health` (SB-169). The exact days and hours, and the stop before 75 backend hours, are in `api/src/awake.ts`. The schedule starts firing on January 1 and does nothing before the 18th. Dev has the same schedule, switched off.
+
+- **The code goes out first, then the template.** Older code doesn't know the job, so it would run a whole nightly check every 3 minutes. `sam deploy` from the repo brings both at once.
+- **Try any moment by hand** on dev, with the `FN` from above. It makes the same two calls as the real run, and a dry run never emails:
+
+  ```bash
+  aws lambda invoke --function-name "$FN" --cli-binary-format raw-in-base64-out \
+    --payload '{"job":"awake","at":"2027-01-19T15:00:00Z","dryRun":true}' /dev/stdout
+  ```
+
+- **See what it did:** its log lines have `"type":"awake"`, with the month's backend hours or the reason there was no call.
+- **Switch it off early:** in the AWS console, EventBridge, Schedules, `shadowbox-awake`, Disable. The nightly check goes on.
 
 ### Live checks from the dev Lambda
 

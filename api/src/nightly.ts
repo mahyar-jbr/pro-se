@@ -8,7 +8,8 @@
 import { AmplifyGen3Client } from "@aws-sdk/client-amplifygen3";
 import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { PublishCommand, SNSClient } from "@aws-sdk/client-sns";
-import { decideAlerts, readUsage, type AlertState, type UsageReading } from "./usage.ts";
+import { keepAwake, type AwakeResult } from "./awake.ts";
+import { decideAlerts, readBackendHours, readUsage, type AlertState, type UsageReading } from "./usage.ts";
 
 /** Everything the check touches, so tests can fake it. */
 export type NightlyDeps = {
@@ -269,28 +270,36 @@ const STATE_KEY = "ops/usage-alerts.json";
 export const asksTheModel = (app: string, dryRun: boolean): boolean => dryRun || app === "shadowbox";
 
 /**
- * Lambda's handler, started by EventBridge Scheduler. A hand-run check passes
- * `{"dryRun":true}`, so it logs what it would email instead of emailing us.
+ * Lambda's handler, started by EventBridge Scheduler: the nightly check, or with
+ * `{"job":"awake"}` the calls that keep the live app awake during judging (awake.ts). A hand-run
+ * check passes `{"dryRun":true}`, so it logs what it would email instead of emailing us. With
+ * `"job":"awake"`, `"at":"2027-01-19T15:00:00Z"` tries another moment of the plan.
  */
-export const handler = async (event?: { dryRun?: boolean }): Promise<NightlyResult> => {
+export const handler = async (event?: { job?: "awake"; at?: string; dryRun?: boolean }): Promise<NightlyResult | AwakeResult> => {
   const dryRun = event?.dryRun === true;
   const sns = new SNSClient({});
   const s3 = new S3Client({});
   const gen3 = new AmplifyGen3Client({});
+  const apiUrl = process.env.API_URL ?? "";
   const app = process.env.APP_NAME ?? "";
   const bucket = process.env.STATE_BUCKET ?? "";
+  const alert = async (subject: string, message: string) => {
+    if (dryRun) {
+      console.log(JSON.stringify({ type: "alert", dryRun, subject }));
+      return;
+    }
+    await sns.send(new PublishCommand({ TopicArn: process.env.ALERT_TOPIC_ARN, Subject: subject, Message: message }));
+  };
+  if (event?.job === "awake") {
+    const now = event.at ? new Date(event.at) : new Date();
+    return keepAwake({ apiUrl, fetch, alert, now: () => now, backendHours: () => readBackendHours(gen3, app) });
+  }
   return runNightly({
-    apiUrl: process.env.API_URL ?? "",
+    apiUrl,
     purgeSecret: !dryRun && process.env.CASE_DELETION_ENABLED === "true" ? process.env.PURGE_SECRET : undefined,
     aiSecret: asksTheModel(app, dryRun) ? process.env.PURGE_SECRET : undefined,
     fetch,
-    alert: async (subject, message) => {
-      if (dryRun) {
-        console.log(JSON.stringify({ type: "alert", dryRun, subject }));
-        return;
-      }
-      await sns.send(new PublishCommand({ TopicArn: process.env.ALERT_TOPIC_ARN, Subject: subject, Message: message }));
-    },
+    alert,
     now: () => new Date(),
     usage: app && bucket
       ? {
