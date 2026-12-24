@@ -15,9 +15,29 @@ function nightFlag(on: boolean): Plugin {
   };
 }
 
+/**
+ * Starts connecting to the API while the page's own files are still arriving, so the first call doesn't
+ * wait for a connection. Nothing is sent, so the backend stays asleep. Our calls carry no cookies, and
+ * Safari only shares the connection with them when "anonymous" is written out.
+ */
+function apiConnection(address = ""): Plugin {
+  const href = URL.canParse(address) ? new URL(address).origin : "";
+  return {
+    name: "shadowbox-api-connection",
+    transformIndexHtml: () => (href ? [{ tag: "link", attrs: { rel: "preconnect", href, crossorigin: "anonymous" }, injectTo: "head-prepend" }] : []),
+  };
+}
+
+/** This build's public settings, from the environment or an .env file. */
+const settings = (mode: string) => loadEnv(mode, process.cwd(), "VITE_");
+
 export default defineConfig(({ mode }) => ({
-  // `npm run dev:phone` serves HTTPS on the local network, because phones only allow the mic on secure pages.
-  plugins: [...(mode === "phone" ? [react(), basicSsl()] : [react()]), nightFlag(loadEnv(mode, process.cwd(), "VITE_").VITE_NIGHT_THEME === "1")],
+  plugins: [
+    // `npm run dev:phone` serves HTTPS on the local network, because phones only allow the mic on secure pages.
+    ...(mode === "phone" ? [react(), basicSsl()] : [react()]),
+    nightFlag(settings(mode).VITE_NIGHT_THEME === "1"),
+    apiConnection(settings(mode).VITE_API_BASE_URL),
+  ],
   // The app imports the shared API contract from ../api.
   server: { fs: { allow: [repoRoot] } },
   // Gen 3 sets these for every build and for `aws amplifygen3 local run`, without a public

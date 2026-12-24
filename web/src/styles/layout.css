@@ -68,6 +68,13 @@
   padding-bottom: max(var(--space-6), env(safe-area-inset-bottom));
 }
 
+/* While a screen loads there's little above the footer, so it would sit in the middle of the window and
+   be thrown down as the screen arrives. It waits, keeping its place, and comes back with the line that
+   says it's still working. */
+.shell:has(.sb-loading):not(:has(.sb-loading__slow)) > .sb-footer {
+  visibility: hidden;
+}
+
 .shell__main {
   flex: 1;
   padding-block: var(--space-4) var(--space-7);
@@ -286,9 +293,15 @@
     --lower: 1.75rem;
   }
 
-  .landing-hero__still,
-  .landing-hero__loop {
+  .landing-hero__still {
     object-position: 50% var(--lower);
+  }
+
+  /* The loop's box starts where its picture does. A box as tall as the room would be bigger than the
+     picture that's already there, and speed tools would take the loop's start for the page's main content. */
+  .landing-hero__loop {
+    top: var(--lower);
+    height: calc(100% - var(--lower));
   }
 
   .landing-hero__room::after {

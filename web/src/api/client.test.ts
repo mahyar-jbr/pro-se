@@ -121,6 +121,19 @@ describe("guest token", () => {
     expect(seen).toEqual([null, guest.guestToken]);
   });
 
+  it("is asked for at once, while the sign-in client is still loading", async () => {
+    let signInLoads = (_token: string | null) => {};
+    configureApi({ getAuthToken: () => new Promise((resolve) => (signInLoads = resolve)) });
+    const guest = await ensureGuest();
+    // Every other call still waits to know who is calling
+    let answered = false;
+    const sample = api("GET /cases/:id", { params: { id: guest.sampleCaseId } }).finally(() => (answered = true));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(answered).toBe(false);
+    signInLoads(null);
+    expect((await sample).id).toBe(guest.sampleCaseId);
+  });
+
   it("is asked for once when two screens need it at the same time", async () => {
     let posts = 0;
     const mock = createMockFetch({ delayMs: 0 });

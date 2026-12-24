@@ -1,4 +1,6 @@
 /** Tests for scoring a round, the Clarity card and the tester survey. */
+import { readFileSync } from "node:fs";
+import { URL as NodeURL, fileURLToPath } from "node:url";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useNavigate } from "react-router";
@@ -237,6 +239,26 @@ it("reopens a past round's score without scoring it again", async () => {
   expect(document.querySelector(".between")?.className).not.toContain("reveal"); // no reveal for a past round
   const again = await api("POST /score", { body: { roundId: round.roundId } });
   expect(again.metricsId).toBe(first.metricsId);
+});
+
+it("keeps your rounds back until the score they sit under is in", async () => {
+  const styles = document.head.appendChild(document.createElement("style"));
+  styles.textContent = readFileSync(fileURLToPath(new NodeURL("../styles/clarity.css", import.meta.url)), "utf8");
+  try {
+    const round = await api("POST /rounds", { body: { caseId, mode: "typed" } });
+    await api("POST /turn", { body: { roundId: round.roundId, clientTurnId: crypto.randomUUID(), text: "On November 3, Exhibit 1." } });
+    await api("POST /score", { body: { roundId: round.roundId } });
+    let release = () => {};
+    holdScore = new Promise((resolve) => (release = resolve));
+    renderAt(`/cases/${caseId}/rounds/${round.roundId}`);
+    const rounds = await screen.findByText("Your rounds");
+    expect(getComputedStyle(rounds).visibility).toBe("hidden"); // the card would push it down the page
+    release();
+    await screen.findByRole("region", { name: "Clarity" });
+    expect(getComputedStyle(screen.getByRole("heading", { name: "Your rounds" })).visibility).toBe("visible");
+  } finally {
+    styles.remove();
+  }
 });
 
 it("measures while the score is worked out, with the buttons down until it's in", async () => {
