@@ -6,11 +6,18 @@ type UserAuthEnv = { backendUrl?: string; publishableKey?: string; fetch?: typeo
 /** The backend's keys couldn't be read, so nobody's token can be checked: our trouble, never "Sign in". */
 class KeysUnreadable extends Error {}
 
+/** A backend that's waking up can answer before it has its keys. That's no answer yet, so it's never kept (SB-180). */
+async function withKeys(answer: Response): Promise<Response> {
+  const { keys } = Object(await answer.clone().json().catch(() => undefined)) as { keys?: unknown };
+  if (Array.isArray(keys) && !keys.length) throw new Error("The backend has no sign-in keys yet.");
+  return answer;
+}
+
 /** Verify the Gen 3 access token against keys and claims bound to the configured backend. */
 export function createUserVerifier({ backendUrl, publishableKey, fetch }: UserAuthEnv) {
   const origin = backendOrigin(backendUrl);
   const remote = origin && publishableKey && createRemoteJWKSet(new URL("/auth/jwks", origin), {
-    [customFetch]: fetch,
+    [customFetch]: async (url, init) => withKeys(await (fetch ?? globalThis.fetch)(url, init)),
     // The backend sleeps when it's idle, and about 1 wake-up in 10 takes longer than 5 seconds.
     timeoutDuration: 10_000,
     headers: { apikey: publishableKey },

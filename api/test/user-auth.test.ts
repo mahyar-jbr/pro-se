@@ -89,6 +89,8 @@ describe("when the keys can't be read (SB-167)", () => {
   });
   const ourTrouble = { error: { code: "server_error", message: "Something went wrong on our side. Try again in a minute." } };
   const noConnection: typeof fetch = async () => { throw new TypeError("fetch failed"); };
+  /** A backend that's waking up can answer before it has its keys (SB-180). */
+  const noKeysYet: typeof fetch = async () => Response.json({ keys: [] });
 
   /** The clock is ours, and so is the time limit, so a slow backend takes no time here. */
   const fakeClock = () => {
@@ -130,6 +132,7 @@ describe("when the keys can't be read (SB-167)", () => {
     ["they answer 404", async () => Response.json({ keys: [jwk] }, { status: 404 })],
     ["the answer isn't JSON", async () => new Response("<html>")],
     ["the answer has no keys", async () => Response.json({ ok: true })],
+    ["the list of keys is empty", noKeysYet],
   ])("says it's our trouble when %s, and lets nobody in", async (_why, keys) => {
     const { env, send } = fixture(keys);
     const res = await ask(createApp(env), await valid());
@@ -155,9 +158,9 @@ describe("when the keys can't be read (SB-167)", () => {
     expect(speak).not.toHaveBeenCalled();
   });
 
-  it("lets them in on the next try, once the backend is awake", async () => {
+  it.each([["there was no connection", noConnection], ["the list of keys was empty", noKeysYet]])("lets them in on the very next request after %s", async (_why, asleep) => {
     let awake = false;
-    const { env } = fixture(async (url, init) => awake ? Response.json({ keys: [jwk] }) : noConnection(url, init));
+    const { env } = fixture(async (url, init) => awake ? Response.json({ keys: [jwk] }) : asleep(url, init));
     const access = createRequestAccess(env);
     const jwt = await valid();
     const headers = new Headers({ Authorization: `Bearer ${jwt}` });
@@ -183,9 +186,9 @@ describe("when the keys can't be read (SB-167)", () => {
     }
   });
 
-  it("doesn't call a key unknown when the newest keys can't be read", async () => {
+  it.each([["can't be read", noConnection], ["are an empty list", noKeysYet]])("doesn't call a key unknown when the newest keys %s, and keeps the ones it has", async (_why, asleep) => {
     let awake = true;
-    const { env } = fixture(async (url, init) => awake ? Response.json({ keys: [jwk] }) : noConnection(url, init));
+    const { env } = fixture(async (url, init) => awake ? Response.json({ keys: [jwk] }) : asleep(url, init));
     const access = createRequestAccess(env);
     const headers = async (kid?: string) => new Headers({ Authorization: `Bearer ${await sign({ sub: subject, exp: now() + 600 }, { kid })}` });
     expect((await access(await headers()))?.kind).toBe("signed-in");
@@ -195,5 +198,6 @@ describe("when the keys can't be read (SB-167)", () => {
     vi.spyOn(Date, "now").mockReturnValue(Date.now() + 31_000);
     awake = false;
     await expect(access(await headers("another"))).rejects.toThrow();
+    expect((await access(await headers()))?.kind).toBe("signed-in");
   });
 });
