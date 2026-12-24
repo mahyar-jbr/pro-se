@@ -3,6 +3,7 @@
 // public Function URL can't send one, because its events always carry requestContext.
 import { handle } from "hono/aws-lambda";
 import { consoleLogger, createModelAi, createSpeech, modelConverse } from "../../ai/src/index.ts";
+import { readRules } from "../../ai/src/guard.ts";
 import { readEvidence } from "../../ai/src/reader.ts";
 import { aiDailyCap, createAiCap } from "./ai-cap.ts";
 import { createAiCheck } from "./ai-check.ts";
@@ -35,6 +36,9 @@ const deletionStorage = process.env.CASE_DELETION_ENABLED === "true" ? caseStora
 const packStorage = bucket && deletionStorage ? createPackStorage(bucket) : undefined;
 const http = handle(createApp(env, undefined, createModelAi({ converse, log: consoleLogger }), speech(), evidence, deletionStorage, packStorage,
   createAiCheck(model, cap)));
+
+// Here, while this copy starts, and not in someone's first answer.
+readRules();
 
 /** Lambda's handler: Function URL requests, or a self-test from a direct invoke. */
 export const handler = async (event: unknown, context: unknown) => {

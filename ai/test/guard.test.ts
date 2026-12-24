@@ -1,8 +1,8 @@
 // Tests for guard v1: the input rules, the exact copy, the reply scan, and the guard in a round.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { CaseFacts, Turn } from "../../api/contract.ts";
 import { getBank } from "../src/bank.ts";
-import { checkInput, checkReply, CRISIS_TEXT, isLogistics, isUnclear, NO_ADVICE_LINE, PAUSE_LINE, REFERRAL_TEXT } from "../src/guard.ts";
+import { checkInput, checkReply, CRISIS_TEXT, isLogistics, isUnclear, NO_ADVICE_LINE, PAUSE_LINE, readRules, REFERRAL_TEXT } from "../src/guard.ts";
 import { openRound, turn } from "../src/hearing.ts";
 
 describe("checkInput", () => {
@@ -94,6 +94,29 @@ describe("hearing logistics against advice about the case", () => {
   it("checks distress before anything else", () => {
     expect(checkInput("I want to die, should I mute myself?").flag).toBe("distress");
   });
+});
+
+describe("the first answer on a server that has just started", () => {
+  /** The rules that something makes the engine read. */
+  const read = (use: () => void) => {
+    const rules = new Set<string>(), test = RegExp.prototype.test;
+    const spy = vi.spyOn(RegExp.prototype, "test").mockImplementation(function (this: RegExp, text: string) {
+      rules.add(this.source);
+      return test.call(this, text);
+    });
+    use();
+    spy.mockRestore();
+    return rules;
+  };
+  const size = (rules: Set<string>) => [...rules].join("").length;
+
+  it("finds every rule it needs already read", () => {
+    const ready = read(readRules);
+    for (const answer of ["My apartment had no heat, and the landlord took weeks to fix it.", "I'm tired of calling them.", "Good morning. I'm Sam Rivera, the tenant."])
+      expect([...read(() => checkInput(answer))].filter((rule) => !ready.has(rule))).toEqual([]);
+  });
+
+  it("needs under 90,000 characters of rules, so a start stays quick", () => expect(size(read(readRules))).toBeLessThan(90_000));
 });
 
 describe("checkReply", () => {
