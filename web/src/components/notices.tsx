@@ -119,8 +119,9 @@ export function CrisisWords(props: { text: string }) {
 }
 
 /**
- * What's loading, in words, beside a page that turns: never a bare spinner. After 10 seconds it
- * says it's still working, so a slow connection doesn't look stuck.
+ * What's loading, in words, beside a page that turns: never a bare spinner. After 10 seconds a line
+ * under it says it's still working, so a slow connection doesn't look stuck. A screen reader says
+ * what's loading once, then only the line that's added.
  */
 export function Loading(props: { children: ReactNode; className?: string; ruler?: boolean }) {
   const [slow, setSlow] = useState(false);
@@ -129,7 +130,7 @@ export function Loading(props: { children: ReactNode; className?: string; ruler?
     return () => clearTimeout(timer);
   }, []);
   return (
-    <p className={["sb-loading", props.ruler && "sb-loading--ruler", props.className].filter(Boolean).join(" ")} role="status">
+    <p className={["sb-loading", props.ruler && "sb-loading--ruler", props.className].filter(Boolean).join(" ")} role="status" aria-atomic="false">
       {props.ruler ? (
         // A ruler measuring: its ticks draw in from left to right, again and again
         <span className="sb-measure" aria-hidden="true">
@@ -142,7 +143,7 @@ export function Loading(props: { children: ReactNode; className?: string; ruler?
       )}
       <span>
         {props.children}
-        {slow && " Still working on it."}
+        {slow && <span className="sb-loading__slow">Still working on it.</span>}
       </span>
     </p>
   );

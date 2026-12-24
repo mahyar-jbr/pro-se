@@ -1,7 +1,7 @@
 /** A hook that loads one case and keeps it on screen while it reloads. */
 import { useCallback, useEffect, useState } from "react";
 import type { CaseRes } from "../../../api/contract";
-import { ApiRequestError, MESSAGES, api } from "./client";
+import { ApiRequestError, MESSAGES, api, keepTrying, loadGuest } from "./client";
 
 type CaseState =
   | { status: "loading" }
@@ -19,7 +19,10 @@ export function useCase(id: string) {
 
   useEffect(() => {
     const controller = new AbortController();
-    api("GET /cases/:id", { params: { id }, signal: controller.signal })
+    const load = () => api("GET /cases/:id", { params: { id }, signal: controller.signal });
+    // Someone back at the sample case has their guest already, so this is the call that meets a sleeping backend
+    const sample = loadGuest()?.sampleCaseId === id;
+    (sample ? keepTrying(load, controller.signal) : load())
       .then((data) => setResult({ key, data }))
       .catch((e: unknown) => {
         if (controller.signal.aborted) return;
