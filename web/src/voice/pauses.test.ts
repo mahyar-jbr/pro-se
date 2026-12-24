@@ -31,11 +31,17 @@ describe("pauseFinder", () => {
   });
 
   it("follows someone who speaks softly after a loud start", () => {
-    expect(follow(-60, [2000, -15], [12_000, -40], [400, -60])[2]).toBeGreaterThanOrEqual(360);
+    const [, softly, pause] = follow(-60, [8000, -15], [12_000, -48], [400, -60]);
+    expect(softly).toBe(0);
+    expect(pause).toBeGreaterThanOrEqual(360);
   });
 
-  it("finds no pause while the sound stays the same: that's a room, not a voice", () => {
-    expect(follow(-30, [12_000, -30], [4000, -33])).toEqual([0, 0]);
+  it("takes a soft word for a word, not for a pause", () => {
+    expect(follow(-65, [3040, -25], [160, -45])).toEqual([0, 0]);
+  });
+
+  it("finds no pause while the sound hardly changes: that's a room, not a voice", () => {
+    expect(follow(-34, [12_000, -30], [400, -37])).toEqual([0, 0]);
   });
 
   it("says when the microphone gives nothing at all", () => {

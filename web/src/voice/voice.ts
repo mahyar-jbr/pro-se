@@ -285,23 +285,24 @@ export class Listener {
       rec.onsoundstart = rec.onspeechstart = () => sound("start");
       rec.onspeechend = rec.onsoundend = () => sound("end");
     }
+    const newest = () => session === this.sessions.at(-1);
     rec.onerror = (e) => {
       // Once another session listens, this one can only lose its last words: no reason to stop the person
-      if (!this.listening || session !== this.sessions.at(-1) || !listenProblem(e.error)) return;
+      if (!this.listening || !newest() || !listenProblem(e.error)) return;
       if (session.lent) return this.closeMic(); // it may not take the page's mic: the next one gets its own
       this.listening = false;
       this.opts.onProblem(e.error);
     };
     rec.onaudioend = () => {
       if (!this.listening) this.closeMic();
-      else if (session.leaving) this.openSession(Recognition);
+      else if (session.leaving && newest()) this.openSession(Recognition);
     };
     rec.onend = () => {
       // Words the browser was still guessing count too: a new session won't hear them again
       session.settled = join(session.settled, session.guessing);
       session.guessing = "";
       session.ended = true;
-      if (this.listening && session === this.sessions.at(-1)) this.openSession(Recognition);
+      if (this.listening && newest()) this.openSession(Recognition);
       else if (this.sessions.every((s) => s.ended)) this.settling?.done();
     };
     if (track) rec.start(track);
@@ -316,6 +317,7 @@ export class Listener {
   stop(): Promise<Answer | null> {
     this.stoppedAt = getEnv().now();
     this.listening = false;
+    clearTimeout(this.opening);
     return new Promise((resolve) => {
       let quiet: ReturnType<typeof setTimeout> | undefined;
       const finish = () => {

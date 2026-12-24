@@ -92,6 +92,8 @@ describe("Listener", () => {
     expect(first).toMatchObject({ lang: "en-CA", continuous: true, interimResults: true, processLocally: true });
 
     first.hear("The heat stopped on November 3.", "I texted");
+    first.sound("audioend");
+    expect(FakeRecognition.instances).toHaveLength(1); // two at once can't have the browser's mic
     first.endByItself(); // Safari stops after about a minute, here before it settled the last words
     expect(FakeRecognition.instances).toHaveLength(2);
     FakeRecognition.latest.hear("the manager that day."); // the new session only hears what comes next
@@ -221,13 +223,19 @@ describe("Listener", () => {
       const stopped = listener.stop().then((answer) => [answer?.text, Date.now() - from]);
       await vi.advanceTimersByTimeAsync(20_000);
       expect(await stopped).toEqual(["the heat came back on December 14 after", 10_000]);
-      const next = new Listener({ onDevice: false, onText: () => {}, onProblem: () => {} });
-      next.start();
-      FakeRecognition.latest.stop = () => {};
-      let over = false;
-      void next.stop().then(() => (over = true));
-      await vi.advanceTimersByTimeAsync(3900);
-      expect(over).toBe(false); // slow isn't silent: the next answer gets as long
+      // Slow isn't silent: when some words came, the next answer gets as long
+      for (const late of ["thank you", ""]) {
+        const next = new Listener({ onDevice: false, onText: () => {}, onProblem: () => {} });
+        next.start();
+        const slow = FakeRecognition.latest;
+        slow.stop = () => late && setTimeout(() => slow.hear(null, late), 1000);
+        let over = false;
+        void next.stop().then(() => (over = true));
+        await vi.advanceTimersByTimeAsync(3900);
+        expect(over).toBe(false);
+        await vi.advanceTimersByTimeAsync(1200);
+        expect(over).toBe(true);
+      }
     } finally {
       vi.useRealTimers();
     }
@@ -314,6 +322,8 @@ describe("Listener, on a long answer in Chrome on a computer", () => {
     expect(FakeRecognition.instances).toHaveLength(2);
     const second = FakeRecognition.latest;
     expect([first.track, second.track]).toEqual([undefined, mic.track]);
+    first.sound("audioend");
+    expect(FakeRecognition.instances).toHaveLength(2); // never two at once: that would write words twice
 
     second.hear("She said wait."); // before the first has settled its last words
     expect(heard.at(-1)).toBe("The heat stopped on November 3.|I texted She said wait.");
@@ -341,6 +351,8 @@ describe("Listener, on a long answer in Chrome on a computer", () => {
     mic.quiet(160);
     expect(stops[0]).toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(0);
+    FakeRecognition.instances[0]!.endByItself();
+    expect(FakeRecognition.instances).toHaveLength(2); // the next one is listening already
     stops.push(slowToSettle(FakeRecognition.latest));
     await vi.advanceTimersByTimeAsync(9900);
     mic.quiet(0);
@@ -398,7 +410,8 @@ describe("Listener, on a long answer in Chrome on a computer", () => {
   it("opens the page's mic only for a long answer that isn't heard on the device, never in the mic check", async () => {
     const short = listen();
     await vi.advanceTimersByTimeAsync(1900);
-    await short.stop();
+    FakeRecognition.latest.stop = () => {}; // its last words take a while
+    void short.stop();
     listen(true);
     new Listener({ onDevice: false, onText: () => {}, onProblem: () => {}, onSound: () => {} }).start();
     await vi.advanceTimersByTimeAsync(30_000);
@@ -416,6 +429,9 @@ describe("Listener, on a long answer in Chrome on a computer", () => {
     await vi.advanceTimersByTimeAsync(4000);
     letGo.abort();
     expect(mic.closed).toBe(2);
+    listen().abort();
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(mic.opened).toBe(2);
 
     let open = () => {};
     configureVoice({ openMic: (onQuiet) => new Promise((done) => (open = () => done(mic.open(onQuiet)))) });
