@@ -350,6 +350,7 @@ describe("the number of something else isn't the text's (SB-164)", () => {
     expect(all("I wrote to them on November 3. The text is Exhibit 1.")).toBe(false);
     // A photo was the first thing they sent.
     expect(all("I sent them a photo of the thermostat on November 3, that's Exhibit 3. I texted them later too.")).toBe(false);
+    expect(all("I sent them a photo of the thermostat on November 3. My hydro bill went up, Exhibit 6. I texted them on November 17, Exhibit 1.")).toBe(true);
   });
 
   it("reaches the round: the adjudicator asks for the text's number, and only when it wasn't given", async () => {
