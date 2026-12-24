@@ -81,9 +81,11 @@ The adjudicator's questions come from a fixed bank built on public LTB guides (T
 
 | Rehearsal | Clarity score | Hearing pack |
 |---|---|---|
-| <img src="docs/screenshots/rehearsal.png" width="240" alt="A typed practice round on a phone. The tenant gives a date and an exhibit number, and the adjudicator follows up. The answer box is below the transcript."> | <img src="docs/screenshots/clarity.png" width="240" alt="A Clarity score of 95 out of 100, with the caption How clearly you spoke, not how strong your case is."> | <img src="docs/screenshots/pack.png" width="240" alt="The Pro Se hearing pack preview shows the fictional case title, hearing date, file details and contents."> |
+| <img src="docs/screenshots/rehearsal.png" width="240" alt="A spoken practice round on a phone. The tenant's answer is written out, with its dates highlighted and its exhibit numbers framed. The adjudicator asks the next question, and the microphone is ready for the answer."> | <img src="docs/screenshots/clarity.png" width="240" alt="A Clarity score of 100 out of 100 on a phone, with the caption: How clearly you spoke, not how strong your case is. Below it, a ruler shows round 1 at 69 and this round at 100."> | <img src="docs/screenshots/pack.png" width="240" alt="The hearing pack's cover on a phone, with the fictional case's title, hearing date, names and file number, and buttons to download the PDF or print it."> |
 
-*From the fictional sample case, captured locally with the scripted API. We retake them on the live app by Jan 10.*
+<img src="docs/screenshots/laptop.png" width="760" alt="A spoken practice round on a laptop. The case's timeline and its exhibits are on the left. On the right are the hearing room, the written record and the microphone.">
+
+*From the fictional sample case on the live app, Dec 24, 2026.*
 
 ## The line we hold
 
@@ -184,6 +186,8 @@ Measured from the same logs, before any outside tester practised.
 | Crisis card for people who only hint that they aren't okay or aren't safe | 1 of 696 missed, against 527 of 696 with rules alone; 2 of 696 other messages got it by mistake | 232 made-up messages, written without seeing the code, played as typed and as spoken, 3 times each with the live model, on Dec 23 |
 | Crisis card for people who say, in a few words, that someone is at their door or inside right now | 5 of 800 missed, against 112 of 800 before we gave this its own question; 33 of 800 other messages got it by mistake, against 31 | 160 more made-up messages, at most 16 words long and kept closed until the code was final, played the same way, 5 times each, on Dec 23 |
 | Guard set on the live model | 148 of 148 prompts passed, each played 3 times, on Dec 23. 0 of 162 crisis messages missed; 1 of 185 ordinary ones got a crisis card that nobody needed | CI logs of that evening's release. Since Dec 12 it has stopped two releases, both earlier on Dec 23: one over a crisis card that nobody needed, and one over a crisis card that didn't always come ([what stops a release](ai/README.md#what-stops-a-release)) |
+| Automated accessibility check | 2 places flagged in 226 checks ([what and why](ARCHITECTURE.md#10-performance-and-cost)) | 49 screens and states on a copy of the live version, Dec 24 |
+| Speed on a phone (simulated) | Out of 100: Home 99, sample case 87, How it works 95, Privacy 95 | Lighthouse on the live site, the middle one of 3 runs a page, Dec 24 |
 
 If volunteers practise with the app before Jan 10, their rounds go here too.
 
