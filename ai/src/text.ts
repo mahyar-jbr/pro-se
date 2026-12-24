@@ -308,18 +308,29 @@ function cutAfterExhibits(s: string): string[] {
 const NOT_A_MESSAGE = /\b(?:photos?|pictures?|videos?|bills?|receipts?|invoices?|repl(?:y|ies)|responses?|inspections?|reports?)\b/i;
 const A_MESSAGE = /\b(?:texts?|messages?|sms|e-?mails?|letters?|notes?|forms?|requests?|screenshots?)\b/i;
 
+// What the other side wrote isn't how they were told: "they wrote back", "the manager sent me a text".
+const THEY_WROTE = new RegExp(
+  `\\b(?:they|he|she|landlord|manager|management|superintendent|super|office|company|owner|city|inspector)\\s+` +
+    `(?:(?:then|also|just|only|finally|never|even|later|had|have|has)\\s+)*(?:wrote|texted|e-?mailed|messaged|sent|gave|left)\\b` +
+    `(?:\\s+(?:me|us|it|back|a|an|the|his|her|their|another|one|short|texts?|messages?|e-?mails?|letters?|notes?|notices?)\\b)*`,
+  "gi",
+);
+
 /**
  * Whether the sentences at `at` tell of something in writing whose exhibit number the person never gave. The number of
  * something else isn't it: "I texted them on November 3. It was 15 degrees inside, Exhibit 3.", a photo (SB-164).
  */
 export function leavesOutExhibit(said: string[], at: number[], exhibits: { number: number; title: string }[] = []): boolean {
   const apart = said.flatMap(cutAfterExhibits);
-  // Next to a message, a picture is a way of telling them only when it went with it.
-  const told = at.flatMap((i) => cutAfterExhibits(said[i] ?? ""));
-  const messages = told.filter((s) => kindsIn(s, IN_WORDS).length);
-  const kinds = messages.length
-    ? messages.flatMap((s) => [...kindsIn(s, IN_WORDS), ...(SENT_A_PICTURE.test(s) ? [PICTURE] : [])])
-    : told.flatMap((s) => kindsIn(s, IN_WRITING));
+  // The first message is the one asked about. What they say after an exhibit's number is about something later, and next
+  // to a message, a picture is a way of telling them only when it went with it.
+  const all = at.flatMap((i) => cutAfterExhibits(said[i] ?? "")), mine = all.map((s) => s.replace(THEY_WROTE, " "));
+  const told = mine.some((s) => kindsIn(s, IN_WRITING).length) ? mine : all;
+  const first = told.findIndex((s) => kindsIn(s, IN_WORDS).length > 0);
+  const end = told.findIndex((s, i) => i >= first && numbered(s));
+  const kinds = first < 0
+    ? told.flatMap((s) => kindsIn(s, IN_WRITING))
+    : told.slice(first, end < 0 ? undefined : end + 1).flatMap((s) => [...kindsIn(s, IN_WORDS), ...(SENT_A_PICTURE.test(s) ? [PICTURE] : [])]);
   return kinds.length > 0 && !kinds.some((kind) => {
     const others = exhibits.filter(({ title }) => NOT_A_MESSAGE.test(title) && !A_MESSAGE.test(title) && !(kind === PICTURE && kind.test(title))).map((e) => e.number);
     const hasNumber = (s = "") => exhibitNumbers(s).some((n) => !others.includes(n));

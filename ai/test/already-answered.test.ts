@@ -316,6 +316,32 @@ describe("the number of something else isn't the text's (SB-164)", () => {
     for (const title of ["IMG_2034", "Photo of my letter", "Screenshot", "Photo of the text I sent"]) expect(typed(next, [{ number: 3, title }])).toBe(false);
   });
 
+  // An opening as a laptop heard it, with no full stops. The model may point at the text, at what they told, or at both.
+  const HEARD =
+    "my heat stopped working on November 3rd 2026 I sent the property manager a text that morning and I told them the unit was cold that's Exhibit 1 " +
+    "they wrote back on November 10th and said that someone would come to look at it that's Exhibit 2 nobody came that week on November 12th I took a " +
+    "photo of my thermostat it showed 15 degrees that's Exhibit 3 I slept in my coat next to a small heater on November 17th I sent them an email and " +
+    "I asked them again to fix the Heat that's Exhibit 4 on November 24th the city sent the landlord and notice about the heat that's Exhibit 5 my " +
+    "hydro bill for that time is Exhibit 6 it's dated December 2nd the heat came back on December 14th 2026";
+  it.each([[[0]], [[1]], [[0, 1]]])("so a whole spoken opening keeps its numbers apart, whichever sentences the model points at: %j", (at) => {
+    expect(leavesOutExhibit(clauses(HEARD), at, exhibits)).toBe(false);
+    expect(leavesOutExhibit(clauses(HEARD.replace(" that's Exhibit 1", "")), at, exhibits)).toBe(true);
+  });
+
+  it("finds the text's number before the telling too", () => {
+    expect(leavesOutExhibit(clauses("it's all in Exhibit 1 I texted them on November 3"), [0], exhibits)).toBe(false);
+    expect(typed("Exhibit 1 is the text I sent them on November 3. It was 15 degrees inside, Exhibit 3.")).toBe(false);
+  });
+
+  it("doesn't take the landlord's own letter for theirs, unless it's the only thing written", () => {
+    const both = (text: string) => leavesOutExhibit(sentences(text), [0, 1], exhibits);
+    expect(both("I texted them on November 3. They wrote back that someone would come. That's Exhibit 4.")).toBe(true);
+    expect(both("I texted them on November 3. That's Exhibit 1. They wrote back that someone would come. That's Exhibit 2.")).toBe(false);
+    // Someone else told the landlord for them.
+    expect(typed("My daughter was there and she texted them on November 3.")).toBe(true);
+    expect(typed("My daughter was there and she texted them on November 3. That's Exhibit 1.")).toBe(false);
+  });
+
   it("counts a photo they sent", () => {
     expect(typed("I texted them a photo of the thermostat on November 3, Exhibit 3.")).toBe(false);
     expect(typed("I sent them photos on November 3. That's Exhibit 3.")).toBe(false);
