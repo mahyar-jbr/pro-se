@@ -2,7 +2,7 @@
 
 Every open ticket: who owns it, what it needs first, and where it stands. For phases and gates, see [ROADMAP.md](ROADMAP.md). For how the parts fit together, see [ARCHITECTURE.md](ARCHITECTURE.md).
 
-> **Now:** Phase 3, Small Claims and polish (Dec 17 to Jan 3). **Phases 1 and 2 are built and live:** 91 tickets from Dec 7 to 17. Their rows are in [the backlog as of Dec 17](https://github.com/mahyar-jbr/pro-se/blob/4236c9070984838d80f2e236daeeb8dcc30d47e6/BACKLOG.md). **Live since then:** replacing a failed file in place, the hearing pack PDF, the night theme, the Pro Se address, a nightly check of the live app, and Small Claims (SB-104 to SB-106), a week early. **Dec 23:** the AI reads every message for signs of distress and for someone at the door right now (SB-140, SB-153), and [a written rule](ai/README.md#what-stops-a-release) says what stops a release. Files are read for the right kind of case and the right year, long ones too (SB-139, SB-147, SB-151), and every exhibit opens where you check your files (SB-152). After Stop, the app waits for the last words of a spoken answer, and exhibit numbers said out loud count (SB-155, SB-156). **Next:** SB-126 and SB-131 to SB-133, so a round is shorter, listens better and scores more fairly, and SB-159, because our tests with recordings of real people showed that a long spoken answer still loses many of its words. They go out together, with more work on the crisis card (SB-154, SB-158) and fixes behind the scenes (SB-157, SB-160, SB-161). **One check is left for Gate 2 and Small Claims** (SB-60, SB-107): a signed-in round on production, due Jan 5. **Testers are optional,** and no gate depends on tester numbers. **On track.**
+> **Now:** Phase 3, Small Claims and polish (Dec 17 to Jan 3). **Phases 1 and 2 are built and live:** 91 tickets from Dec 7 to 17. Their rows are in [the backlog as of Dec 17](https://github.com/mahyar-jbr/pro-se/blob/4236c9070984838d80f2e236daeeb8dcc30d47e6/BACKLOG.md). **Live since then:** replacing a failed file in place, the hearing pack PDF, the night theme, the Pro Se address, a nightly check of the live app, and Small Claims (SB-104 to SB-106), a week early. **New on Dec 23:** a round takes about 5 minutes, because the adjudicator listens and skips what you've already answered (SB-126), the other side sticks to the case (SB-131), the score is fairer (SB-132), and a question before the start gets an answer (SB-133). A long spoken answer keeps its last words in Chrome on a computer (SB-159). The AI reads every message for signs of distress and for someone at the door right now, and Call 9-1-1 comes first when someone else is a danger right now (SB-140, SB-153, SB-154, SB-158). [A written rule](ai/README.md#what-stops-a-release) says what stops a release. Files are read for the right kind of case and the right year, long ones too (SB-139, SB-147, SB-151), and every exhibit opens where you check your files (SB-152). The AI has a daily spending cap (SB-161). **Next:** SB-134 and SB-136, with small fixes from our walk on the live app (SB-164, SB-165), then the clips for the demo video (SB-148) and one small fix to the crisis card (SB-163). Then January's list: the visuals, the screenshots, the freeze on Jan 10, the video and the article. **One check is left for Gate 2 and Small Claims** (SB-60, SB-107): a signed-in round on production, due Jan 5. **Testers are optional,** and no gate depends on tester numbers. **On track.**
 
 **State:** ⬜ To do · 🔨 Doing · 👀 In review · ✅ Done · ⏳ Waiting · 🚫 Blocked
 **Size:** S = a few hours · M = about a day · L = two days or more
@@ -19,7 +19,7 @@ Every open ticket: who owns it, what it needs first, and where it stands. For ph
 
 ## Who waits on whom
 
-SB-134 and SB-136 (one pull request, with a migration): Kasra has checked the fixes. What's left is one test that depends on timing, a check on the preview site, and a release of their own. Nobody else is waiting on anyone.
+SB-134 and SB-136 (one pull request, with a migration): Kasra has checked the fixes. What's left is a check on the preview site, then their release. Nobody else is waiting on anyone.
 
 ## Closing Phase 2 (by Jan 5)
 
@@ -40,11 +40,11 @@ SB-134 and SB-136 (one pull request, with a migration): Kasra has checked the fi
 |---|---|---|---|
 | 🧭 Coordination | Mahyar | 1 | 0 of 1 |
 | ☁️ Hosting | Mahyar | 3 | 3 of 3 |
-| 🤖 AI | Mahyar | 18 | 10 of 18 |
-| 🎨 Front end | Mahyar | 26 | 24 of 26 |
+| 🤖 AI | Mahyar | 21 | 19 of 21 |
+| 🎨 Front end | Mahyar | 27 | 26 of 27 |
 | 🗄️ Backend and data | Kasra | 3 | 1 of 3 |
 | 📣 Testers and writing | Kasra | 1 | 0 of 1 |
-| **Total** | | **52** | **38 of 52** |
+| **Total** | | **56** | **49 of 56** |
 
 | State | ID | Task | Owner | Size | Needs | Due | Done when |
 |---|---|---|---|---|---|---|---|
@@ -100,6 +100,10 @@ SB-134 and SB-136 (one pull request, with a migration): Kasra has checked the fi
 | ✅ | SB-159 | 🎨 A spoken answer keeps all its words | Mahyar | M | SB-155 | Jan 6 | An answer of 10 to 60 seconds, spoken by a real person, keeps its last sentence in the record and the score, and no words come twice; openings of 2 to 3 minutes are measured too; before and after are measured with recordings of real people, some of them new to the fix, through the real speech service; while the app is still finishing an answer, the screen shows it |
 | ✅ | SB-160 | 🤖 An answer full of account numbers is saved like any other | Mahyar | S | none | Jan 4 | An answer that gets longer when its numbers are hidden is still saved; the crisis check and the AI get the whole answer; tests cover the longest case |
 | ✅ | SB-161 | 🤖 A daily cap on the AI's cost | Mahyar | S | SB-157 | Jan 8 | The AI has a daily cost cap, as the voices do; past it, rounds go on from code and the crisis rules still work; an email tells us; a normal turn isn't slower |
+| ✅ | SB-162 | 🤖 Guest limits count a whole home network | Mahyar | S | none | Jan 6 | A day's guest rounds are counted per network, so one home can't use up the day for every other guest; tests cover both kinds of address |
+| ⬜ | SB-163 | 🤖 A figure of speech before the start opens no crisis card | Mahyar | S | SB-133 | Jan 8 | When the crisis check has read a message before the start and heard nothing, the step that sorts the message no longer opens the card by itself; if the crisis check fails, that step still can; no hint on our lists is newly missed |
+| 🔨 | SB-164 | 🤖 The adjudicator doesn't ask for what you've just said | Mahyar | S | SB-126 | Jan 5 | After a spoken opening with no full stops, an exhibit you named isn't asked for again; "I texted the property manager that morning" answers when you told the landlord, if the day is in the sentence before; an exhibit you named for something else still gets its question; checked on our 64 saved rounds, with no question wrongly left out |
+| ⬜ | SB-165 | 🎨 Two small things from the live walk | Mahyar | S | none | Jan 6 | On the hearing pack's cover, "Unit 4" stays on one line; at night on a phone, the space under the crisis card is the same colour as the page; no new words; checked at phone and laptop size, by day and by night |
 
 ## Next: freeze and submission (Jan 4 to 14)
 
