@@ -347,8 +347,8 @@ export function leavesOutExhibit(said: string[], at: number[], exhibits: { numbe
   // The first time is the one asked about. What they say after an exhibit's number is about something later.
   const first = told.findIndex((s) => waysOfTelling(s).length > 0);
   const end = told.findIndex((s, i) => i >= first && numbered(s));
-  const kinds = first < 0 ? told.flatMap((s) => kindsIn(s, IN_WRITING)) : told.slice(0, end < 0 ? undefined : end + 1).flatMap(waysOfTelling);
-  return kinds.length > 0 && !kinds.some((kind) => {
+  const kinds = new Set(first < 0 ? told.flatMap((s) => kindsIn(s, IN_WRITING)) : told.slice(0, end < 0 ? undefined : end + 1).flatMap(waysOfTelling));
+  return kinds.size > 0 && ![...kinds].some((kind) => {
     const others = exhibits.filter(({ title }) => NOT_A_MESSAGE.test(title) && !A_MESSAGE.test(title) && !(kind === PICTURE && kind.test(title))).map((e) => e.number);
     const hasNumber = (s = "") => exhibitNumbers(s).some((n) => !others.includes(n));
     return givesNumberFor(said, kind, IN_WRITING, hasNumber) || givesNumberFor(apart, kind, IN_WRITING, hasNumber);
