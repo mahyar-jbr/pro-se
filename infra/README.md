@@ -173,7 +173,7 @@ On weekdays from January 18 to February 12, 2027, the `shadowbox-awake` schedule
     --payload '{"job":"awake","at":"2027-01-19T15:00:00Z","dryRun":true}' /dev/stdout
   ```
 
-- **See what it did:** its log lines have `"type":"awake"`, with the month's backend hours or the reason there was no call.
+- **See what it did:** search the nightly Lambda's log for `awake`. Each line has the month's backend hours, or the reason there was no call.
 - **Switch it off early:** in the AWS console, EventBridge, Schedules, `shadowbox-awake`, Disable. The nightly check goes on.
 
 ### Live checks from the dev Lambda
