@@ -229,7 +229,10 @@ export type UpdateCaseReq = {
 export type DeleteCaseRes = { deleted: true };
 
 // PUT /cases/:id/timeline (session or guest)
-/** Replaces the whole timeline. "Looks right" sends every event with approved: true. */
+/**
+ * Replaces the whole timeline. "Looks right" sends every event with approved: true.
+ * Fails with not_found once the case is being deleted, like one that's gone.
+ */
 export type TimelineReq = { events: Omit<TimelineEvent, "id">[] };
 export type TimelineRes = { timeline: TimelineEvent[] };
 
@@ -262,7 +265,10 @@ export type ReadEvidenceReq = { replacementRequestId: string };
 export type ReadRes = { exhibit: Exhibit; summary: string; events: TimelineEvent[] };
 
 // POST /rounds (session or guest)
-/** Fails with invalid_input ("Check your timeline first") when the case has no approved events. */
+/**
+ * Fails with invalid_input ("Check your timeline first") when the case has no approved events,
+ * and with not_found once the case is being deleted, like one that's gone.
+ */
 export type StartRoundReq = { caseId: string; mode: "voice" | "typed"; phase?: Phase };
 
 // POST /turn (session or guest)

@@ -1,5 +1,5 @@
 /** Tests that calendar days never shift with the device's time zone. */
-import { byDay, formatDay, hearingLine, isDay, keepDates, leafParts, shortDay, todayInToronto } from "./dates";
+import { byDay, formatDay, hearingLine, isDay, leafParts, shortDay, todayInToronto } from "./dates";
 
 const originalTz = process.env.TZ;
 afterEach(() => {
@@ -43,14 +43,6 @@ describe("todayInToronto", () => {
   it("is still yesterday in Toronto just after midnight UTC", () => {
     expect(todayInToronto(new Date("2026-11-04T03:30:00Z"))).toBe("2026-11-03");
     expect(todayInToronto(new Date("2026-11-04T05:30:00Z"))).toBe("2026-11-04");
-  });
-});
-
-describe("keepDates", () => {
-  it("ties each month to its day, so a title never breaks between them", () => {
-    expect(keepDates("No heat, Nov 3 to Dec 14 (sample)")).toBe("No heat, Nov\u00a03 to Dec\u00a014 (sample)");
-    expect(keepDates("Mould since September 2025, seen Jan. 9")).toBe("Mould since September 2025, seen Jan.\u00a09");
-    expect(keepDates("Unpaid invoice 14")).toBe("Unpaid invoice 14");
   });
 });
 

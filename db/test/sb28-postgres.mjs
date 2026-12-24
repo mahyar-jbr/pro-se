@@ -232,7 +232,10 @@ test("all migrations apply as a non-superuser, reject invalid legacy data and re
   const retentionGrants = grants.filter((p) => p.table_name === "cases" && retentionColumns.includes(p.column_name));
   assert.deepEqual(retentionGrants.map(({ column_name, privilege_type }) => [column_name, privilege_type]),
     retentionColumns.map((column) => [column, "SELECT"]));
-  assert.deepEqual(grants.filter((p) => !replayGrants.includes(p) && !evidenceGrants.includes(p) && !retentionGrants.includes(p)), previousServiceGrants.filter((p) =>
+  // The database numbers events as they're added, and nobody can set the number (SB-134).
+  const orderGrants = grants.filter((p) => p.table_name === "events" && p.column_name === "added_seq");
+  assert.deepEqual(orderGrants.map((p) => p.privilege_type), ["SELECT"]);
+  assert.deepEqual(grants.filter((p) => ![replayGrants, evidenceGrants, retentionGrants, orderGrants].some((known) => known.includes(p))), previousServiceGrants.filter((p) =>
     !(p.table_name === "metrics" && p.column_name === "comment" && p.privilege_type === "UPDATE")));
 });
 
@@ -275,6 +278,7 @@ test("proof hashes are private and the helpers have only their intended privileg
     { proname: "case_management_summary", prosecdef: false, proconfig: ['search_path=""'] },
     { proname: "case_storage_wait", prosecdef: false, proconfig: ['search_path=""'] },
     { proname: "has_case_deletion_receipt", prosecdef: true, proconfig: ['search_path=""'] },
+    { proname: "number_event", prosecdef: false, proconfig: ['search_path=""'] },
     { proname: "proof_ok", prosecdef: true, proconfig: ['search_path=""'] },
     { proname: "remember_case_deletion", prosecdef: true, proconfig: ['search_path=""'] },
   ]);

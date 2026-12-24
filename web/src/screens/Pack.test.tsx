@@ -136,6 +136,12 @@ it("says Hearing pack once at its top, with the case's name in the bar", async (
   expect(document.querySelector(".sb-appbar__titles")?.textContent).toBe((await api("GET /cases/:id", { params: { id } })).title);
 });
 
+it("keeps each month beside its day in the cover's title", async () => {
+  renderPack(await sampleWithTimelineChecked());
+  await screen.findByRole("article", { name: "Pack preview" });
+  expect(document.querySelector(".pack-page__title")?.textContent).toBe("No heat, Nov\u00a03 to Dec\u00a014 (sample)");
+});
+
 it("offers Print, and keeps Download PDF hidden until the PDF route is live", async () => {
   renderPack(await sampleWithTimelineChecked());
   expect(await screen.findByRole("button", { name: "Print" })).toBeTruthy();

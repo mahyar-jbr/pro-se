@@ -8,7 +8,7 @@ import { getBank } from "../src/bank.ts";
 import { countLeftOut, openRound, turn } from "../src/hearing.ts";
 import { turnWithModel, type ModelDeps } from "../src/replies.ts";
 import { scoreRound } from "../src/score.ts";
-import { holdsAnswer, leavesOutExhibit, saysOfExhibit, sentences } from "../src/text.ts";
+import { clauses, holdsAnswer, leavesOutExhibit, saysOfExhibit, sentences, withDayBefore } from "../src/text.ts";
 
 const heat: CaseFacts = {
   caseType: "LTB_T6",
@@ -253,11 +253,237 @@ describe("the exhibit number is what's missing", () => {
     const left = (text: string, at = 0) => leavesOutExhibit(sentences(text), [at]);
     expect(left("On November 3 I texted the property manager.")).toBe(true);
     expect(left("I put in a maintenance request on November 3.")).toBe(true);
+    expect(left("I sent the manager a WhatsApp on November 3.")).toBe(true);
+    expect(left("I WhatsApped the manager on November 3.")).toBe(true);
+    expect(left("I WhatsApped the manager on November 3. That's Exhibit 1.")).toBe(false);
+    expect(left("I called the manager on WhatsApp on November 3.")).toBe(false);
     expect(left("On November 3 I texted the property manager, that is Exhibit 1.")).toBe(false);
     expect(left("I texted them on November 3. That's Exhibit 1.")).toBe(false);
     expect(left("I texted them on November 3. It got colder. The text is Exhibit 1.")).toBe(false);
     expect(left("I texted them on November 3. On November 12 I took a photo, Exhibit 3.")).toBe(true);
     expect(left("I called them on November 3.")).toBe(false);
+  });
+
+  // Spoken, with no full stops: the number is the text's when the next thing starts right after it, and another
+  // document's when the words go on about that one.
+  const asksAfter = (rest: string) => {
+    const said = clauses(`the heat stopped on November 3 and I sent the property manager a text that morning ${rest}`);
+    return leavesOutExhibit(said, [said.findIndex((s) => s.includes("a text that morning"))]);
+  };
+
+  it.each([
+    "and I told them the unit was cold that's Exhibit 1 I took a photo of my thermometer on November 12 that's Exhibit 3",
+    "and I told them the unit was cold that's exhibit one on November 10 they emailed me back exhibit two",
+    "and I told them the unit was cold that's Exhibit 1 the manager emailed me back Exhibit 2",
+    "and that's Exhibit 1 exhibit 3 is my photo of the thermometer",
+    "and that is Exhibit 1, the bedroom was so cold that I took photos, that's Exhibit 3",
+    "in Exhibit 1 I texted them again on November 5 and we slept in our coats",
+  ])("finds it in speech too: %s", (rest) => expect(asksAfter(rest)).toBe(false));
+
+  it.each([
+    "and I told them the unit was cold I took a photo of my thermometer on November 12 that's Exhibit 3",
+    "and I told them the unit was cold on November 10 they emailed me back exhibit two",
+    "and then there's Exhibit 3 my photo of the thermometer",
+    "and it was so cold you can see it in Exhibit 3 that's a photo of my thermometer",
+    "and it was 15 degrees that's Exhibit 3 I took it on November 12 it's a photo of the thermometer",
+    "and it was 15 degrees that's Exhibit 3 we took those pictures on November 12",
+    "and I have Exhibit 3, the photo of the thermometer from November 12",
+    "and I have Exhibit 3 they're photos of the thermometer",
+    "and I have Exhibit 3 my screenshot of the thermostat",
+  ])("still asks when the number is another document's: %s", (rest) => expect(asksAfter(rest)).toBe(true));
+});
+
+describe("the number of something else isn't the text's (SB-164)", () => {
+  const exhibits = ["Text to the property manager", "Reply from the property manager", "Photo of the thermostat", "Follow-up email to the property manager", "City property standards inspection notice", "Hydro bill for November"].map((title, i) => ({ number: i + 1, title }));
+  const TOLD = "I texted the property manager on November 3.";
+  const typed = (text: string, titles = exhibits) => leavesOutExhibit(sentences(text), [0], titles);
+  const spoken = (text: string) => leavesOutExhibit(clauses(text.replace(/[.,]/g, "")), [0], exhibits);
+
+  it.each([
+    "It was 15 degrees inside, Exhibit 3.",
+    "The thermostat said 15 degrees. That's Exhibit 3.",
+    "They said someone would come, Exhibit 2.",
+    "The city came on November 24, Exhibit 5.",
+    "My hydro bill went up, Exhibit 6.",
+    "I have a photo of the thermostat, Exhibit 3.",
+  ])("so the adjudicator still asks: %s", (next) => {
+    expect(typed(`${TOLD} ${next}`)).toBe(true);
+    expect(spoken(`${TOLD} ${next}`)).toBe(true);
+    // Once they've given the text's own number, it isn't asked for.
+    expect(typed(`${TOLD} That's Exhibit 1. ${next}`)).toBe(false);
+    expect(spoken(`${TOLD} That's Exhibit 1. ${next}`)).toBe(false);
+  });
+
+  it("goes by today's rule when a title says nothing, or names a message", () => {
+    const next = `${TOLD} It was 15 degrees inside, Exhibit 3.`;
+    expect(typed(next, [])).toBe(false);
+    for (const title of ["IMG_2034", "Photo of my letter", "Screenshot", "Photo of the text I sent"]) expect(typed(next, [{ number: 3, title }])).toBe(false);
+  });
+
+  // An opening as a laptop heard it, with no full stops. The model may point at the text, at what they told, or at both.
+  const HEARD =
+    "my heat stopped working on November 3rd 2026 I sent the property manager a text that morning and I told them the unit was cold that's Exhibit 1 " +
+    "they wrote back on November 10th and said that someone would come to look at it that's Exhibit 2 nobody came that week on November 12th I took a " +
+    "photo of my thermostat it showed 15 degrees that's Exhibit 3 I slept in my coat next to a small heater on November 17th I sent them an email and " +
+    "I asked them again to fix the Heat that's Exhibit 4 on November 24th the city sent the landlord and notice about the heat that's Exhibit 5 my " +
+    "hydro bill for that time is Exhibit 6 it's dated December 2nd the heat came back on December 14th 2026";
+  it.each([[[0]], [[1]], [[0, 1]]])("so a whole spoken opening keeps its numbers apart, whichever sentences the model points at: %j", (at) => {
+    expect(leavesOutExhibit(clauses(HEARD), at, exhibits)).toBe(false);
+    expect(leavesOutExhibit(clauses(HEARD.replace(" that's Exhibit 1", "")), at, exhibits)).toBe(true);
+  });
+
+  it("finds the text's number before the telling too", () => {
+    expect(leavesOutExhibit(clauses("it's all in Exhibit 1 I texted them on November 3"), [0], exhibits)).toBe(false);
+    expect(typed("Exhibit 1 is the text I sent them on November 3. It was 15 degrees inside, Exhibit 3.")).toBe(false);
+  });
+
+  it("doesn't take the landlord's own letter for theirs, unless it's the only thing written", () => {
+    const both = (text: string) => leavesOutExhibit(sentences(text), [0, 1], exhibits);
+    expect(both("I texted them on November 3. They wrote back that someone would come. That's Exhibit 4.")).toBe(true);
+    expect(both("I texted them on November 3. That's Exhibit 1. They wrote back that someone would come. That's Exhibit 2.")).toBe(false);
+    // Someone else told the landlord for them.
+    expect(typed("My daughter was there and she texted them on November 3.")).toBe(true);
+    expect(typed("My daughter was there and she texted them on November 3. That's Exhibit 1.")).toBe(false);
+  });
+
+  it("goes by the first time they told them, up to the number that follows it", () => {
+    const all = (text: string) => { const said = clauses(text); return leavesOutExhibit(said, said.map((_, i) => i), exhibits); };
+    // The email's number isn't the text's, and the photo's number ends what they said about the text.
+    expect(all("I texted them on November 3. It was 15 degrees, Exhibit 3. I sent them an email on November 17, that's Exhibit 4.")).toBe(true);
+    // Two words for the same message.
+    expect(all("I wrote to them on November 3. The text is Exhibit 1.")).toBe(false);
+    // A photo was the first thing they sent.
+    expect(all("I sent them a photo of the thermostat on November 3, that's Exhibit 3. I texted them later too.")).toBe(false);
+    expect(all("I sent them a photo of the thermostat on November 3. My hydro bill went up, Exhibit 6. I texted them on November 17, Exhibit 1.")).toBe(true);
+  });
+
+  it("reaches the round: the adjudicator asks for the text's number, and only when it wasn't given", async () => {
+    const titled: CaseFacts = { ...heat, exhibits };
+    const opening = "There was no heat in my unit from November 3 to December 14. On November 3 I texted the property manager. It was 15 degrees inside, Exhibit 3.";
+    expect((await play(titled, model({ hears: HEARS }).deps, says(opening))).asked("told_exhibit")).toBe(1);
+    expect((await play(titled, model({ hears: HEARS }).deps, says(opening.replace("manager.", "manager, Exhibit 1.")))).asked("told_exhibit")).toBe(0);
+  });
+
+  it("counts a photo they sent", () => {
+    expect(typed("I texted them a photo of the thermostat on November 3, Exhibit 3.")).toBe(false);
+    expect(typed("I sent them photos on November 3. That's Exhibit 3.")).toBe(false);
+    expect(typed("I sent them photos on November 3. My hydro bill went up, Exhibit 6.")).toBe(true);
+    // One they only took is still something to number when there's nothing else to show.
+    expect(typed("I told them on November 3 and took a photo that day.")).toBe(true);
+  });
+});
+
+describe('the day is one sentence earlier: "I texted her that morning." (SB-164)', () => {
+  const HEAT = "My heat stopped working on November 3, 2026.";
+  // The model points at the sentence about telling the landlord, and at nothing else.
+  const hears = { "When did the problem start": /stopped working/, "When did you first tell the landlord": /I texted/ };
+  const asksOf = async (opening: string, facts = heat) => {
+    const { asked } = await play(facts, model({ hears }).deps, says(opening));
+    return { told: asked("told_landlord"), exhibit: asked("told_exhibit") };
+  };
+
+  it("doesn't ask when again", async () => {
+    const end = "It came back on December 14, 2026.";
+    expect(await asksOf(`${HEAT} I texted the property manager that morning. That's Exhibit 1. ${end}`)).toEqual({ told: 0, exhibit: 0 });
+    expect(await asksOf(`${HEAT} I texted the property manager that morning. ${end}`)).toEqual({ told: 0, exhibit: 1 });
+  });
+
+  it("still asks when the day isn't right before it, in the same answer", async () => {
+    const TOLD = "I texted the property manager that morning. That's Exhibit 1.";
+    expect(await asksOf(`My heat stopped working. ${TOLD}`)).toEqual({ told: 1, exhibit: 0 });
+    expect(await asksOf(`${HEAT} It was freezing. ${TOLD}`)).toEqual({ told: 1, exhibit: 0 });
+    // The date is in the answer before, and the adjudicator has asked something else since.
+    const more = { "t6.applicant.why_filed": HEAT, "t6.applicant.problem": TOLD };
+    expect((await play(heat, model({ hears }).deps, says("", more))).asked("told_landlord")).toBe(1);
+  });
+
+  it("only takes the day the problem started, as the model hears it or as the answer to that question", async () => {
+    const TOLD = "I texted the property manager that morning. That's Exhibit 1.";
+    expect(await asksOf(`The city inspected on November 24, 2026. ${TOLD}`)).toEqual({ told: 1, exhibit: 0 });
+    const asked = { "t6.applicant.why_filed": "My heat stopped working.", "t6.applicant.started": `On November 3, 2026. ${TOLD}` };
+    expect((await play(heat, model({ hears: { ...hears, "When did the problem start": /^never$/ } }).deps, says("", asked))).asked("told_landlord")).toBe(0);
+  });
+
+  it.each([
+    ["I texted her that morning.", "I texted her on November 3, 2026."],
+    ["That same day I called the office.", "on November 3, 2026 I called the office."],
+    ["The same evening, I emailed them.", "on November 3, 2026, I emailed them."],
+    ["Same day I texted him.", "on November 3, 2026 I texted him."],
+    ["I wrote to them on that very night.", "I wrote to them on November 3, 2026."],
+    ["That's the day I texted her.", "on November 3, 2026 I texted her."],
+    ["Later that day I texted her.", "Later on November 3, 2026 I texted her."],
+    ["When I got home I texted her that evening.", "When I got home I texted her on November 3, 2026."],
+    ["By that afternoon she had my text.", "By on November 3, 2026 she had my text."],
+  ])("puts the date in: %s", (sentence, dated) => expect(withDayBefore([HEAT, sentence], 1, [0])).toBe(dated));
+
+  it.each([
+    "It was November 3, 2026 when the heat stopped.",
+    "November 3, 2026 was when it stopped.",
+    "It stopped on November 3, 2026, a Tuesday.",
+    "On November 3, 2026 I woke up at 6 in the morning and the heat was off.",
+    "It stopped on November 3, 2026, and it never came on again.",
+    "It was cold out on November 3, 2026, and that's when I found out the heat didn't work.",
+    "I've had no heat since November 3, 2026.",
+  ])("takes the date from: %s", (before) => expect(withDayBefore([before, "I texted her that morning."], 1, [0])).toBe("I texted her on November 3, 2026."));
+
+  it.each([
+    ["I texted her the next day.", HEAT],
+    ["I texted her that week.", HEAT],
+    ["I texted her in the morning.", HEAT],
+    ["I texted her that morning.", "My heat stopped working in November."],
+    ["I texted her that morning.", "It stopped on November 3 and came back on December 14."],
+    ["On November 5 I texted her that I had no heat that morning.", HEAT],
+    ["The next day was worse, so I texted her that morning.", HEAT],
+    ["I texted her that morning.", "My heat stopped on November 3 and the next day my son got sick."],
+    ["I waited two days and then I texted her that morning.", HEAT],
+    ["On the 5th it was still off and I texted her that morning.", HEAT],
+    // Dates that aren't one day.
+    ["I emailed her that same day.", "The heating failed during the first week of November 2026."],
+    ["I emailed her that same day.", "The heating failed in early November 2026."],
+    ["I emailed her that same day.", "It went off the week of November 3, 2026."],
+    ["I emailed her that same day.", "It got really cold a few days after November 3, 2026."],
+    ["I emailed her that same day.", "It stopped around November 3, 2026."],
+    ["I emailed her that same day.", "It stopped on November 3 or 4, 2026."],
+    ["I emailed her that same day.", "It stopped on the 3rd or 4th of November 2026."],
+    // Another day starts in between, or "the same day" is a day of its own.
+    ["One really cold morning my son woke up sick, and I texted her that morning.", HEAT],
+    ["The second time it went off, I texted her that morning.", HEAT],
+    ["When it went off for good, I texted her that same day.", HEAT],
+    ["The day the pipes froze, I texted her that morning.", HEAT],
+    ["I put up with it for a while and then I texted her that night.", HEAT],
+    ["I texted her that night.", "My heat stopped on November 3, 2026, came back on, and went off again."],
+    ["I'd moved in on a Friday and I texted her that day.", HEAT],
+    ["When I found that out I texted her that same evening.", HEAT],
+    ["I didn't notice until I had an evening off, and I texted her that same evening.", HEAT],
+    ["I've been texting her since that day.", HEAT],
+    ["By that day she already had my text.", HEAT],
+    ["I texted her the same day the city came.", HEAT],
+    ["I texted her the same day I got back from my sister's.", HEAT],
+  ])("leaves the words alone: %s (after: %s)", (sentence, before) => expect(withDayBefore([before, sentence], 1, [0])).toBe(sentence));
+
+  it("leaves the words alone when the date is about something else", () =>
+    expect(withDayBefore(["The city inspected on November 24, 2026.", "I texted her that morning."], 1, [])).toBe("I texted her that morning."));
+
+  // Long sentences are cut into clauses, so the date can be a few clauses back.
+  const last = (text: string) => { const said = clauses(text); return withDayBefore(said, said.length - 1, [...said.keys()]); };
+  it("reads a sentence whole, though it's cut into clauses", () => {
+    const evening = "I sent the manager a text that evening.";
+    const dated = "I sent the manager a text on November 3, 2026.";
+    expect(last(`We had our first really chilly day of the fall on November 3, 2026, and that's when I found out the heat didn't work. ${evening}`)).toBe(dated);
+    expect(last("On November 3, 2026 I noticed the radiator in the bedroom was cold and then I checked the one in the living room and that was cold too. So that same evening I texted him."))
+      .toBe("So on November 3, 2026 I texted him.");
+    expect(last(`It broke on November 3, 2026, it was a Tuesday. ${evening}`)).toBe(dated);
+    expect(last("The radiators went cold on November 3, 2026, and I had to work that same day and pick up my kids from school across town, so I sent the manager a text that evening."))
+      .toBe("so I sent the manager a text on November 3, 2026.");
+    // Not the sentence before that one.
+    expect(last(`We had our first really chilly day on November 3, 2026. That's when I found out the heat didn't work. ${evening}`)).toBe(evening);
+  });
+
+  it("takes the nearest date, and in speech without full stops only one that isn't far back", () => {
+    expect(last("the heat stopped on November 3 and I called the office and on November 5 it was still cold in the bedroom and I texted her that morning")).toBe("and I texted her on November 5");
+    expect(last("the heat stopped on November 3 it was so cold in there and we wore our coats in the kitchen and I texted her that morning")).toBe("and I texted her on November 3");
+    const long = "and we wore our coats in the kitchen and we moved the beds and we boiled water for the bath and we borrowed a heater from my sister and it kept blowing the fuse and we ate in the car and I texted her that morning";
+    expect(last(`the heat stopped on November 3 it was so cold in there ${long}`)).toBe("and I texted her that morning");
   });
 });
 

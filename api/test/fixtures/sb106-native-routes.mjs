@@ -1,4 +1,4 @@
-/** One signed-in person on the real Hono routes, over native PostgreSQL roles and the AI that needs no model. */
+/** One signed-in person on the real Hono routes, over native PostgreSQL roles and, unless given another, the AI that needs no model. */
 import assert from "node:assert/strict";
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
@@ -6,7 +6,7 @@ import { createApp } from "../../src/app.ts";
 
 const origin = "https://sb106-fixture.example.test";
 
-export async function signedInRoutes({ rpc, subject, proof }) {
+export async function signedInRoutes({ rpc, subject, proof, ai }) {
   const keys = await generateKeyPair("ES256");
   const jwks = { keys: [{ ...await exportJWK(keys.publicKey), kid: "fixture" }] };
   const token = await new SignJWT({ sub: subject }).setProtectedHeader({ alg: "ES256", kid: "fixture" })
@@ -24,13 +24,13 @@ export async function signedInRoutes({ rpc, subject, proof }) {
   };
   let packBytes;
   const env = { backendUrl: origin, publishableKey: "local-fixture", writeProof: proof, version: "fixture", fetch: transport };
-  const app = createApp(env, undefined, undefined, undefined, undefined, { clearGuestPacks: async () => undefined }, {
+  const app = createApp(env, undefined, ai, undefined, undefined, { clearGuestPacks: async () => undefined }, {
     put: async (_key, bytes) => { packBytes = bytes; },
     sign: async () => ({ url: "https://example.test/signed-pack", expiresAt: "2099-12-21T00:00:00.000Z" }),
   });
-  const send = async (method, path, body) => {
+  const send = async (method, path, body, status = 200) => {
     const response = await app.request(path, { method, headers: { authorization: "Bearer " + token }, body: body && JSON.stringify(body) });
-    assert.equal(response.status, 200, `${method} ${path}`);
+    assert.equal(response.status, status, `${method} ${path}`);
     return response.json();
   };
   const packText = async (caseId) => {

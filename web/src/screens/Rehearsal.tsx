@@ -1036,7 +1036,7 @@ export function Rehearsal() {
             )}
 
             {items.length > 0 && (
-              // While the care card is up the record rests under paper, kept in place for Keep practising
+              // While the care card is up the record is out of sight, kept in place for Keep practising
               <div className={crisis ? "round__record round__record--held" : "round__record"} inert={crisis} aria-hidden={crisis || undefined}>
               <Transcript ref={logRef}>
                 {(yourLine ? [...items, yourLine] : items).map((item) => {
