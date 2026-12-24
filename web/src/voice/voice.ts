@@ -189,8 +189,10 @@ const pauseNeeded = (age: number) => Math.max(0, (HAND_OVER_BY - age) * 0.06);
 /** When the page opens its own mic, to know the room and the voice by the first hand-over. */
 const OPEN_MIC_AFTER = 2000;
 
+/** Words that came together, with all the browser's guesses at them, the likeliest first. */
+type Piece = { guesses: string[]; settled: boolean };
 /** One of the browser's sessions, and what it has heard. `lent`: it listens to the page's mic, not to its own. */
-type Session = { rec: RecognitionLike; lent: boolean; since: number; settled: string; guessing: string; leaving: boolean; ended: boolean };
+type Session = { rec: RecognitionLike; lent: boolean; since: number; pieces: Piece[]; leaving: boolean; ended: boolean };
 
 /**
  * One answer, or the rest of one that was interrupted (`before`). Browsers end a session after a
@@ -218,7 +220,7 @@ export class Listener {
   /** The whole answer so far, as the record shows it, or null while nothing new has been heard. */
   get heard(): Answer | null {
     const before = this.opts.before?.text ?? "";
-    const text = join(before, inOrder(this.sessions.flatMap((s) => [s.settled, s.guessing])));
+    const text = join(before, inOrder(this.pieces));
     if (text === tidy(before)) return null;
     return { ...this.opts.before, text, openMs: this.openMs };
   }
@@ -246,18 +248,22 @@ export class Listener {
     else mic?.close();
   }
 
+  private get pieces(): Piece[] {
+    return this.sessions.flatMap((s) => s.pieces);
+  }
+
   /** Everything heard so far, in order. From the first words still being guessed, it can all change. */
   private tell() {
-    const pieces = this.sessions.flatMap((s) => [s.settled, s.guessing]);
-    const guess = this.sessions.findIndex((s) => s.guessing);
-    const settled = guess < 0 ? pieces.length : guess * 2 + 1;
+    const { pieces } = this;
+    const guess = pieces.findIndex((p) => !p.settled);
+    const settled = guess < 0 ? pieces.length : guess;
     this.opts.onText(join(this.opts.before?.text ?? "", inOrder(pieces.slice(0, settled))), inOrder(pieces.slice(settled)));
   }
 
   private openSession(Recognition: RecognitionCtor) {
     const rec = new Recognition();
     const track = this.mic?.track.readyState === "live" ? this.mic.track : null;
-    const session: Session = { rec, lent: track !== null, since: getEnv().now(), settled: "", guessing: "", leaving: false, ended: false };
+    const session: Session = { rec, lent: track !== null, since: getEnv().now(), pieces: [], leaving: false, ended: false };
     this.sessions.push(session);
     rec.lang = LANG;
     rec.continuous = true;
@@ -265,17 +271,8 @@ export class Listener {
     rec.maxAlternatives = 10; // its other guesses often have an exhibit's number
     if (this.opts.onDevice) rec.processLocally = true;
     rec.onresult = (e) => {
-      // Pieces come one after another; some browsers start each with a space, some don't.
-      const settled: string[] = [];
-      const guessing: string[] = [];
-      for (let i = 0; i < e.results.length; i++) {
-        const r = e.results[i]!;
-        const words = withExhibitNumbers(Array.from(r, (guess) => guess.transcript));
-        if (r.isFinal) settled.push(words);
-        else if (i >= e.resultIndex) guessing.push(words);
-      }
-      session.settled = join(...settled);
-      session.guessing = join(...guessing);
+      const pieces = Array.from(e.results, (r) => ({ guesses: Array.from(r, (guess) => guess.transcript), settled: r.isFinal }));
+      session.pieces = pieces.filter((piece, i) => piece.settled || i >= e.resultIndex);
       this.tell();
       this.settling?.more();
     };
@@ -299,8 +296,7 @@ export class Listener {
     };
     rec.onend = () => {
       // Words the browser was still guessing count too: a new session won't hear them again
-      session.settled = join(session.settled, session.guessing);
-      session.guessing = "";
+      for (const piece of session.pieces) piece.settled = true;
       session.ended = true;
       if (this.listening && newest()) this.openSession(Recognition);
       else if (this.sessions.every((s) => s.ended)) this.settling?.done();
@@ -370,9 +366,21 @@ export class Listener {
 }
 
 const tidy = (text: string) => text.replace(/\s+/g, " ").trim();
+/** Some browsers start each piece with a space, some don't. */
 const join = (...parts: string[]) => tidy(parts.join(" "));
-/** The pieces as one text. Someone who pauses before a number, "Exhibit ... three", has it in the next piece. */
-const inOrder = (pieces: string[]) => withExhibitNumbers([join(...pieces)]);
+
+/**
+ * The pieces as one text. Someone who pauses before a number, "Exhibit ... two", has it in the next piece,
+ * where the browser hears "to". So the word before it goes in front of each of its guesses.
+ */
+function inOrder(pieces: Piece[]): string {
+  let text = "";
+  for (const { guesses } of pieces) {
+    const from = /\bexhibit(?: number)?$/i.exec(text)?.index ?? text.length;
+    text = join(text.slice(0, from), withExhibitNumbers(guesses.map((guess) => join(text.slice(from), guess))));
+  }
+  return text;
+}
 
 // ---------------------------------------------------------------------------
 // Speaking: two distinct voices, Skip, and nothing heard twice

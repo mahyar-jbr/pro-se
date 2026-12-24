@@ -374,16 +374,21 @@ describe("Listener, on a long answer in Chrome on a computer", () => {
     expect(FakeRecognition.instances).toHaveLength(2);
   });
 
-  it("writes a number as a number when the pause came just before it", async () => {
+  it.each([
+    ["exhibit", "three my photo", [], "that's Exhibit 3 my photo"],
+    ["exhibit", "to they said wait", ["too they said wait", "2 they said wait"], "that's Exhibit 2 they said wait"],
+    ["exhibit number", "for the bill", ["4 the bill"], "that's Exhibit 4 the bill"],
+    ["exhibit", "for my rent", ["for my friend"], "that's exhibit for my rent"],
+  ])("finds an exhibit's number when the pause came just before it: %s ... %s", async (before, likeliest, others, written) => {
     const listener = listen();
     slowToSettle(FakeRecognition.latest);
     await vi.advanceTimersByTimeAsync(7000);
-    FakeRecognition.latest.hear("that's exhibit");
+    FakeRecognition.latest.hear(`that's ${before}`);
     mic.quiet(400);
     await vi.advanceTimersByTimeAsync(0);
-    FakeRecognition.latest.hear("three my photo");
-    expect(heard.at(-1)).toBe("that's Exhibit 3 my photo|");
-    expect(listener.heard?.text).toBe("that's Exhibit 3 my photo");
+    FakeRecognition.latest.hear(likeliest, "", others);
+    expect(heard.at(-1)).toBe(`${written}|`);
+    expect(listener.heard?.text).toBe(written);
   });
 
   it("listens on when the session before has a problem, or when the browser won't take the page's mic", async () => {
