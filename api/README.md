@@ -31,7 +31,7 @@ Live verification of a Lambda build requires a separate deployment. The producti
 
 ## SB-32 authentication acceptance
 
-The browser uses the Gen 3 client in token mode and keeps the session in `sessionStorage` (D79). Hono verifies the access token against the configured backend's `/auth/jwks` with its publishable key. Verification requires ES256, the backend origin as issuer and audience, an expiry and a nonblank subject. The request keeps the verified subject for server-side ownership decisions and forwards the original JWT to the Data API. An invalid Authorization header returns an uncached 401 even when a guest token is present.
+The browser uses the Gen 3 client in token mode and keeps the session in `sessionStorage` (D79). Hono verifies the access token against the configured backend's `/auth/jwks` with its publishable key. Verification requires ES256, the backend origin as issuer and audience, an expiry and a nonblank subject. The request keeps the verified subject for server-side ownership decisions and forwards the original JWT to the Data API. An invalid Authorization header returns an uncached 401 even when a guest token is present. The key read waits up to 10 seconds, because the backend may be waking up. If the keys can't be read, nobody is let in and the API answers 500, so a 401 always means the token itself didn't pass.
 
 | Protected routes | Ownership check |
 |---|---|
