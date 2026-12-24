@@ -2,6 +2,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
+import type { CaseRes } from "../../../api/contract";
 import { api, configureApi, type UploadFn } from "../api/client";
 import { createMockFetch } from "../api/mock";
 import { CaseScreen } from "./CaseScreen";
@@ -174,6 +175,82 @@ it("calls a screenshot a photo from the start, so its card doesn't turn into ano
   await vi.waitFor(() => expect(card()).toBe("Exhibit 1texts.pngPhotoUploading…"), { timeout: 3000 });
   release();
   await vi.waitFor(() => expect(card()).toBe("Exhibit 1TextsPhotoReadView"), { timeout: 3000 });
+});
+
+describe("A photo is on its card", () => {
+  const picture = (card = 0) => evidence().getAllByRole("listitem")[card]!.querySelector("img")?.getAttribute("src");
+
+  it("from the moment it's picked, and it's the same one once it's read", async () => {
+    const release = holdUploads("thermostat");
+    const { input } = renderEvidence();
+    await screen.findByRole("heading", { name: "No files yet" });
+    await userEvent.upload(input(), [jpg("thermostat.jpg"), pdf("hydro-bill.pdf")]);
+    const picked = picture();
+    expect(picked).toMatch(/^blob:/);
+    expect(picture(1)).toBeUndefined(); // a PDF keeps its drawing
+    release();
+    await screen.findByText("Thermostat", undefined, { timeout: 3000 });
+    await screen.findByRole("link", { name: "Check your timeline" });
+    expect(picture()).toBe(picked);
+  });
+
+  it("changes with the file that replaces it, and none is held on to after the page closes", async () => {
+    const made = vi.spyOn(URL, "createObjectURL");
+    const gone = vi.spyOn(URL, "revokeObjectURL");
+    const { input, replacement, unmount } = renderEvidence();
+    await screen.findByRole("heading", { name: "No files yet" });
+    await userEvent.upload(input(), jpg("fail-unreadable.jpg"));
+    await userEvent.click(await screen.findByRole("button", { name: "Choose another file for fail-unreadable.jpg" }, { timeout: 3000 }));
+    const [first] = made.mock.results.map((r) => r.value as string);
+    expect(picture()).toBe(first);
+    await userEvent.upload(replacement(), jpg("clearer.jpg"));
+    const second = picture();
+    expect(second).toMatch(/^blob:/);
+    expect(second).not.toBe(first);
+    expect(gone.mock.calls).toEqual([[first]]);
+    await screen.findByText("Clearer", undefined, { timeout: 3000 });
+    expect(picture()).toBe(second);
+    unmount();
+    expect(gone.mock.calls).toEqual([[first], [second]]);
+  });
+
+  it("again when the person comes back, and an old link gets a new one, quietly and once", async () => {
+    const link = await api("POST /evidence/upload-url", {
+      body: { caseId, fileName: "thermostat.jpg", contentType: "image/jpeg", sizeBytes: 4, sha256: "t" },
+    });
+    await mock.upload(link.upload, jpg("thermostat.jpg"), "thermostat.jpg", () => {});
+    await api("POST /evidence/:exhibitId/read", { params: { exhibitId: link.exhibitId } });
+    let asked = 0;
+    let offline = false;
+    configureApi({
+      baseUrl: "/api",
+      getAuthToken: async () => "user-token",
+      fetch: async (input, init) => {
+        if (offline) throw new Error("Fixture: no connection");
+        const answer = (await (await mock(input, init)).json()) as CaseRes;
+        asked++;
+        answer.exhibits[0]!.fileUrl = `https://files.example.test/e1?signature=${asked}`;
+        return Response.json(answer);
+      },
+    });
+    const clock = vi.spyOn(Date, "now").mockReturnValue(1_000_000_000);
+    renderEvidence();
+    await screen.findByText("Thermostat");
+    expect(picture()).toBe("https://files.example.test/e1?signature=1");
+    const fail = () => fireEvent.error(evidence().getAllByRole("listitem")[0]!.querySelector("img")!);
+
+    fail();
+    await vi.waitFor(() => expect(picture()).toBe("https://files.example.test/e1?signature=2"));
+    fail(); // the new one doesn't work either: the drawing stays, and nobody asks again and again
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect(asked).toBe(2);
+
+    offline = true;
+    clock.mockReturnValue(1_000_000_000 + 5 * 60_000);
+    fail();
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect(screen.getByText("Thermostat")).toBeTruthy(); // the case stays as it was
+  });
 });
 
 describe("Files added together are numbered in the order they were picked", () => {

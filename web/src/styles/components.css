@@ -901,13 +901,25 @@ textarea.sb-field__input { min-height: 132px; resize: vertical; }
   box-shadow: 0 0 0 1px var(--rule), var(--shadow-lift);
 }
 .sb-docsheet__file img { width: 100%; height: 100%; object-fit: cover; }
+/* A person's own photo on its way: it's in its place, unseen, while the drawing waits for it */
+.sb-docsheet__file .sb-docsheet__next { position: absolute; inset: 0; opacity: 0; }
 .sb-docsheet__file .sb-doc__art { width: auto; height: 82%; }
 /* A screenshot sits in a phone's frame */
 .sb-docsheet--screenshot .sb-docsheet__file { padding: 6px; border-radius: 10px; background: var(--doc-shot); }
 .sb-docsheet--screenshot .sb-docsheet__file img { object-fit: contain; border-radius: 6px; }
-/* A photo is a print with a white border, turned a little */
+/* A photo is a print with a white border, turned a little. The picture keeps its own shape from 4:3 to 16:9; a taller
+   one, like most from a phone, or a wider one is cropped to its middle */
 .sb-docsheet--photo .sb-docsheet__file { padding: 7px 7px 18px; transform: rotate(-1.2deg); }
-.sb-docsheet--photo .sb-docsheet__file img { border-radius: 1px; }
+.sb-docsheet--photo .sb-docsheet__file img {
+  position: absolute;
+  top: 7px;
+  left: 7px;
+  width: calc(100% - 14px);
+  height: auto;
+  min-height: calc(75% - 7.9px); /* 16:9 of the width inside the border, the print being 4:3 itself */
+  max-height: calc(100% - 10.5px); /* 4:3 of it */
+  border-radius: 1px;
+}
 /* A PDF is its first page, with a folded corner and a second sheet behind it */
 .sb-docsheet--pdf::before {
   content: "";

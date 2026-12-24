@@ -2,7 +2,7 @@
  * The case's own pieces: the calendar leaf for the hearing day, the case header on a
  * case's cover, and the binders on My cases' shelf.
  */
-import { useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import type { CaseType, Exhibit } from "../../../api/contract";
 import { Plus } from "lucide-react";
@@ -210,20 +210,64 @@ function DocArt(props: { kind: DocKind }) {
   );
 }
 
+/** A file's address without its link's signature, which is new each time the case is asked for. */
+const fileOf = (link: string) => link.split("?")[0];
+
+/**
+ * A person's own photo, up to 2 MB of it: it loads once the page is there and its card is in view, and
+ * the drawing stays until then, or for good if it can't load. A fresh link to a photo that's on show
+ * changes nothing. To one that couldn't load it's another try.
+ */
+function OwnPhoto(props: { kind: DocKind; src: string; onFail?: () => void }) {
+  const ref = useRef<HTMLImageElement>(null);
+  const [link, setLink] = useState(props.src);
+  const [seen, setSeen] = useState(typeof IntersectionObserver === "undefined");
+  const [shown, setShown] = useState(false);
+  const [failed, setFailed] = useState<string>();
+  if (failed === link && props.src !== link) setLink(props.src);
+
+  useEffect(() => {
+    if (seen) return;
+    const watch = new IntersectionObserver((cards) => cards.some((card) => card.isIntersecting) && setSeen(true), { rootMargin: "120px" });
+    watch.observe(ref.current!);
+    return () => watch.disconnect();
+  }, [seen]);
+
+  return (
+    <>
+      {!shown && <DocArt kind={props.kind} />}
+      <img
+        ref={ref}
+        className={shown ? undefined : "sb-docsheet__next"}
+        src={seen ? link : undefined}
+        alt=""
+        decoding="async"
+        fetchPriority="low"
+        onLoad={() => setShown(true)}
+        onError={() => {
+          setFailed(link);
+          props.onFail?.();
+        }}
+      />
+    </>
+  );
+}
+
 /**
  * The file on its sheet, drawn as the thing it is: a screenshot in a phone's frame, a photo as a
  * print with a white border, a PDF as its first page with a folded corner and a sheet behind.
- * With `src`, the file's own picture; if that doesn't load, the drawing. Decorative either way:
- * the card's title names the file.
+ * With `src`, the sample's thumbnail, and with `photo`, a person's own; if that doesn't load, the
+ * drawing. Decorative either way: the card's title names the file.
  */
-function DocSheet(props: { kind: DocKind; src?: string }) {
+function DocSheet(props: { kind: DocKind; src?: string; photo?: string; onPhotoFail?: () => void }) {
   const [broken, setBroken] = useState(false);
-  const picture = props.src && !broken;
+  const { kind, src, photo } = props;
+  let file = <DocArt kind={kind} />;
+  if (src && !broken) file = <img src={src} alt="" decoding="async" loading="lazy" onError={() => setBroken(true)} />;
+  else if (photo) file = <OwnPhoto key={fileOf(photo)} kind={kind} src={photo} onFail={props.onPhotoFail} />;
   return (
-    <span className={`sb-docsheet sb-docsheet--${props.kind}`} aria-hidden="true">
-      <span className="sb-docsheet__file">
-        {picture ? <img src={props.src} alt="" decoding="async" loading="lazy" onError={() => setBroken(true)} /> : <DocArt kind={props.kind} />}
-      </span>
+    <span className={`sb-docsheet sb-docsheet--${kind}`} aria-hidden="true">
+      <span className="sb-docsheet__file">{file}</span>
     </span>
   );
 }
@@ -239,7 +283,7 @@ const KIND_WORDS: Record<DocKind, string> = { pdf: "PDF", photo: "Photo", screen
 
 /**
  * The sample case's files ship with a thumbnail each (scripts/sample-thumbs.mjs): the picture for a
- * file at `/sample/...`. Files people upload have signed links and keep the drawing.
+ * file at `/sample/...`. A photo that someone added has its own on the Evidence tab (`ownPhoto`).
  */
 export function sampleThumb(fileUrl: string | undefined): string | undefined {
   const name = /^\/sample\/(exhibit-\d+)\.(png|jpe?g|pdf)$/i.exec(fileUrl ?? "")?.[1];
@@ -256,6 +300,11 @@ export function exhibitLook(x: Pick<Exhibit, "fileUrl" | "title" | "contentType"
   const kind = x.contentType === "application/pdf" ? "pdf" : x.contentType === "image/png" ? "screenshot"
     : x.contentType ? "photo" : docKind(x.fileUrl ?? x.title);
   return { kind, thumb: sampleThumb(x.fileUrl) };
+}
+
+/** The link to a photo someone added, for its card. The sample's files have thumbnails, and a PDF is no picture. */
+export function ownPhoto(x: Pick<Exhibit, "fileUrl" | "title" | "contentType">): string | undefined {
+  return /^(https?|blob):/.test(x.fileUrl ?? "") && exhibitLook(x).kind !== "pdf" ? x.fileUrl : undefined;
 }
 
 /**
@@ -295,8 +344,11 @@ export function ExhibitItem(props: {
   number?: number;
   /** Left out for a file of a kind we don't take: it's drawn as a page, and nothing calls it a PDF. */
   kind?: DocKind;
-  /** The file's own picture, if it has one. */
+  /** The sample's thumbnail of the file. */
   thumb?: string;
+  /** The person's own photo, and what to do when its link doesn't work. */
+  photo?: string;
+  onPhotoFail?: () => void;
   title: string;
   /** The document's date, or other details, after its kind. */
   meta?: ReactNode;
@@ -317,7 +369,7 @@ export function ExhibitItem(props: {
       className={["sb-file", props.state && `sb-file--${props.state}`, props.fresh && "sb-file--fresh"].filter(Boolean).join(" ")}
       tabIndex={props.focusable ? -1 : undefined}
     >
-      <DocSheet kind={props.kind ?? "pdf"} src={props.thumb} />
+      <DocSheet kind={props.kind ?? "pdf"} src={props.thumb} photo={props.photo} onPhotoFail={props.onPhotoFail} />
       {props.number !== undefined && <span className="exhibit-tab sb-file__sticker">Exhibit {props.number}</span>}
       <p className="sb-file__title">{props.title}</p>
       {props.kind && (
