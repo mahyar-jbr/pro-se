@@ -12,6 +12,8 @@ npm install
 npm run dev          # http://localhost:5173, with the built-in mock backend
 ```
 
+npm ends the install with "3 high severity vulnerabilities". All three are [one notice](https://github.com/advisories/GHSA-q747-mqgr-4gh7) about signing in by phone number, in a library that Amplify's sign-in package uses. Pro Se isn't affected, because people sign in with an email and a password only.
+
 With no API address set, `npm run dev` uses a mock backend that runs in the browser. It follows the same scripts as our route stubs, so every screen works without a server:
 
 | Type this in a practice round | And you get |
