@@ -8,7 +8,7 @@ import { getBank } from "../src/bank.ts";
 import { countLeftOut, openRound, turn } from "../src/hearing.ts";
 import { turnWithModel, type ModelDeps } from "../src/replies.ts";
 import { scoreRound } from "../src/score.ts";
-import { holdsAnswer, leavesOutExhibit, saysOfExhibit, sentences } from "../src/text.ts";
+import { clauses, holdsAnswer, leavesOutExhibit, saysOfExhibit, sentences } from "../src/text.ts";
 
 const heat: CaseFacts = {
   caseType: "LTB_T6",
@@ -259,6 +259,34 @@ describe("the exhibit number is what's missing", () => {
     expect(left("I texted them on November 3. On November 12 I took a photo, Exhibit 3.")).toBe(true);
     expect(left("I called them on November 3.")).toBe(false);
   });
+
+  // Spoken, with no full stops: the number is the text's when the next thing starts right after it, and another
+  // document's when the words go on about that one.
+  const asksAfter = (rest: string) => {
+    const said = clauses(`the heat stopped on November 3 and I sent the property manager a text that morning ${rest}`);
+    return leavesOutExhibit(said, [said.findIndex((s) => s.includes("a text that morning"))]);
+  };
+
+  it.each([
+    "and I told them the unit was cold that's Exhibit 1 I took a photo of my thermometer on November 12 that's Exhibit 3",
+    "and I told them the unit was cold that's exhibit one on November 10 they emailed me back exhibit two",
+    "and I told them the unit was cold that's Exhibit 1 the manager emailed me back Exhibit 2",
+    "and that's Exhibit 1 exhibit 3 is my photo of the thermometer",
+    "and that is Exhibit 1, the bedroom was so cold that I took photos, that's Exhibit 3",
+    "in Exhibit 1 I texted them again on November 5 and we slept in our coats",
+  ])("finds it in speech too: %s", (rest) => expect(asksAfter(rest)).toBe(false));
+
+  it.each([
+    "and I told them the unit was cold I took a photo of my thermometer on November 12 that's Exhibit 3",
+    "and I told them the unit was cold on November 10 they emailed me back exhibit two",
+    "and then there's Exhibit 3 my photo of the thermometer",
+    "and it was so cold you can see it in Exhibit 3 that's a photo of my thermometer",
+    "and it was 15 degrees that's Exhibit 3 I took it on November 12 it's a photo of the thermometer",
+    "and it was 15 degrees that's Exhibit 3 we took those pictures on November 12",
+    "and I have Exhibit 3, the photo of the thermometer from November 12",
+    "and I have Exhibit 3 they're photos of the thermometer",
+    "and I have Exhibit 3 my screenshot of the thermostat",
+  ])("still asks when the number is another document's: %s", (rest) => expect(asksAfter(rest)).toBe(true));
 });
 
 describe("code has the last word", () => {

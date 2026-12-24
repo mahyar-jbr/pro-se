@@ -263,10 +263,34 @@ const givesNumberFor = (said: string[], kind: RegExp, kinds: RegExp[]): boolean 
     return kind.test(s) && (numbered(s) || (numbered(next) && (kind.test(next) || !kindsIn(next, kinds).length)));
   });
 
+// Said out loud, the next thing often follows an exhibit with no full stop between them: "that's Exhibit 1 | I took a
+// photo". Not when the words are still about that exhibit: "Exhibit 3 my photo of the oven", "Exhibit 3 I took it in May".
+const STILL_ABOUT_IT =
+  `(?:\\S+\\s+){0,7}?(?:(?:it|that|this|these|those|the|my|our|his|her|their)\\s+(?:(?!(?:i|we|he|she|they|it)\\b)\\S+\\s+){0,2}?` +
+  `(?:${DOCUMENT}|screenshots?)\\b|${DID_IT})`;
+const STARTS_ANEW = new RegExp(
+  `^,?\\s+(?:(?:and\\s+)?exhibits?\\b|(?!${STILL_ABOUT_IT})(?:(?:and|but|so|then|because)\\s+)*` +
+    `(?:i|we|he|she|they|there|my|our|the|nobody|no one|nothing|then|after|(?:(?:on|in|by|around)\\s+)?${MONTH})\\b(?!['’]re\\b))`,
+  "i",
+);
+
+/** One sentence, cut after each exhibit it names when something new starts right there. */
+function cutAfterExhibits(s: string): string[] {
+  const parts: string[] = [];
+  let from = 0;
+  for (const { end } of exhibitSpans(s)) {
+    if (!STARTS_ANEW.test(s.slice(end))) continue;
+    parts.push(s.slice(from, end));
+    from = end;
+  }
+  return [...parts, s.slice(from)];
+}
+
 /** Whether the sentences at `at` tell of something in writing whose exhibit number the person never gave. */
 export function leavesOutExhibit(said: string[], at: number[]): boolean {
   const kinds = at.flatMap((i) => kindsIn(said[i] ?? "", IN_WRITING));
-  return kinds.length > 0 && !kinds.some((kind) => givesNumberFor(said, kind, IN_WRITING));
+  const apart = said.flatMap(cutAfterExhibits);
+  return kinds.length > 0 && !kinds.some((kind) => givesNumberFor(said, kind, IN_WRITING) || givesNumberFor(apart, kind, IN_WRITING));
 }
 
 // The documents a person can name, by kind. A screenshot can be of a text or a photo.
