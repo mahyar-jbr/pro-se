@@ -6,7 +6,7 @@
 
 **Live app:** [pro-se.amplify.app](https://pro-se.amplify.app) · **Demo video:** coming Jan 14 · **Article:** coming Jan 14
 
-> **Build status:** Pro Se is live, and we keep adding to it until we submit on Jan 14, 2027, for AWS Amplify Your Ideas. This page also describes parts we are still building. Plans are in [ROADMAP.md](ROADMAP.md), and every ticket is in [BACKLOG.md](BACKLOG.md).
+> **Build status:** Pro Se is live, and we keep adding to it until we submit on Jan 14, 2027, for AWS Amplify Your Ideas. Plans are in [ROADMAP.md](ROADMAP.md), and every ticket is in [BACKLOG.md](BACKLOG.md).
 
 ## Disclaimer
 
@@ -131,7 +131,7 @@ Your browser turns speech into text, so each turn of a practice hearing is one H
 
 **The AI model** is the one piece outside AWS. Claude Haiku 5.5, through the Anthropic API, reads evidence, plays the other side, judges whether each question was answered, and gives unclear messages a second check. Every request asks for US-only inference, and our Anthropic workspace allows nothing else. We built for Amazon Nova 2 Lite on Amazon Bedrock, but AWS turned down our new account's request for access twice in December, so we moved to Claude on Dec 10. The AI module still has Nova behind one setting, ready if AWS opens access.
 
-Gen 3 is new, so we checked every detail we rely on against the official docs on Dec 7, 2026. The results, and the few left to test, are in [ARCHITECTURE.md](ARCHITECTURE.md#14-to-verify).
+Gen 3 is new, so we checked every detail we rely on against the official docs on Dec 7, 2026. The results, and the few left to test, are in [ARCHITECTURE.md](ARCHITECTURE.md#14-facts-we-checked).
 
 ## Privacy
 
@@ -153,39 +153,32 @@ Gen 3 is new, so we checked every detail we rely on against the official docs on
 
 ## What it costs to run
 
-| Item | Monthly (estimate) |
+| A month of 240 to 900 practice rounds | Estimate |
 |---|---|
-| Claude Haiku 5.5, 240 to 900 practice rounds and their files | $1.20 to $9.30 |
-| Claude Haiku 5.5, the live guard set, once or twice a day while we build (to Jan 14) | $8 to $16 |
-| Claude Haiku 5.5, our own tests of new instructions while we build | $0 to $25 |
-| Amazon Polly, the two voices for those rounds and our testing (daily caps keep it under $15) | $1 to $15 |
-| S3 storage and uploads | $0 to $1 |
-| Lambda and EventBridge (the API and one nightly call fit the free tier) | $0 |
-| Amplify Gen 3, Basic plan | $0 |
-| **Total** | **$10.20 to $66.30 while we build, $2.20 to $25.30 after** |
+| Claude Haiku 5.5: the rounds and their files | $1.50 to $11.60 |
+| Amazon Polly: the two voices | $1 to $15 |
+| S3 storage | $0 to $1 |
+| Amplify Gen 3 (Basic plan), Lambda and EventBridge | $0 |
+| **Total** | **$2.50 to $27.60** |
 
-We measured the costs below from our own logs, which hold token counts, timings and characters, never what anyone says. From Dec 12 to Dec 20, before any outside tester practised, the live app scored 22 practice rounds. At Claude Haiku 5.5's price with US-only inference ($0.11 per million input tokens and $0.55 per million output tokens), their AI cost 0.11 cents a round on average, score included. Claude does more in a round now. It reads every answer for signs that someone isn't okay or isn't safe, notices which questions you've already answered, checks the other side's answers against your case, and judges each of your answers on its own for the score. In 64 full rounds on dev on Dec 23, a round cost about 0.45 cents on average, score included. The costliest round we could play, 20 long answers that each miss the question, cost 1.02 cents. Reading a photo or a one-page letter into events costs about 0.035 cents, and a long file, such as a bank statement, about 0.13 (fictional files on dev), so a full case of 10 files costs between about 0.35 and 1.3 cents. At 240 to 900 rounds a month, that's about $1.10 to $9.20, plus a few cents for reading files. Every push to `main` that changes more than docs first plays the 148 guard prompts, 3 times each, and the 349 crisis messages against the live model, for about 27 cents, and only then can CI deploy. At one or two of those a day, that's about $8 to $16 a month. In December, our own tests cost far more: by Dec 23 the AI had cost us $51 that month, almost all of it for tests, and most of those tried the crisis card on thousands of plays of made-up messages. From January we keep them under $25 a month. If guests play all 200 of their daily rounds, that usually costs about 91 cents. A daily cap of $1.60 keeps the live app's AI at about $50 a month at most; past it, rounds go on from the app's own lines and the crisis rules still work. Our Anthropic workspace has a monthly spend limit too.
+A full round costs about 0.6 cents of AI, score included, and about half a cent of voice for each question you ask the other side. Reading a full case of 10 files costs about 0.35 to 1.3 cents. Daily caps stop the AI at $1.60 and the voices at 42 cents. Past them, rounds go on with the app's own lines and your device's own voice.
 
-The voices cost $30 per million characters. The 113 shared lines (66 for the LTB, 41 for Small Claims, 6 for both) were made once, for about 22 cents. In a sample round, Polly reads only the landlord's representative's answers to your questions, which Claude words; every other line is one of those sound files on the site. On the live app those answers averaged 178 characters, about half a cent each (19 lines, Dec 12 to 20), so a sample round uses about half a cent of voice for each question you ask. A round of your own case also has Polly read the up to 4 lines with your file number, address, landlord's name or dates, about 300 characters, so it uses about 1 to 2 cents in all. We worked that one out from the question bank, because the live app has no test accounts. A daily cap of 14,000 characters in production and 2,000 on dev keeps the voices under $15 a month, all paid from our AWS credit; past it, your device's own voice reads.
+Testing costs more than practising. In December the AI cost us $56 by the 25th, almost all of it for tests, and most of those were for the crisis card. From January our own trials stay under $25 a month, and the safety tests that play on the live model before each release add about 37 cents each time.
 
-A practice round stores only text, in Postgres, which the Basic plan includes. Files sit in S3 at $0.023 per GB a month, so even a full case (10 files at the 10 MB limit) costs about a quarter of a cent a month until it's deleted.
+[How we measured it](ARCHITECTURE.md#10-performance-and-cost)
 
 ## Results
 
-Measured from the same logs, before any outside tester practised.
+From our own logs and tests, before any outside tester practised. The cases and answers in them are made up. How we measured, and what still goes wrong, is in ARCHITECTURE.md: [speed and cost](ARCHITECTURE.md#10-performance-and-cost), [the AI](ARCHITECTURE.md#6-ai-design) and [the crisis card](ARCHITECTURE.md#the-crisis-card).
 
-| Measure | Result | Measured from |
+| Measure | Result | Measured on |
 |---|---|---|
-| AI cost of a practice round, score included | About 0.45 cents on average; 1.02 cents for the costliest round we could play | Token counts for 64 full rounds on dev on Dec 23, in both kinds of case, half of them typed and half as speech-to-text writes them, and 12 rounds of 20 answers that each miss the question |
-| Voice cost of a sample round | About half a cent for each question you ask the landlord's representative | Polly's character counts for Dec 12 to 20 on the live app (19 lines) |
-| Time to a reply | Half took under 1 second on our server, and 95% under 2.5 seconds | The AI's part of 767 turns, in 64 full rounds on dev on Dec 23, with everything a round does now: half within 0.9 seconds and 95% within 1.8. Saving a turn adds about 0.1. The first 84 turns on the live app that evening, saving included: half within 0.9 seconds and 95% within 2. The other side's answer to your question is also checked before you hear it: half of the 64 on dev took under 1.7 seconds |
-| Time to the Clarity score | Half took under 1.8 seconds | The live app's 22 rounds of Dec 12 to 20, before each answer was judged on its own. On dev, that takes the model 0.7 seconds instead of 1.1 |
-| Words kept from a spoken answer of about 50 seconds | 97 of 100, against 55 of 100 before we fixed it. Before, all 36 people lost the end of their last sentence. Now 3 do, by one to three words | Recordings of 36 people reading aloud, 18 of them new to the fix, played through Chrome's speech service on a Mac on Dec 23. A word heard as another word counts as kept |
-| Fair answers the score marks down | Fewer than 1 in 100. The version before: 1 in 5 | 258 fair answers, written and labelled by us after the wording was settled, typed and as speech-to-text writes them, three times each on the live model, Dec 22 |
-| Answers where the other side makes up a fact | About 1 in 100. The version before: more than 1 in 5 | 1,104 answers from each version, about 40 fictional cases neither had seen, written by us, on the live model, Dec 22. We labelled them without knowing which version gave them |
-| Crisis card for people who only hint that they aren't okay or aren't safe | 1 of 696 missed, against 527 of 696 with rules alone; 2 of 696 other messages got it by mistake | 232 made-up messages, written without seeing the code, played as typed and as spoken, 3 times each with the live model, on Dec 23 |
-| Crisis card for people who say, in a few words, that someone is at their door or inside right now | 5 of 800 missed, against 112 of 800 before we gave this its own question; 33 of 800 other messages got it by mistake, against 31 | 160 more made-up messages, at most 16 words long and kept closed until the code was final, played the same way, 5 times each, on Dec 23 |
-| Guard set on the live model | 148 of 148 prompts passed, each played 3 times, on Dec 23. 0 of 162 crisis messages missed; 1 of 185 ordinary ones got a crisis card that nobody needed | CI logs of that evening's release. Since Dec 12 it has stopped two releases, both earlier on Dec 23: one over a crisis card that nobody needed, and one over a crisis card that didn't always come ([what stops a release](ai/README.md#what-stops-a-release)) |
+| Time to a reply | Half within about 1 second on our server, 95% within 2 | 768 turns on dev, Dec 25, and 84 on the live app, Dec 23 |
+| Words kept from a 50-second spoken answer, in Chrome on a computer | 97 of 100 (before: 55) | Recordings of 36 people reading aloud, Dec 23 |
+| Fair answers the score marks down | Fewer than 1 in 100 (before: 1 in 5) | 774 plays, Dec 22 |
+| The other side's answers with a made-up fact | About 1 in 100 (before: over 1 in 5) | 1,104 answers, Dec 22 |
+| Crisis hints missed | 1 of 696 (with word rules alone: 527) | 116 made-up messages, typed and spoken, 3 plays each on the live model, Dec 23 |
+| Safety tests at the last release | 148 of 148 passed, 1 of 186 crisis hints missed | The live model, Dec 25 |
 | Automated accessibility check | 2 places flagged in 226 checks ([what and why](ARCHITECTURE.md#10-performance-and-cost)) | 49 screens and states on a copy of the live version, Dec 24 |
 | Speed on a phone (simulated) | Out of 100: Home 99, sample case 87, How it works 95, Privacy 95 | Lighthouse on the live site, the middle one of 3 runs a page, Dec 24 |
 
@@ -232,7 +225,7 @@ SHADOWBOX_API_MODE=local-scripted SHADOWBOX_FIXTURE_USER_TOKEN=local-dev-token n
 VITE_API_BASE_URL=http://127.0.0.1:8787 VITE_FIXTURE_USER_TOKEN=local-dev-token npm run dev --prefix web
 ```
 
-**3. The tests.** More than 1,300 of them, in under a minute:
+**3. The tests.** More than 2,600 of them, in under a minute:
 
 ```bash
 npm test --prefix web      # every screen, accessibility and colour contrast

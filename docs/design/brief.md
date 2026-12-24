@@ -1,6 +1,6 @@
 # Design brief: every screen, every size
 
-Pro Se must feel designed on a laptop as much as on a phone. Until now the design system kept one 40rem column on every screen size; Mahyar overrode that (D80, D81). This brief sets what the desktop and tablet layer, and the visual pass on every screen, are for.
+Pro Se must feel designed on a laptop as much as on a phone. Until now the design system kept one 40rem column on every screen size; Mahyar overrode that. This brief sets what the desktop and tablet layer, and the visual pass on every screen, are for.
 
 ## Who it's for
 

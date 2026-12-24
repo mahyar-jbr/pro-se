@@ -5,7 +5,7 @@ AWS resources Pro Se runs in its own account, in us-east-1, as CloudFormation an
 | Template | What it creates |
 |---|---|
 | `template.yaml` (+ `samconfig.toml`) | The API stack, once per Amplify app: the Hono API on Lambda, the evidence bucket and the nightly check |
-| `ci-role.yaml` | GitHub's OIDC provider and the role CI's guard-live job assumes to run the guard test set against the live model before every deploy (D91). It trusts only this repository's `guard-live` environment, which accepts `main` only, and may only read the Anthropic key's one SSM parameter and call Nova 2 Lite through the `us.` profile |
+| `ci-role.yaml` | GitHub's OIDC provider and the role CI's guard-live job assumes to run the guard test set against the live model before every deploy. It trusts only this repository's `guard-live` environment, which accepts `main` only, and may only read the Anthropic key's one SSM parameter and call Nova 2 Lite through the `us.` profile |
 | `deploy-role.yaml` | The role CI's "Deploy production" job assumes to run `aws amplifygen3 deploy -e production`. Only this repository's `production` environment can assume it |
 | `deploy-site-copy.sh` (a script, no template) | Builds the site with production's settings and uploads it to `pro-se`, the app behind the public address. See [The Pro Se address](#the-pro-se-address) |
 | `ai-cap.sh` (a script, no template) | Shows what the AI has cost today, and can raise its daily cap for that day. See [The AI's daily cost cap](#the-ais-daily-cost-cap) |
@@ -70,7 +70,7 @@ PURGE=$(aws lambda get-function-configuration --function-name "$FN" \
 
 To keep a copy in a password manager, copy it straight to the clipboard, paste it, then copy something else. It never shows on screen and never goes in an email or a file: `aws lambda get-function-configuration --function-name "$FN" --query Environment.Variables.PURGE_SECRET --output text | pbcopy`.
 
-**The write proof** (D77). Make each stack's `WriteProof` with `openssl rand -hex 32` for its first deploy, a different one per app; on later deploys pass the one the stack already has (`--query Environment.Variables.WRITE_PROOF`, as for the purge secret). Then store its SHA-256 hash, never the proof itself, in that app's database, once after the backend's first deploy with SB-28's migrations:
+**The write proof.** Make each stack's `WriteProof` with `openssl rand -hex 32` for its first deploy, a different one per app; on later deploys pass the one the stack already has (`--query Environment.Variables.WRITE_PROOF`, as for the purge secret). Then store its SHA-256 hash, never the proof itself, in that app's database, once after the backend's first deploy with SB-28's migrations:
 
 ```bash
 HASH=$(aws lambda get-function-configuration --function-name "$FN" \
@@ -83,7 +83,7 @@ For the dev app, use `--app shadowbox-dev --env preview`. Until that row exists,
 
 ### The model and its key
 
-The stack's `AiProvider` picks where the API's model calls go (D90), set as `AI_PROVIDER` on the Lambda: `anthropic` for Claude through the Anthropic API, or `nova` for Nova 2 Lite on Bedrock. It defaults to `nova`, so a stack changes provider only when its own deploy says so. The Anthropic key lives only in the SSM SecureString `/shadowbox/anthropic-api-key` in us-east-1, in the Shadowbox workspace of the Claude Console (a monthly spend limit, US-only inference). The API role may read that one parameter and nothing else in SSM; the Lambda reads it once per container and never logs it. Every request also asks for US-only inference (`inference_geo: "us"`).
+The stack's `AiProvider` picks where the API's model calls go, set as `AI_PROVIDER` on the Lambda: `anthropic` for Claude through the Anthropic API, or `nova` for Nova 2 Lite on Bedrock. It defaults to `nova`, so a stack changes provider only when its own deploy says so. The Anthropic key lives only in the SSM SecureString `/shadowbox/anthropic-api-key` in us-east-1, in the Shadowbox workspace of the Claude Console (a monthly spend limit, US-only inference). The API role may read that one parameter and nothing else in SSM; the Lambda reads it once per container and never logs it. Every request also asks for US-only inference (`inference_geo: "us"`).
 
 When that limit or the credits are used up, the app finishes rounds on its own lines, and the nightly check emails us "the AI isn't answering" with the reason (SB-157).
 
@@ -104,7 +104,7 @@ To switch a stack, add `AiProvider=anthropic` (or `nova`) to its `sam deploy --p
 
 The API's role may call Amazon Polly's `SynthesizeSpeech` in us-east-1 only (SB-88). `POST /speech` speaks one AI line of the caller's own round, found by its number, never text the client sends; lines that are the same for everyone are static files under `/voice` on the site (`npm run voices:prerender` in `ai/`). Each request logs one `tts_call` line with the characters billed, never the text. Polly bills by character: about $30 per million for the generative voices, so a full round with no static lines is about 6 cents.
 
-**The daily cap (D105).** Before each call to Polly, the API adds the line's characters to the day's count: `usage/speech/<YYYY-MM-DD>.json` (UTC days) in the stack's own bucket, outside every user's folder, holding only `{date, characters}`. It writes with `If-Match` on the ETag it read (`If-None-Match: *` for the day's first line), so two servers can't both spend the last characters. Past 14,000 characters a day in production (`AppName=shadowbox`) or 2,000 on dev, or when the count can't be read or written, `/speech` answers `429`, logs a `tts_cap` line (counts only) and the browser reads the line in the device's own voice. Lines kept in memory and the static files never count. The role's existing S3 access to its bucket covers it, so there is no template change. Today's count:
+**The daily cap.** Before each call to Polly, the API adds the line's characters to the day's count: `usage/speech/<YYYY-MM-DD>.json` (UTC days) in the stack's own bucket, outside every user's folder, holding only `{date, characters}`. It writes with `If-Match` on the ETag it read (`If-None-Match: *` for the day's first line), so two servers can't both spend the last characters. Past 14,000 characters a day in production (`AppName=shadowbox`) or 2,000 on dev, or when the count can't be read or written, `/speech` answers `429`, logs a `tts_cap` line (counts only) and the browser reads the line in the device's own voice. Lines kept in memory and the static files never count. The role's existing S3 access to its bucket covers it, so there is no template change. Today's count:
 
 ```bash
 BUCKET=$(aws cloudformation describe-stacks --stack-name shadowbox-api \
@@ -247,7 +247,7 @@ Gen 3's backend sends sign-in emails (password reset, for us) from a shared no-r
 - 100 auth emails a day per AWS account, across all backends, so dev and production share them. After that, none until the next UTC day.
 - None to domains reserved for testing, such as example.com.
 
-So in the tester week (Dec 16 to 21), run at most one reset check on dev. To test resets, use a real inbox you can read; the fictional `@example.com` accounts never get mail.
+So on days when volunteers practise, run at most one reset check on dev. To test resets, use a real inbox you can read; the fictional `@example.com` accounts never get mail.
 
 What we saw on Dec 11: every reset request that answered `200` sent its email within seconds, so none were dropped. Gmail files reset emails with the same subject in one conversation, so open the whole thread to find the newest link. Two requests made a second after the user was created answered `400`; we didn't keep their bodies, and it didn't happen again.
 
@@ -260,7 +260,7 @@ aws cloudformation deploy --template-file infra/ci-role.yaml --stack-name shadow
 aws cloudformation deploy --template-file infra/deploy-role.yaml --stack-name shadowbox-deploy-role --capabilities CAPABILITY_NAMED_IAM --region us-east-1
 aws cloudformation deploy --template-file infra/api-deploy-role.yaml --stack-name shadowbox-api-deploy-role --capabilities CAPABILITY_NAMED_IAM --region us-east-1
 
-# The guard set's environment accepts workflow runs from main only (D91), so pull
+# The guard set's environment accepts workflow runs from main only, so pull
 # requests and forks can never assume the role that reads the model key.
 printf '%s' '{"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}' \
   | gh api -X PUT repos/mahyar-jbr/pro-se/environments/guard-live --input -
@@ -276,7 +276,7 @@ aws cloudformation describe-stacks --stack-name shadowbox-api-deploy-role --regi
   --query "Stacks[0].Outputs[?OutputKey=='RoleArn'].OutputValue" --output text | gh secret set AWS_API_DEPLOY_ROLE_ARN --env api-production
 
 # A repo variable switches each job on, once its role and the AWS side are ready.
-gh variable set AI_PROVIDER --body anthropic  # the model the stacks use (D90), for the guard set
+gh variable set AI_PROVIDER --body anthropic  # the model the stacks use, for the guard set
 # After changing AI_PROVIDER, press "Run workflow" on main: a push that only changes docs won't play the guard set.
 gh variable set GUARD_LIVE --body on          # once that model answers: every deploy then waits for the live guard set
 gh variable set DEPLOY_PRODUCTION --body on   # once the production app exists

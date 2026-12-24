@@ -1,6 +1,6 @@
 # Moodboard: starting notes
 
-Starting points the front-end tab gathered on Dec 8 for the creative pass (D82), for the design tab to build on (D84). Nothing here is chosen yet: the design tab decides the visual system, and every outside asset that ships gets its source, author and license in `credits.md`.
+Starting points we gathered on Dec 8 for the creative pass, for the design work to build on. Nothing here is chosen yet: the design work decides the visual system, and every outside asset that ships gets its source, author and license in `credits.md`.
 
 ## By screen
 
