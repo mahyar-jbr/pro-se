@@ -411,6 +411,10 @@ describe('the day is one sentence earlier: "I texted her that morning." (SB-164)
     ["Later that day I texted her.", "Later on November 3, 2026 I texted her."],
     ["When I got home I texted her that evening.", "When I got home I texted her on November 3, 2026."],
     ["By that afternoon she had my text.", "By on November 3, 2026 she had my text."],
+    ["I texted her that very same day.", "I texted her on November 3, 2026."],
+    ["I texted her the same day it happened.", "I texted her on November 3, 2026."],
+    ["The day it started, I texted her.", "on November 3, 2026, I texted her."],
+    ["Right away, that same morning, I texted her.", "Right away, on November 3, 2026, I texted her."],
   ])("puts the date in: %s", (sentence, dated) => expect(withDayBefore([HEAT, sentence], 1, [0])).toBe(dated));
 
   it.each([
@@ -421,6 +425,7 @@ describe('the day is one sentence earlier: "I texted her that morning." (SB-164)
     "It stopped on November 3, 2026, and it never came on again.",
     "It was cold out on November 3, 2026, and that's when I found out the heat didn't work.",
     "I've had no heat since November 3, 2026.",
+    "The elevator died on November 3, 2026, and I'm on the 14th floor.",
   ])("takes the date from: %s", (before) => expect(withDayBefore([before, "I texted her that morning."], 1, [0])).toBe("I texted her on November 3, 2026."));
 
   it.each([
@@ -456,6 +461,9 @@ describe('the day is one sentence earlier: "I texted her that morning." (SB-164)
     ["By that day she already had my text.", HEAT],
     ["I texted her the same day the city came.", HEAT],
     ["I texted her the same day I got back from my sister's.", HEAT],
+    ["When I got the letter about my rent, I texted her that same day.", HEAT],
+    ["I texted her the day it happened again.", HEAT],
+    ["I texted her the same day it started raining.", HEAT],
   ])("leaves the words alone: %s (after: %s)", (sentence, before) => expect(withDayBefore([before, sentence], 1, [0])).toBe(sentence));
 
   it("leaves the words alone when the date is about something else", () =>
@@ -555,13 +563,38 @@ describe('the day is in the answer before: "November 3." "I texted her that morn
     [["November 3."], WHEN, ["I texted her that morning."]],
     [["november 3rd 2026"], WHEN, ["i texted her that morning"]],
     [["It started on November 3.", "It was freezing."], WHEN, ["I texted her that morning."]],
-    [[HEAT], "What exactly is the problem in the unit?", ["There's no heat, and I texted her that morning."]],
-  ])("takes the day from %j, then %s %j", (before, question, after) => expect(over(before, question, after)).toMatch(/^(?:i|There's no heat, and I) texted her on November 3(?:rd|, 2026| 2026|rd 2026)?\.?$/i));
+    [[HEAT], "What exactly is the problem in the unit?", ["I texted her that morning."]],
+  ])("takes the day from %j, then %s %j", (before, question, after) => expect(over(before, question, after)).toMatch(/^i texted her on November 3(?:rd|, 2026| 2026|rd 2026)?\.?$/i));
+
+  // Before "that morning", the new answer may only say who told them, and how.
+  it.each([
+    ["So I called her that morning.", "So I called her on November 3."],
+    ["By phone, the same day.", "By phone, on November 3."],
+    ["It was that same day, by text.", "It was on November 3, by text."],
+    ["My husband called her that night.", "My husband called her on November 3."],
+    ["I went down to the office later that morning and told them.", "I went down to the office later on November 3 and told them."],
+    ["told the super later that day in person", "told the super later on November 3 in person"],
+    ["The same day it happened, by email.", "on November 3, by email."],
+  ])("puts the date in a new answer: %s", (after, dated) => expect(over(["November 3."], WHEN, [after])).toBe(dated));
+
+  it.each([
+    "I got the lab results in the mail and I took her a copy that very day.",
+    "I got the lab results and took her a copy that very day.",
+    "when i got the letter about my rent i answered it the same day",
+    "My sister came over and I texted her that same evening.",
+    "the plumber was in next door and he looked at mine i called her that same afternoon",
+    "He came by for the rent, and that day I showed him how cold it was.",
+    "There's no heat, and I texted her that morning.",
+    "I called her and she came over that same day.",
+    "They put up a notice that same day.",
+  ])("still asks when something else happened first: %s", (after) => expect(over(["November 3."], WHEN, [after])).toBe(after));
 
   it.each([
     [["November 3.", "It was freezing.", "I had to buy a heater."], WHEN, ["I texted her that morning."]],
     [["November 3."], WHEN, ["The window broke too.", "I texted her that morning."]],
+    [["November 3."], WHEN, ["I called her about the heat.", "The plumber came that same day."]],
     [["November 3."], "What did the landlord do after you told them?", ["They sent somebody that same day."]],
+    [["November 3."], "What did the landlord do after you told them?", ["Sent somebody that same day."]],
     [["November 3."], "Is the problem still happening today? If it stopped, on what date?", ["It stopped that same day."]],
     [["November 3."], "You said when you first told the landlord. Which exhibit shows that?", ["The text from that morning."]],
     [["November 3, but I only saw it on the 5th."], WHEN, ["I texted her that morning."]],
@@ -569,8 +602,8 @@ describe('the day is in the answer before: "November 3." "I texted her that morn
   ])("leaves the words alone after %j, then %s %j", (before, question, after) => expect(over(before, question, after)).toBe(after.at(-1)));
 
   it("takes only the answer right before, and only the day the problem started", () => {
-    const said = ["November 3.", "It was freezing.", "I texted her that morning."];
-    expect(withDayBefore(said, 2, [0], [undefined, "How did the problem affect your use of the unit?", WHEN])).toBe(said[2]);
+    for (const said of [["November 3.", "It was freezing.", "I texted her that morning."], ["november 3", "yes", "i texted her that morning"]])
+      expect(withDayBefore(said, 2, [0], [undefined, "How did the problem affect your use of the unit?", WHEN])).toBe(said[2]);
     expect(over(["The city inspected on November 24."], WHEN, ["I texted her that morning."], [])).toBe("I texted her that morning.");
   });
 });
