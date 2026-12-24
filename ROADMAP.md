@@ -2,7 +2,7 @@
 
 What happens when, who owns it, and whether we're on track. For what Pro Se is, see [README.md](README.md). For how it's built, see [ARCHITECTURE.md](ARCHITECTURE.md).
 
-> **Status (Dec 23, 2026): on track.** Phases 1 and 2 are live at pro-se.amplify.app: the sample case, sign-in and uploads, a hearing with two voices, the Clarity score, the hearing pack PDF, Delete my case and a nightly purge. So are the night theme and Small Claims, a week early. **Gate 1 passed on Dec 9,** five days early. **Gate 2 has one check left:** a signed-in round on production, due Jan 5. Every night, a check plays the whole sample case on the live app. Since Dec 10 the AI runs on Claude Haiku 5.5 through the Anthropic API, after AWS turned down our Nova requests twice. **New on Dec 23:** the AI reads every message for signs of distress, so the crisis card shows when it should. **Next:** what we found when we walked through the live app as a first-time visitor would, so a practice round is shorter, listens better and scores more fairly, and long files are read. Testers are optional: two people offered to try Pro Se, and no gate depends on tester numbers.
+> **Status (Dec 23, 2026): on track.** Phases 1 and 2 are live at pro-se.amplify.app: the sample case, sign-in and uploads, a hearing with two voices, the Clarity score, the hearing pack PDF, Delete my case and a nightly purge. So are the night theme and Small Claims, a week early. **Gate 1 passed on Dec 9,** five days early. **Gate 2 has one check left:** a signed-in round on production, due Jan 5. Every night, a check plays the whole sample case on the live app. Since Dec 10 the AI runs on Claude Haiku 5.5 through the Anthropic API, after AWS turned down our Nova requests twice. **New on Dec 23:** the AI reads every message for signs of distress and for someone at the door right now, so the crisis card shows when it should; long files are read; and every exhibit opens where you check your files. **Next:** the rest of what we found when we walked through the live app as a first-time visitor would, so a practice round is shorter, listens better and scores more fairly, and a fix for long spoken answers, which still lose many of their words. Testers are optional: two people offered to try Pro Se, and no gate depends on tester numbers.
 
 Everything we build holds to three rules: practice, never advice; clarity, not case strength; private by default. A milestone that breaks one of them isn't done.
 
@@ -181,7 +181,7 @@ These are the big deliverables. Day-to-day tickets are in [BACKLOG.md](BACKLOG.m
 | The guard lets advice through | Medium | High | Rules on both sides from the first build; the model check and the test set (129 prompts now) in CI before any tester; a new test for every failure; we ask every tester | Mahyar |
 | Mahyar carries front end, AI, hosting and every review | High | High | Code runs the hearing and a hand-checked seed shortens the gate path. If behind, cut in this order: two voices to one, the pack's preview to download only, round history to round 1 vs latest | Mahyar |
 | A judge meets a sleeping backend | High | Low | The landing page wakes it as it loads; the first reply may take a few seconds | Mahyar |
-| Costs spike | Low | Medium | Budget alerts at $25, $50 and $100, plus an anomaly alert; limits per user, per guest and in total; token logs | Mahyar |
+| Costs spike | Low | Medium | Budget alerts at $25, $50 and $100, plus an anomaly alert; limits per user, per guest and in total; our API answers at most 50 requests at once; token logs | Mahyar |
 | The holiday slowdown | High | Medium | No gate during the holidays; Small Claims and polish are the parts we can cut | Both |
 | Voice support varies by browser | High | Low | Typed mode always works; captions on every line; test Chrome and Safari on phones | Mahyar |
 | Backend routes land late | Medium | Medium | Contract first; the front end builds against scripted stubs; wiring to the real routes on Dec 13, a day before the gate | Kasra |
@@ -202,7 +202,7 @@ We flag a slip the day it happens, with the cut that goes with it.
 
 - **One backlog.** [BACKLOG.md](BACKLOG.md) lists every ticket with an ID, one owner, a size, a clear "done when" and its state. Each lane works on one ticket at a time.
 - **Owners merge their own work.** Every change is a small pull request for one ticket that says how it was tested. Its owner runs the checks, checks it against the three rules and the API contract, squash-merges it into `main`, and starts the next ticket.
-- **Gate check-ins** on Dec 14, Dec 21, Dec 30 and Jan 10. If a gate is missed, we pick the cut on the same day.
+- **Gate check-ins** on Dec 14, Dec 21, Jan 5 and Jan 10. If a gate is missed, we pick the cut on the same day.
 - **Living documents.** When a fact changes (a Gen 3 detail is confirmed, real numbers arrive, screenshots are ready), we update these files.
 
 **A ticket is done when:**

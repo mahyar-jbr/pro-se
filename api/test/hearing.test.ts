@@ -171,7 +171,8 @@ describe("Hono hearing routes", () => {
     expect(ip(sourceIp)).toMatch(/^\\x[a-f0-9]{64}$/);
     expect(ip("::FFFF:192.0.2.10")).toBe(ip(sourceIp));
     expect(ip("2001:0Db8:0000:0000:0000:0000:0000:0001")).toBe(ip("2001:db8::1"));
-    expect(ip("2001:db8::2")).not.toBe(ip("2001:db8::1"));
+    expect(ip("2001:db8::2")).toBe(ip("2001:db8::1"));
+    expect(ip("2001:db8:0:100::1")).not.toBe(ip("2001:db8::1"));
     expect(ip(sourceIp, "7f".repeat(32))).not.toBe(ip(sourceIp));
     expect(ip(sourceIp, "weak")).toBeUndefined();
     for (const invalid of [undefined, "example.com", "192.0.2.10, 192.0.2.11", "fe80::1%en0", "127.0.0.1:80"]) {
