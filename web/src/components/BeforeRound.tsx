@@ -340,7 +340,7 @@ export function MicCheck(props: { back: { label: string; to: string }; onDone: (
         )}
         <p className="sb-lockline">
           <Lock className="sb-icon" aria-hidden="true" />
-          <span>{PRODUCT_NAME} only gets the words, never a recording.</span>
+          <span>{PRODUCT_NAME} keeps only the words, never a recording.</span>
         </p>
         <div className="sb-miccheck__actions">
           <Button size="lg" full icon={<Mic className="sb-icon" />} onClick={allow}>

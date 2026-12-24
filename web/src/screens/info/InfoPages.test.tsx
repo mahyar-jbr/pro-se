@@ -9,8 +9,9 @@ import { configureApi } from "../../api/client";
 import { createMockFetch } from "../../api/mock";
 import { CRISIS_LINE, LEGAL_HELP, SMALL_CLAIMS_HELP } from "../../copy";
 
-const VOICE_NOTICE =
-  "When your browser supports it, your speech is turned into text on your device. Otherwise your browser's speech service may process it. You can always type instead.";
+/** The mic check's notice, and what a long answer adds to it. The README says the same. */
+const YOUR_VOICE =
+  "When your browser supports it, your speech is turned into text on your device. Otherwise your browser's speech service may process it. In Chrome on a computer, the page also reads how loud you are, to find your pauses. It keeps no sound. You can always type instead.";
 
 beforeEach(() => {
   localStorage.clear();
@@ -86,9 +87,9 @@ it("shows each kind of hearing's order on How it works", () => {
   expect(rooms("At Small Claims Court")).not.toMatch(/adjudicator|landlord/i);
 });
 
-it("uses the approved voice notice on Privacy", () => {
+it("says on Privacy what happens to your voice", () => {
   renderAt("/privacy");
-  expect(screen.getByText((_, el) => el?.tagName === "LI" && el.textContent === `Your voice. ${VOICE_NOTICE}`)).toBeTruthy();
+  expect(screen.getByText((_, el) => el?.tagName === "LI" && el.textContent === `Your voice. ${YOUR_VOICE}`)).toBeTruthy();
 });
 
 it("names the AI on Privacy, as the last and widest protection", () => {
