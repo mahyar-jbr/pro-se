@@ -119,6 +119,12 @@ describe('"that same morning", right after the day the problem started (SB-175)'
     expect((await score(round(start))).highlights).toContainEqual({ quote: TOLD, note: DATE_NOTE });
   });
 
+  it("still counts when the opening gave the day, so nobody asked, and later answers name other days", async () => {
+    const r = await score(sideOver(transcript([["t6.applicant.why_filed", "My heat stopped working on November 3, 2026."], ["t6.applicant.told_landlord", TOLD],
+      ["t6.applicant.landlord_response", "On November 10 they said someone would come."], ["t6.applicant.still_happening", "No, it stopped on December 14."]])));
+    expect(r).toEqual({ checks: { dates: 25, exhibits: 25, answers: 25, time: 25 }, highlights: [] });
+  });
+
   it("keeps the note on another vague time in the same answer", async () => {
     const r = await score(round("November 3.", `${TOLD} We waited for a long time.`));
     expect(r.highlights).toEqual([{ quote: "for a long time", note: DATE_NOTE }]);

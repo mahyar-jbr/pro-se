@@ -5,7 +5,7 @@ import type { ConverseCommandInput, ConverseCommandOutput } from "@aws-sdk/clien
 import { describe, expect, it } from "vitest";
 import { LIMITS, type AiStep, type CaseFacts, type Phase, type Turn } from "../../api/contract.ts";
 import { getBank } from "../src/bank.ts";
-import { countLeftOut, openRound, turn } from "../src/hearing.ts";
+import { countLeftOut, datedWords, openRound, turn } from "../src/hearing.ts";
 import { turnWithModel, type ModelDeps } from "../src/replies.ts";
 import { scoreRound } from "../src/score.ts";
 import { clauses, holdsAnswer, leavesOutExhibit, saysOfExhibit, sentences, withDayBefore } from "../src/text.ts";
@@ -534,6 +534,16 @@ describe('the day is in the answer before: "November 3." "I texted her that morn
     const words = { "applicant.why_filed": `The city inspected on November 24. ${HEAT}`, "applicant.told_landlord": TOLD };
     const { turns } = await round(words, HEARD);
     expect(turns[turns.findIndex((t) => t.text === TOLD) + 1].questionId).toBe("t6.followup.exact_date");
+  });
+
+  it("can't tell which day it started when two were given and nobody asked", () => {
+    const bank = getBank("LTB_T6");
+    const opening = (words: string) => ["why_filed", words, "told_landlord"].map((x, i): Turn => {
+      const item = bank.items.find((q) => q.id === `t6.applicant.${x}`);
+      return { seq: i + 1, speaker: item ? "adjudicator" : "user", text: item?.fallback ?? item?.text ?? x, ...(item && { questionId: item.id }) };
+    });
+    expect(datedWords(bank, opening(`${HEAT} I texted her that morning.`))[1]).toBe("I texted her on November 3, 2026.");
+    expect(datedWords(bank, opening(`${HEAT} I texted her that morning. The city inspected on November 24.`))[1]).toBe("I texted her that morning.");
   });
 
   // said, the sentence each answer starts with, and the question it answers.
