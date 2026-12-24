@@ -29,10 +29,10 @@ function fakeNova(script: Partial<Record<Kind, (input: ConverseCommandInput, n: 
   const defaults: Record<Kind, () => unknown> = {
     judge: () => ({ answered: "yes", missing: "none" }),
     already: () => ({ questions: [] }),
-    positions: () => ({ ids: ["t6.other.first_told"] }),
-    answer: () => ({ text: "I'd have to check our records for that date." }),
+    positions: () => ({ ids: ["t6.other.first_told"], told: 1, fixed: 0 }),
+    answer: () => ({ facts: [1], text: "On November 10, we sent a technician.", whole: true }),
     screen: () => ({ flag: "none" }),
-    lineCheck: () => ({ allow: true }),
+    lineCheck: () => ({ why: "", allow: true }),
     crisis: () => ({ means: "", heard: "none" }),
     atHome: () => ({ means: "", who: "none" }),
   };
@@ -322,14 +322,15 @@ describe("the Nova input check", () => {
 });
 
 describe("the Nova check on the landlord's answer", () => {
-  const facts = { caseType: "LTB_T6", title: "t", details: {}, events: [], exhibits: [] } as CaseFacts;
+  const events = [{ date: "2026-11-10", what: "The landlord sends a technician." }];
+  const facts = { caseType: "LTB_T6", title: "t", details: {}, events, exhibits: [] } as CaseFacts;
   const bank = getBank("LTB_T6");
   const turns: Turn[] = [];
 
   it("regenerates once when the check blocks the first answer", async () => {
     const nova = fakeNova({
-      answer: (_i, n) => ({ text: n === 1 ? "Between us, that photo won't hold up." : "We sent a technician on November 10." }),
-      lineCheck: (input) => ({ allow: !messageOf(input).includes("won't hold up") }),
+      answer: (_i, n) => ({ facts: [1], text: `${n === 1 ? "You" : "We"} sent a technician on November 10.`, whole: true }),
+      lineCheck: (input) => ({ why: "", allow: !messageOf(input).includes("the tenant sent a technician") }),
     });
     const text = await answerTenantQuestion(bank, facts, turns, "When did you send someone?", nova.deps);
     expect(text).toBe("We sent a technician on November 10.");
@@ -337,7 +338,7 @@ describe("the Nova check on the landlord's answer", () => {
   });
 
   it("falls back to a bank answer when both tries are blocked or the check fails", async () => {
-    const blocked = fakeNova({ lineCheck: () => ({ allow: false }) });
+    const blocked = fakeNova({ lineCheck: () => ({ why: "", allow: false }) });
     const safe = "I'd have to check our records for that. I don't have the details with me today.";
     expect(await answerTenantQuestion(bank, facts, turns, "Why?", blocked.deps)).toBe(safe);
     const broken = fakeNova({ lineCheck: () => ({ nonsense: true }) });

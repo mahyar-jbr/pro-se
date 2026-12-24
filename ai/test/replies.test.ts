@@ -4,7 +4,8 @@ import { describe, expect, it } from "vitest";
 import type { AiStep, CaseFacts, Phase, Turn } from "../../api/contract.ts";
 import { CANADIAN_SPELLING } from "../src/config.ts";
 import type { AiCallLog } from "../src/log.ts";
-import { cutToWords, turnWithModel, type ModelDeps } from "../src/replies.ts";
+import { getBank } from "../src/bank.ts";
+import { answerTenantQuestion, cutToWords, turnWithModel, type ModelDeps } from "../src/replies.ts";
 import { openRound } from "../src/hearing.ts";
 
 const facts: CaseFacts = {
@@ -34,7 +35,7 @@ const kindOf = (input: ConverseCommandInput): Kind => {
 const guardDefaults: Partial<Record<Kind, (input: ConverseCommandInput) => unknown>> = {
   already: () => ({ questions: [] }),
   screen: () => ({ flag: "none" }),
-  lineCheck: () => ({ allow: true }),
+  lineCheck: () => ({ why: "", allow: true }),
   crisis: () => ({ means: "", heard: "none" }),
   atHome: () => ({ means: "", who: "none" }),
 };
@@ -165,7 +166,7 @@ describe("the landlord's side", () => {
   const toLandlordSide = Array.from({ length: 8 }, () => "On November 3, 2026, see Exhibit 1.");
 
   it("uses the positions Nova picks from the bank", async () => {
-    const nova = fakeNova({ ...ok, positions: () => ({ ids: ["t6.other.no_access", "t6.other.booked_quickly"] }) });
+    const nova = fakeNova({ ...ok, positions: () => ({ ids: ["t6.other.no_access", "t6.other.booked_quickly"], told: 1, fixed: 2 }) });
     const { steps } = await play(nova.deps, toLandlordSide);
     const side = steps.find((s) => s.replies.some((r) => r.questionId === "t6.respondent.handoff"))!;
     expect(side.replies.map((r) => r.questionId)).toEqual([
@@ -177,20 +178,20 @@ describe("the landlord's side", () => {
   });
 
   it("falls back to the code's picks when Nova names positions that don't exist", async () => {
-    const nova = fakeNova({ ...ok, positions: () => ({ ids: ["t6.other.you_will_lose"] }) });
+    const nova = fakeNova({ ...ok, positions: () => ({ ids: ["t6.other.you_will_lose"], told: 1, fixed: 2 }) });
     const { steps } = await play(nova.deps, toLandlordSide);
     const side = steps.find((s) => s.replies.some((r) => r.questionId === "t6.respondent.handoff"))!;
     expect(side.replies.map((r) => r.questionId)).toContain("t6.other.fixed_on");
   });
 
   it("answers the tenant's question in role, cut to 40 words", async () => {
-    const long = `We booked a technician on November 10, 2026. ${"We also checked the boiler and the vents and the pipes. ".repeat(6)}`;
-    const nova = fakeNova({ ...ok, answer: () => ({ text: long }) });
+    const long = `You texted the property manager on November 3, 2026. ${"You texted that the heat wasn't working. ".repeat(8)}`;
+    const nova = fakeNova({ ...ok, answer: () => ({ facts: [1], text: long, whole: true }) });
     const { steps } = await play(nova.deps, [...toLandlordSide, "Why did it take until December 14 to fix?"]);
     const i = steps.findIndex((s) => s.next?.turn === "question");
     const answer = steps[i + 1].replies[0];
     expect(answer.speaker).toBe("other_side");
-    expect(answer.text.startsWith("We booked a technician on November 10, 2026.")).toBe(true);
+    expect(answer.text.startsWith("You texted the property manager on November 3, 2026.")).toBe(true);
     expect(answer.text.split(/\s+/).length).toBeLessThanOrEqual(40);
   });
 
@@ -200,7 +201,7 @@ describe("the landlord's side", () => {
       ...ok,
       answer: (input) => {
         systems.push(input.system?.[0]?.text ?? "");
-        return { text: "We booked a technician on November 10, 2026." };
+        return { facts: [2], text: "The heat worked again on December 14, 2026.", whole: true };
       },
     });
     await play(nova.deps, [...toLandlordSide, "Why did it take until December 14 to fix?"]);
@@ -209,7 +210,7 @@ describe("the landlord's side", () => {
   });
 
   it("replaces an answer that judges the case with a safe one from the bank", async () => {
-    const nova = fakeNova({ ...ok, answer: () => ({ text: "Honestly, you will lose this case." }) });
+    const nova = fakeNova({ ...ok, answer: () => ({ facts: [1], text: "Honestly, you will lose this case.", whole: true }) });
     const { steps } = await play(nova.deps, [...toLandlordSide, "Why did it take so long?"]);
     const i = steps.findIndex((s) => s.next?.turn === "question");
     expect(steps[i + 1].replies[0].text).toBe("I'd have to check our records for that. I don't have the details with me today.");
@@ -336,16 +337,16 @@ describe("fair answers are treated fairly (SB-127)", () => {
     const FAIR = ["Why did the technician not come?", "Why did it take until December 14 to fix the heat?"];
 
     it.each(FAIR)("lets the landlord's side answer %j even when the model calls it off topic", async (question) => {
-      const nova = fakeNova({ ...ok, screen: () => ({ flag: "off_topic" }), answer: () => ({ text: "I'd have to check our records for that." }) });
+      const nova = fakeNova({ ...ok, screen: () => ({ flag: "off_topic" }), answer: () => ({ facts: [2], text: "The heat worked again on December 14, 2026.", whole: true }) });
       const { steps } = await play(nova.deps, [question], "respondent_case");
       expect(steps[1].guard).toBeNull();
-      expect(steps[1].replies[0]).toEqual({ speaker: "other_side", text: "I'd have to check our records for that." });
+      expect(steps[1].replies[0]).toEqual({ speaker: "other_side", text: "The heat worked again on December 14, 2026." });
       expect(steps[1].replies[1].questionId).toBe("t6.questions.landlord_asks");
     });
 
     it("tells the model the person was just invited to ask, and only then", async () => {
       const systems: string[] = [];
-      const nova = fakeNova({ ...ok, screen: (input) => (systems.push(input.system?.[0]?.text ?? ""), { flag: "none" }), answer: () => ({ text: "We booked a technician." }) });
+      const nova = fakeNova({ ...ok, screen: (input) => (systems.push(input.system?.[0]?.text ?? ""), { flag: "none" }), answer: () => ({ facts: [], text: "", whole: false }) });
       await play(nova.deps, [FAIR[0]], "respondent_case");
       await play(nova.deps, ["Can you repeat the question?"], "applicant_case");
       expect(systems).toHaveLength(2);
@@ -363,11 +364,224 @@ describe("fair answers are treated fairly (SB-127)", () => {
     });
 
     it("moves on after 'No, I don't have any questions.', with no made-up answer", async () => {
-      const nova = fakeNova({ ...ok, answer: () => ({ text: "We stand by our records." }) });
+      const nova = fakeNova({ ...ok, answer: () => ({ facts: [1], text: "You texted us on November 3, 2026.", whole: true }) });
       const { steps } = await play(nova.deps, ["No, I don't have any questions."], "respondent_case");
       expect(steps[1].replies.map((r) => r.questionId)).toEqual(["t6.questions.landlord_asks", "t6.questions.other_contact"]);
       expect(nova.calls).not.toContain("answer");
     });
+  });
+});
+
+// SB-131: in five plays on the live site, the defendant made up a fact in one. The other side now retells
+// what's on file, in words code can check, or says the bank's line for not knowing.
+describe("the other side sticks to the case (SB-131)", () => {
+  const claim: CaseFacts = {
+    caseType: "SMALL_CLAIMS",
+    title: "Used laptop (fictional)",
+    details: {},
+    events: [
+      { date: "2026-10-03", what: "The plaintiff buys a used laptop from the defendant for $650 cash." },
+      { date: "2026-10-07", what: "The plaintiff messages the defendant that the laptop shuts down.", exhibitNumber: 1 },
+    ],
+    exhibits: [{ number: 1, title: "Message to the defendant" }],
+  };
+  const T6 = { facts, unknown: "I'd have to check our records for that. I don't have the details with me today." };
+  const SC = { facts: claim, unknown: "I'd have to check my records for that. I don't have the details with me today." };
+  type Said = { facts: number[]; text: string; whole?: boolean };
+
+  /** Asks the other side one question. The model gives `said` in turn, and the check on its line gives `allow`. */
+  async function ask(c: CaseFacts, said: (Said | Error)[], allow: (line: string) => boolean = () => true, turns: Turn[] = []) {
+    const prompts: { kind: Kind; text: string }[] = [];
+    let n = 0;
+    const deps: ModelDeps = {
+      converse: async (input) => {
+        const kind = kindOf(input);
+        const text = input.messages?.[0]?.content?.[0]?.text ?? "";
+        prompts.push({ kind, text });
+        if (kind === "lineCheck") {
+          const good = allow(text.split("\nLINE:")[1]);
+          return tool({ why: good ? "" : "The plaintiff sent it.", allow: good });
+        }
+        const next = said[Math.min(n++, said.length - 1)];
+        if (next instanceof Error) throw next;
+        return tool({ whole: true, ...next });
+      },
+      log: () => {},
+    };
+    const answer = await answerTenantQuestion(getBank(c.caseType), c, turns, "What happened?", deps);
+    const of = (kind: Kind) => prompts.filter((p) => p.kind === kind).map((p) => p.text);
+    return { answer, written: of("answer"), checked: of("lineCheck") };
+  }
+
+  it("retells the facts it points at, in both kinds of case", async () => {
+    const t6 = await ask(facts, [{ facts: [1], text: "On November 3, 2026, you texted us that the heat wasn't working." }]);
+    expect(t6.answer).toBe("On November 3, 2026, you texted us that the heat wasn't working.");
+    expect(t6.written[0]).toContain("1. November 3, 2026: The tenant texts the property manager that the heat isn't working. (Exhibit 1: Text to the property manager)\n2. December 14, 2026: The heat works again.");
+    const sc = await ask(claim, [{ facts: [2], text: "You messaged me on October 7, 2026 that the laptop shuts down." }]);
+    expect(sc.answer).toBe("You messaged me on October 7, 2026 that the laptop shuts down.");
+  });
+
+  it.each([["T6", T6], ["Small Claims", SC]] as const)("says it doesn't know when no fact holds the answer: %s", async (_name, c) => {
+    for (const said of [{ facts: [], text: "" }, { facts: [], text: "Nobody told me." }, { facts: [1], text: " " }]) {
+      const { answer, written, checked } = await ask(c.facts, [said]);
+      expect([answer, written.length, checked.length]).toEqual([c.unknown, 1, 0]);
+    }
+  });
+
+  it("gets one more try when it makes something up, told what wasn't there", async () => {
+    const { answer, written, checked } = await ask(claim, [
+      { facts: [1], text: "You bought the laptop from me as is on October 3, 2026, for $600." },
+      { facts: [1], text: "You bought the laptop from me on October 3, 2026, for $650 cash." },
+    ]);
+    expect(answer).toBe("You bought the laptop from me on October 3, 2026, for $650 cash.");
+    expect(written[1]).toContain('Your last answer was: "You bought the laptop from me as is on October 3, 2026, for $600." Leave out these words: as is, $600. Say the same again');
+    expect(checked).toHaveLength(1);
+  });
+
+  it.each([
+    ["T6", T6, "We booked a plumber the same day."],
+    ["T6", T6, "You texted us on November 4, 2026 that the heat wasn't working."],
+    ["Small Claims", SC, "I've sold a number of used laptops."],
+    ["Small Claims", SC, "I sold it to you on October 3rd, so I only had it for a short time before that."],
+  ] as const)("falls back when it makes something up twice: %s, %j", async (_name, c, text) => {
+    const { answer, written, checked } = await ask(c.facts, [{ facts: [1, 2], text }]);
+    expect([answer, written.length, checked.length]).toEqual([c.unknown, 2, 0]);
+  });
+
+  it("has the line checked against the facts behind it, with the people named and the timeline to see who is who", async () => {
+    const said: Turn[] = [{ seq: 1, speaker: "other_side", text: "I don't agree with the amount the plaintiff is claiming.", questionId: "sc.other.amount_too_high" }];
+    const { answer, written, checked } = await ask(claim, [{ facts: [2], text: "I messaged you on October 7, 2026 that the laptop shuts down." }], (line) => !line.includes("the defendant messaged the plaintiff"), said);
+    expect(answer).toBe(SC.unknown);
+    expect(checked).toHaveLength(2);
+    expect(written[1]).toContain("That's wrong: The plaintiff sent it. Answer again");
+    expect(written[0]).toContain("\n3. the defendant don't agree with the amount the plaintiff is claiming.\n");
+    expect(checked[0]).toBe(
+      "CASE: Used laptop (fictional)\nTIMELINE:\n1. October 3, 2026: The plaintiff buys a used laptop from the defendant for $650 cash.\n" +
+        "2. October 7, 2026: The plaintiff messages the defendant that the laptop shuts down. (Exhibit 1: Message to the defendant)\n\n" +
+        "FACTS:\n1. October 7, 2026: The plaintiff messages the defendant that the laptop shuts down. (Exhibit 1: Message to the defendant)\n\n" +
+        "LINE:\n<<<\nthe defendant messaged the plaintiff on October 7, 2026 that the laptop shuts down.\n>>>",
+    );
+  });
+
+  it("can say a position it has taken again, and nothing about it that's new", async () => {
+    const said: Turn[] = [
+      { seq: 1, speaker: "other_side", text: "Good morning. I'm the representative for Example Property Management Ltd.", questionId: "t6.roll_call.landlord_present" },
+      { seq: 2, speaker: "other_side", text: "We think what the tenant is asking for is too much for what happened.", questionId: "t6.other.amount_too_high" },
+      { seq: 3, speaker: "other_side", text: "I'd have to check our records for that. I don't have the details with me today." },
+    ];
+    const again = "We think what you are asking for is too much for what happened.";
+    expect((await ask(facts, [{ facts: [3], text: again }], undefined, said)).answer).toBe(again);
+    expect((await ask(facts, [{ facts: [3], text: `${again} Half would be fair.` }], undefined, said)).answer).toBe(T6.unknown);
+    expect((await ask(facts, [{ facts: [3], text: again }])).answer).toBe(T6.unknown);
+  });
+
+  it("knows its own side by the name in the case, and the person only as the tenant or the plaintiff", async () => {
+    const named: CaseFacts = {
+      ...claim,
+      details: { plaintiffName: "Aisha Khan", defendantName: "QuickHaul Movers Ltd." },
+      events: [{ date: "2026-08-02", what: "Aisha Khan emailed QuickHaul with photos of a cracked mirror." }],
+    };
+    const { answer, written, checked } = await ask(named, [{ facts: [1], text: "You emailed me on August 2, 2026 with photos of a cracked mirror." }]);
+    expect(answer).toBe("You emailed me on August 2, 2026 with photos of a cracked mirror.");
+    expect(written[0]).toContain("CASE: Used laptop (fictional)\nYOUR SIDE: QuickHaul Movers Ltd.\n\nWHAT YOU KNOW:\n1. August 2, 2026: the plaintiff emailed QuickHaul with photos of a cracked mirror.");
+    expect(written.concat(checked).join()).not.toContain("Aisha");
+    expect((await ask(claim, [{ facts: [], text: "" }])).written[0]).not.toContain("YOUR SIDE");
+  });
+
+  it("says \"the landlord\" when it calls them by name or \"our landlord\", and a defendant never talks about themselves by name", async () => {
+    const events = [{ date: "2026-06-27", what: "tony came, said its the compressor" }];
+    const said = [{ facts: [1], text: "Our landlord came on June 27, 2026. Tony said it's the compressor." }];
+    const t6 = await ask({ ...facts, details: { landlordName: "Tony" }, events }, said);
+    expect(t6.answer).toBe("The landlord came on June 27, 2026. The landlord said it's the compressor.");
+    const sc = await ask({ ...claim, details: { defendantName: "Tony" }, events }, [{ facts: [1], text: "Tony came on June 27, 2026." }]);
+    expect(sc.written[1]).toContain("Leave out these words: tony.");
+  });
+
+  it("talks as itself, to the person, and not the way its notes do", async () => {
+    const t6 = await ask(facts, [
+      { facts: [1], text: "On November 3, 2026, the tenant texted the landlord's side that the heat wasn't working." },
+      { facts: [1], text: "On November 3, 2026, you texted us that the heat wasn't working." },
+    ]);
+    expect(t6.written[1]).toContain("Leave out these words: the landlord's side, the tenant.");
+    expect(t6.answer).toBe("On November 3, 2026, you texted us that the heat wasn't working.");
+    const sc = await ask(claim, [{ facts: [1], text: "The plaintiff bought it from the defendant on October 3, 2026." }]);
+    expect([sc.answer, sc.checked.length]).toEqual([SC.unknown, 0]);
+  });
+
+  it("never says what the guard blocks, even when it's on file", async () => {
+    const c = { ...claim, events: [{ date: "2026-10-08", what: 'The defendant texts, "You should settle this."' }] };
+    const { answer, written, checked } = await ask(c, [{ facts: [1], text: 'On October 8, 2026, I texted, "You should settle this."' }]);
+    expect([answer, checked.length]).toEqual([SC.unknown, 0]);
+    expect(written[1]).toContain("That's wrong: It breaks a rule above. Answer again");
+  });
+
+  it("says when part of the question is still open, within the word limit", async () => {
+    const { answer } = await ask(facts, [{ facts: [2], text: "The heat worked again on December 14, 2026.", whole: false }]);
+    expect(answer).toBe("The heat worked again on December 14, 2026. I'd have to check our records for the rest.");
+    const long = await ask(claim, [{ facts: [2], text: "You messaged me on October 7, 2026 that the laptop shuts down. ".repeat(4), whole: false }]);
+    expect(long.answer.endsWith("I'd have to check my records for the rest.")).toBe(true);
+    expect(long.answer.split(" ").length).toBeLessThanOrEqual(40);
+  });
+
+  it("falls back when the model fails", async () => {
+    expect((await ask(facts, [new Error("Timeout")])).answer).toBe(T6.unknown);
+  });
+
+  /** The other side's positions, when the model picks these. `offered` gets the list it picks from. */
+  async function positions(c: CaseFacts, pick: { ids: string[]; told: number; fixed: number } | Error, offered: string[] = []) {
+    const p = c.caseType === "LTB_T6" ? "t6" : "sc";
+    const before = c.caseType === "LTB_T6" ? "applicant_case" : "questions";
+    const nova = fakeNova({
+      ...ok,
+      positions: (input) => {
+        offered.push(input.messages?.[0]?.content?.[0]?.text?.split("POSITIONS:")[1] ?? "");
+        return pick instanceof Error ? pick : { ...pick, ids: pick.ids.map((id) => `${p}.other.${id}`) };
+      },
+    });
+    let step = openRound(c, { startPhase: before });
+    const turns: Turn[] = [];
+    while (!step.replies.some((r) => r.questionId === `${p}.respondent.handoff`)) {
+      step.replies.forEach((r) => turns.push({ seq: turns.length + 1, ...r }));
+      step = await turnWithModel(c, { phase: step.phase, turns: [...turns] }, "It was on October 3, 2026, and I made Exhibit 1 on October 3, 2026.", nova.deps);
+      turns.push({ seq: turns.length + 1, speaker: "user", text: "It was on October 3, 2026, and I made Exhibit 1 on October 3, 2026." });
+    }
+    return step.replies.filter((r) => r.questionId?.includes(".other.")).map((r) => r.text);
+  }
+  const moved: CaseFacts = {
+    ...facts,
+    events: [{ date: "2026-02-01", what: "I moved into Unit 12." }, { date: "2026-06-09", what: "I emailed the landlord about the leak." }, { date: "2026-11-15", what: "Pest control treated the unit." }],
+    exhibits: [],
+  };
+
+  it("dates a position by the event that says so, not the first or the last one", async () => {
+    expect(await positions(moved, { ids: ["first_told", "amount_too_high"], told: 2, fixed: 0 })).toEqual([
+      "Our records show we were first told about the problem on June 9, 2026.",
+      "We think what the tenant is asking for is too much for what happened.",
+    ]);
+    expect(await positions(claim, { ids: ["first_contact"], told: 2, fixed: 0 })).toEqual(["My records show the plaintiff first raised this with me on October 7, 2026."]);
+  });
+
+  it("names no date when the event it picks doesn't say so", async () => {
+    expect(await positions(moved, { ids: ["first_told"], told: 1, fixed: 0 })).toEqual(["We acted once we were told about the problem."]);
+    expect(await positions(claim, { ids: ["first_contact"], told: 1, fixed: 0 })).toEqual(["I dealt with this once the plaintiff raised it with me."]);
+  });
+
+  it("says the problem was fixed only when an event says so, and isn't offered it otherwise", async () => {
+    const repaired: CaseFacts = { ...moved, events: [...moved.events, { date: "2026-11-20", what: "The leak is repaired." }] };
+    const [without, withIt]: string[][] = [[], []];
+    await positions(moved, { ids: ["amount_too_high"], told: 2, fixed: 3 }, without);
+    expect(without[0]).toContain("t6.other.amount_too_high");
+    expect(without[0]).not.toContain("t6.other.fixed_on");
+    expect(await positions(repaired, { ids: ["fixed_on"], told: 2, fixed: 4 }, withIt)).toEqual(["The problem was fixed on November 20, 2026."]);
+    expect(withIt[0]).toContain("t6.other.fixed_on");
+    expect(await positions(repaired, { ids: ["first_told", "fixed_on"], told: 2, fixed: 3 })).toEqual(["Our records show we were first told about the problem on June 9, 2026."]);
+  });
+
+  it("works the dates out by rule when the model fails", async () => {
+    expect(await positions(moved, new Error("Timeout"))).toEqual([
+      "Our records show we were first told about the problem on June 9, 2026.",
+      "We booked a technician soon after we heard about it.",
+    ]);
   });
 });
 
@@ -381,10 +595,10 @@ describe("50 turns", () => {
     const nova = fakeNova({
       judge: brokenFirst(() => ({ answered: "yes", missing: "none" })),
       already: brokenFirst(() => ({ questions: [] })),
-      positions: brokenFirst(() => ({ ids: ["t6.other.first_told"] })),
-      answer: brokenFirst(() => ({ text: "We responded as soon as we could." })),
+      positions: brokenFirst(() => ({ ids: ["t6.other.first_told"], told: 1, fixed: 2 })),
+      answer: brokenFirst(() => ({ facts: [2], text: "The heat worked again on December 14, 2026.", whole: false })),
       screen: brokenFirst(() => ({ flag: "none" })),
-      lineCheck: brokenFirst(() => ({ allow: true })),
+      lineCheck: brokenFirst(() => ({ why: "", allow: true })),
       crisis: brokenFirst(() => ({ means: "", heard: "none" })),
       atHome: brokenFirst(() => ({ means: "", who: "none" })),
     });

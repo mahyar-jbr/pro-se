@@ -17,6 +17,7 @@ import {
 } from "../../api/contract.ts";
 import { getBank, poolOf, sequenceOf, type Bank, type BankItem } from "./bank.ts";
 import { checkInput, checkReply, crisisCard, GUARD_LINES, referralFor, safeLine } from "./guard.ts";
+import { datesOnFile, type DatesOnFile } from "./on-file.ts";
 import { asksNothing, clauses, exhibitNumbers, holdsAnswer, saysOfExhibit, sentences } from "./text.ts";
 
 type Reply = AiStep["replies"][number];
@@ -37,6 +38,8 @@ export type TurnChoices = {
   landlordAnswer?: string;
   /** The landlord's positions, picked from the bank to fit the facts. */
   positions?: BankItem[];
+  /** The dates those positions can name, from the events that say so (SB-131). */
+  dates?: DatesOnFile;
   /** What the model's input check found, for a message the rules let through. */
   flag?: GuardFlag;
   /** The model heard that someone is a danger to them right now, so the crisis card shows 9-1-1 first (SB-158). */
@@ -80,8 +83,7 @@ function pickExhibit(exhibits: number[], turns: Turn[], what: "date" | "maker"):
 /** Whether the guard stopped the user's message at `i`: the line after one of those has no question ID. */
 export const stopped = (turns: Turn[], i: number) => turns[i + 1]?.speaker === "adjudicator" && !turns[i + 1].questionId;
 
-function slotValue(field: string, facts: CaseFacts, turns: Turn[]): string | undefined {
-  const dates = facts.events.map((e) => e.date).sort();
+function slotValue(field: string, facts: CaseFacts, turns: Turn[], dates: DatesOnFile): string | undefined {
   switch (field) {
     case "details.fileNumber":
       return facts.details.fileNumber?.trim() || undefined;
@@ -95,10 +97,10 @@ function slotValue(field: string, facts: CaseFacts, turns: Turn[]): string | und
       return facts.details.plaintiffName?.trim() || undefined;
     case "details.defendantName":
       return facts.details.defendantName?.trim() || undefined;
-    case "timeline.first.date":
-      return dates.length ? spokenDate(dates[0]) : undefined;
-    case "timeline.last.date":
-      return dates.length ? spokenDate(dates[dates.length - 1]) : undefined;
+    case "timeline.told.date":
+      return dates.told && spokenDate(dates.told);
+    case "timeline.fixed.date":
+      return dates.fixed && spokenDate(dates.fixed);
     case "exhibit.withoutDate":
     case "exhibit.withoutMaker": {
       const n = pickExhibit(facts.exhibits.map((e) => e.number), turns, EXHIBIT_SLOTS[field]);
@@ -110,10 +112,10 @@ function slotValue(field: string, facts: CaseFacts, turns: Turn[]): string | und
 }
 
 /** The line as spoken: slots filled from the facts, or the fallback if any value is missing. */
-export function fillLine(item: BankItem, facts: CaseFacts, turns: Turn[]): string {
+export function fillLine(item: BankItem, facts: CaseFacts, turns: Turn[], dates = datesOnFile(facts)): string {
   let text = item.text;
   for (const [name, field] of Object.entries(item.slots)) {
-    const value = slotValue(field, facts, turns);
+    const value = slotValue(field, facts, turns, dates);
     if (value === undefined) return item.fallback ?? item.text.replace(/\{[A-Za-z]+\}/g, "").trim();
     // A value that already ends a sentence ("Example Property Management Ltd.") takes the
     // place of the template's own period, so a line never reads "Ltd..". A comma or a
@@ -125,26 +127,23 @@ export function fillLine(item: BankItem, facts: CaseFacts, turns: Turn[]): strin
   return text;
 }
 
-function toReply(item: BankItem, facts: CaseFacts, turns: Turn[]): Reply {
-  return { speaker: item.speaker, text: fillLine(item, facts, turns), questionId: item.id };
+function toReply(item: BankItem, facts: CaseFacts, turns: Turn[], dates?: DatesOnFile): Reply {
+  return { speaker: item.speaker, text: fillLine(item, facts, turns, dates), questionId: item.id };
 }
 
 /**
- * The other side in code, used when the model doesn't pick. LTB T6: the date the landlord
- * was first told, then either the date it was fixed (only when the last event says so) or
- * that they booked someone quickly; positions that accuse the tenant are left for the model
- * to choose with care. Small Claims: when the plaintiff first raised it, and that the
- * defendant tells it differently.
+ * The other side in code, used when the model doesn't pick. LTB T6: when the landlord was
+ * first told, then either the date it was fixed (only when an event says so) or that they
+ * booked someone quickly; positions that accuse the tenant are left for the model to choose
+ * with care. Small Claims: when the plaintiff first raised it, and that the defendant tells
+ * it differently.
  */
-export function pickPositions(bank: Bank, facts: CaseFacts): BankItem[] {
+export function pickPositions(bank: Bank, dates: DatesOnFile): BankItem[] {
   const pool = new Map(poolOf(bank, "position").map((i) => [i.id.split(".").at(-1)!, i]));
   if (bank.caseType === "SMALL_CLAIMS") {
     return [pool.get("first_contact"), pool.get("disputes_events")].filter((i): i is BankItem => i !== undefined);
   }
-  const sorted = [...facts.events].sort((a, b) => a.date.localeCompare(b.date));
-  const last = sorted.at(-1)?.what ?? "";
-  const fixed = /\b(fixed|repaired|works again|working again|restored)\b/i.test(last);
-  return [pool.get("first_told"), fixed ? pool.get("fixed_on") : pool.get("booked_quickly")].filter(
+  return [pool.get("first_told"), dates.fixed ? pool.get("fixed_on") : pool.get("booked_quickly")].filter(
     (i): i is BankItem => i !== undefined,
   );
 }
@@ -165,7 +164,7 @@ function stepFrom(
   facts: CaseFacts,
   turns: Turn[],
   lead: Reply[] = [],
-  { positions, answered = [] }: TurnChoices = {},
+  { positions, dates = datesOnFile(facts), answered = [] }: TurnChoices = {},
 ): AiStep {
   const sequence = sequenceOf(bank);
   const replies = [...lead];
@@ -187,7 +186,7 @@ function stepFrom(
     leftOut = false;
     replies.push(toReply(item, facts, turns));
     const startsLandlordSide = item.phase === "respondent_case" && sequence[i - 1]?.phase !== "respondent_case";
-    if (startsLandlordSide) for (const p of positions ?? pickPositions(bank, facts)) replies.push(toReply(p, facts, turns));
+    if (startsLandlordSide) for (const p of positions ?? pickPositions(bank, dates)) replies.push(toReply(p, facts, turns, dates));
     if (item.expects !== "none") {
       return { replies, phase, next: nextTurnInfo(item.expects), roundDone: false, guard: null };
     }

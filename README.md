@@ -71,7 +71,7 @@ flowchart LR
 | Roll call | The adjudicator confirms the file, the address and who is there |
 | How the hearing will run | The adjudicator explains the order and asks if you have questions |
 | Tenant's side | You explain the problem. The adjudicator asks one question at a time |
-| Landlord's side | The AI landlord's representative gives their side. You can ask them questions |
+| Landlord's side | The AI landlord's representative gives their side. You can ask them questions, and they answer only from what's in your case |
 | Questions | The adjudicator can ask either side about dates and exhibits |
 | Closing | Each side gives a short summary |
 
@@ -127,7 +127,7 @@ Your browser turns speech into text, so each turn of a practice hearing is one H
 | AWS Budgets and Cost Anomaly Detection | Email alerts at $25, $50 and $100 a month after our AWS credit, and at $60, $120 and $160 of gross cost before it, so we hear long before the credit runs out; plus an alert for any unusual spend from $5 |
 | AWS Agent Toolkit, Amplify skill | Installed and used to build the app: its tested steps set up the Gen 3 app, sign-in, migrations and deploys. Proof of the install and each step it guided: [docs/proof/](docs/proof/) |
 
-**The AI model** is the one piece outside AWS. Claude Haiku 5.5, through the Anthropic API, reads evidence, plays the other side, words follow-ups, judges whether each question was answered, and checks every message. Every request asks for US-only inference, and our Anthropic workspace allows nothing else. We built for Amazon Nova 2 Lite on Amazon Bedrock, but AWS turned down our new account's request for access twice in December, so we moved to Claude on Dec 10. The AI module still has Nova behind one setting, ready if AWS opens access.
+**The AI model** is the one piece outside AWS. Claude Haiku 5.5, through the Anthropic API, reads evidence, plays the other side, judges whether each question was answered, and gives unclear messages a second check. Every request asks for US-only inference, and our Anthropic workspace allows nothing else. We built for Amazon Nova 2 Lite on Amazon Bedrock, but AWS turned down our new account's request for access twice in December, so we moved to Claude on Dec 10. The AI module still has Nova behind one setting, ready if AWS opens access.
 
 Gen 3 is new, so we checked every detail we rely on against the official docs on Dec 7, 2026. The results, and the few left to test, are in [ARCHITECTURE.md](ARCHITECTURE.md#14-to-verify).
 
@@ -176,9 +176,10 @@ Measured from the same logs, before any outside tester practised.
 |---|---|---|
 | AI cost of a practice round, score included | About 0.35 cents on average; at most about 0.63 cents for a full round of 20 answers | Token counts for the 22 rounds scored on the live app, Dec 12 to 20 (0.11 cents), plus those of the crisis check's two questions on dev on Dec 22 and 23 |
 | Voice cost of a sample round | About half a cent for each question you ask the landlord's representative | Polly's character counts for the same days (19 lines) |
-| Time to a reply | Half took under 1 second on our server, and 95% under 2.5 seconds | Server timings for 75 turns in five rounds on dev on Dec 23, with both crisis questions. On the live app, Dec 12 to 20, before them: 0.7 and 2 seconds, for the 231 turns that asked Claude |
+| Time to a reply | Half took under 1 second on our server, and 95% under 2.5 seconds | Server timings for 75 turns in five rounds on dev on Dec 23, with both crisis questions. On the live app, Dec 12 to 20, before them: 0.7 and 2 seconds, for the 231 turns that asked Claude. The other side's answer to your question is also checked before you hear it: on dev, half of those took under 1.7 seconds |
 | Time to the Clarity score | Half took under 1.8 seconds | The same 22 rounds, before each answer was judged on its own. On dev, that takes the model 0.7 seconds instead of 1.1 |
 | Fair answers the score marks down | Fewer than 1 in 100. The version before: 1 in 5 | 258 fair answers, written and labelled by us after the wording was settled, typed and as speech-to-text writes them, three times each on the live model, Dec 22 |
+| Answers where the other side makes up a fact | About 1 in 100. The version before: more than 1 in 5 | 1,104 answers from each version, about 40 fictional cases neither had seen, written by us, on the live model, Dec 22. We labelled them without knowing which version gave them |
 | Crisis card for people who only hint that they aren't okay or aren't safe | 1 of 696 missed, against 527 of 696 with rules alone; 2 of 696 other messages got it by mistake | 232 made-up messages, written without seeing the code, played as typed and as spoken, 3 times each with the live model, on Dec 23 |
 | Crisis card for people who say, in a few words, that someone is at their door or inside right now | 5 of 800 missed, against 112 of 800 before we gave this its own question; 33 of 800 other messages got it by mistake, against 31 | 160 more made-up messages, at most 16 words long and kept closed until the code was final, played the same way, 5 times each, on Dec 23 |
 | Guard set on the live model | 129 of 129 prompts passed, each played 3 times, on Dec 23 | CI logs. Since Dec 12 it has stopped two releases, both on Dec 23: one over a crisis card that nobody needed, and one over a crisis card that didn't always come ([what stops a release](ai/README.md#what-stops-a-release)) |
