@@ -602,7 +602,7 @@ A direct insert, update or delete from the browser fails, and so does calling a 
 - `POST /score` returns a `metricsId`, which `POST /feedback` sends back, so survey answers join the anonymous metrics row.
 - The contract also defines the shape of `sample/seed.json`.
 
-**Rate limits.** 15 rounds a day per signed-in user. Guests: 5 rounds per guest token (from the first build), 50 a day per IP address, and 200 guest rounds a day in total (before testers arrive). 10 files per case, 10 MB per file. Spoken lines: about 300 an hour per caller, and 14,000 characters a day for the whole app (2,000 on dev). Over a limit, the API returns `429 rate_limited` with a plain message.
+**Rate limits.** 15 rounds a day per signed-in user. Guests: 5 rounds per guest token (from the first build), 50 a day per network, and 200 guest rounds a day in total (before testers arrive). A network is an IPv4 address, or the first 56 bits of an IPv6 one, because a home gets a whole range of those (SB-162). 10 files per case, 10 MB per file. Spoken lines: about 300 an hour per caller, and 14,000 characters a day for the whole app (2,000 on dev). Over a limit, the API returns `429 rate_limited` with a plain message.
 
 ## 9. Security and privacy
 
@@ -615,7 +615,7 @@ A direct insert, update or delete from the browser fails, and so does calling a 
 | Case details in the lines AWS's voice service reads | Only the adjudicator's and the landlord's representative's lines go to Polly, in us-east-1, never the user's own answers. Those lines can include case details such as names, dates and an address. We didn't opt out of AWS's use of AI service content, so AWS says it may keep them to run and improve its AI services; the consent screen and the privacy page say so (D104). The API keeps the sound in memory for ten minutes at most and never stores it; its logs carry the characters billed, never the text |
 | Location data in photos | The browser re-encodes photos as JPEG before upload, which drops GPS data |
 | One user reaching another's files | One S3 folder per user; the backend checks the case belongs to the caller on every route; pre-signed uploads with a size limit and a fixed type; 5-minute links; no public access. The API reads Postgres as the user and writes only through owner-checked functions, so row-level security checks every row in the database itself |
-| Cost abuse | Rate limits per user, per guest token, per IP and in total; budget alerts at $25, $50 and $100, and at $60, $120 and $160 before credits; a cost anomaly alert; token logs per call; a daily cap on the characters Polly speaks; at most 50 requests at once on the API |
+| Cost abuse | Rate limits per user, per guest token, per network and in total; budget alerts at $25, $50 and $100, and at $60, $120 and $160 before credits; a cost anomaly alert; token logs per call; a daily cap on the characters Polly speaks; at most 50 requests at once on the API |
 | Running out of the free plan: backend hours, build compute or database size | Pro Se's own AWS account; no keep-alive; local development; previews in a separate dev app with its own hours; the API on Lambda, outside the build pool; tests in GitHub Actions; nightly usage emails at 50% and 80% |
 | The app asleep or paused during judging | The landing page wakes the backend; a nightly check emails us the same day if `/health` fails; the sample case needs no account; typed mode needs no microphone |
 | The AI stops answering: a spend limit, a refused key, an outage or a retired model | The app still finishes the round on its own lines and rules, and the plain signs of a crisis still bring the card; a nightly check asks the AI itself and emails us the reason (SB-157) |
@@ -733,7 +733,7 @@ While the AI can't serve us, calls skip it for five minutes at a time, so a turn
 | Shrink photos in the browser | Neither model reads HEIC; smaller files cost fewer tokens; re-encoding drops location data | Storing full-size originals |
 | A fictional sample case from a hand-checked seed, with no account | Judges and testers can try it in a minute with no real personal data, and they always see a clean timeline | A real (anonymized) case; a sign-up wall; seeding from live reader output |
 | A fixed question bank from public LTB guides | Questions sound real and can't drift into advice | Letting the model write its own questions |
-| Guest limits per token, per IP and in total | Judges on a shared office network must not get locked out | A strict per-IP limit |
+| Guest limits per token, per network and in total | Judges on a shared office network must not get locked out | A strict per-IP limit |
 | Typed mode scores time from word count | Same four checks in both modes, so scores compare | Dropping the time check for typed rounds |
 | Pro Se gets its own AWS account | The free plan's build hours and backend slots are shared across an account, and a separate bill shows our real cost | Sharing an account with other apps |
 | Tests run in GitHub Actions | Free for public repos, and they don't use the free plan's build hours | Running tests in the Amplify build |
