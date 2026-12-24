@@ -35,7 +35,7 @@ A guest can practise up to 5 rounds. Nothing about the guest is kept after 24 ho
 
 ## 2. Your own case
 
-1. **MyCases**, empty the first time: "No cases yet. Start one with your hearing or trial notice nearby." **Start a new case** in the action bar.
+1. **MyCases**, empty the first time: "No cases yet. Start one with your hearing or trial notice nearby." **Start a new case** in the action bar. Like the sample case, it keeps trying for about 45 seconds if the backend is slow to wake.
 2. **NewCase.** The kind of hearing (the LTB's Form T6, or Small Claims Court for the person who sued), a short title, the hearing or trial date, optional details for the first lines, and the consent checkbox. **Create my case** opens the case on its Evidence tab.
 3. **Evidence**, then **AddAFile**: take a photo, choose a photo, or choose a file. Each file becomes the next exhibit number, in the order they were picked, and is read in the background, two at a time. The person can keep adding while earlier files are read. Once a file is read, **View** on its card opens it in a new tab. A file that gave 20 dates, the most we list, says so on its card, because there may be more in it to add by hand.
 4. **TimelineCheck.** Events from the files, in date order, each with its exhibit. **View**, beside the exhibit's sticker at the end of the date's line, opens the file to check the event against. Fix, add, then **Looks right**. A file added later brings back the action bar with its new events marked to check.

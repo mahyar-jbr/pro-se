@@ -1,11 +1,11 @@
-/** Tests for opening the sample case while the backend wakes: it sleeps when nobody uses it, and one wake took 30 seconds. */
+/** What people see while the backend wakes: it sleeps when nobody uses it, and one wake took 30 seconds. */
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
-import { App } from "../App";
-import { MESSAGES, configureApi, ensureGuest } from "../api/client";
-import { createMockFetch } from "../api/mock";
-import { AuthProvider } from "../auth/AuthContext";
-import { createMockAuth } from "../auth/mockAuth";
+import { App } from "./App";
+import { MESSAGES, configureApi, ensureGuest } from "./api/client";
+import { createMockFetch } from "./api/mock";
+import { AuthProvider } from "./auth/AuthContext";
+import { createMockAuth } from "./auth/mockAuth";
 
 type Send = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 
@@ -37,19 +37,31 @@ function wakesAfter(ms: number) {
   });
 }
 
-const openSample = () =>
-  render(
-    <AuthProvider client={createMockAuth()}>
-      <MemoryRouter initialEntries={["/sample"]}>
+async function open(path: string) {
+  const auth = createMockAuth();
+  if (path === "/cases") await auth.signUp("robin@example.test", "warm-home-2026");
+  const page = render(
+    <AuthProvider client={auth}>
+      <MemoryRouter initialEntries={[path]}>
         <App />
       </MemoryRouter>
     </AuthProvider>,
   );
+  await pass(0);
+  return page;
+}
 /** Lets time pass in half seconds, so each screen is drawn before it asks for more. */
 async function pass(seconds: number) {
+  await act(() => vi.advanceTimersByTimeAsync(0));
   for (let ms = 0; ms < seconds * 1000; ms += 500) await act(() => vi.advanceTimersByTimeAsync(500));
 }
 const theCase = () => screen.queryByRole("heading", { level: 1, name: /^No heat/ });
+
+/** The two pages people open first: what each asks for, and what it says while it loads, when it can't and when it has. */
+const PAGES = [
+  { name: "the sample case", path: "/sample", ask: "POST /api/guest", loading: "Opening the sample case", failed: "The sample case didn't open", there: theCase },
+  { name: "My cases", path: "/cases", ask: "GET /api/cases", loading: "Loading your cases", failed: "Your cases didn't load", there: () => screen.queryByText("No cases yet") },
+];
 
 /** What a screen reader says after `line` first appears: only what's added to it. */
 function hear(line: HTMLElement) {
@@ -73,24 +85,24 @@ afterEach(async () => {
   vi.useRealTimers();
 });
 
-it("opens by itself when the backend takes 30 seconds to wake", async () => {
+it.each(PAGES)("$name opens by itself when the backend takes 30 seconds to wake", async ({ path, ask, loading, there }) => {
   wakesAfter(30_000);
-  openSample();
-  const line = screen.getByText("Opening the sample case");
+  await open(path);
+  const line = screen.getByText(loading);
   const heard = hear(line);
   for (let second = 1; second < 30; second++) {
     await pass(1);
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(screen.getByText("Opening the sample case")).toBe(line); // the same line all along
+    expect(screen.getByText(loading)).toBe(line); // the same line all along
   }
   expect(heard).toEqual(["Still working on it."]);
 
   await pass(2);
-  expect(theCase()).toBeTruthy();
-  expect(calls.filter((c) => c === "POST /api/guest")).toHaveLength(3); // one at a time, none after the answer
+  expect(there()).toBeTruthy();
+  expect(calls.filter((c) => c === ask)).toHaveLength(3); // one at a time, none after the answer
 });
 
-it("opens by itself for someone who comes back to it, who has their guest already", async () => {
+it("the sample case opens by itself for someone who comes back to it, who has their guest already", async () => {
   answerWith(awake);
   const guest = ensureGuest();
   await pass(0.5);
@@ -98,7 +110,7 @@ it("opens by itself for someone who comes back to it, who has their guest alread
   calls = [];
 
   wakesAfter(30_000);
-  openSample();
+  await open("/sample");
   await pass(29);
   expect(screen.getByText("Loading your case")).toBeTruthy();
   expect(screen.queryByRole("alert")).toBeNull();
@@ -107,29 +119,29 @@ it("opens by itself for someone who comes back to it, who has their guest alread
   expect(calls.some((c) => c.startsWith("POST"))).toBe(false); // no second guest
 });
 
-it("says so after about 45 seconds, and starts over with Try again", async () => {
+it.each(PAGES)("$name says so after about 45 seconds, and starts over with Try again", async ({ path, loading, failed, there }) => {
   wakesAfter(70_000);
-  openSample();
+  await open(path);
   await pass(45);
   expect(screen.queryByRole("alert")).toBeNull();
   await pass(2);
-  expect(screen.getByRole("alert").textContent).toContain("The sample case didn't open");
+  expect(screen.getByRole("alert").textContent).toContain(failed);
   expect(screen.getByRole("alert").textContent).toContain(MESSAGES.server);
-  expect(screen.getByRole("link", { name: "Go to the start" })).toBeTruthy();
   const asked = calls.length;
   await pass(10);
   expect(calls).toHaveLength(asked); // it has stopped
 
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-  expect(screen.getByText("Opening the sample case")).toBeTruthy();
+  expect(screen.getByText(loading)).toBeTruthy(); // in the error's place, at once
+  expect(screen.queryByRole("alert")).toBeNull();
   await pass(15);
-  expect(theCase()).toBeTruthy();
+  expect(there()).toBeTruthy();
 });
 
 it("opens when a dropped connection comes back, and says so when it doesn't", async () => {
   let offline = true;
   answerWith((input, init) => (offline ? Promise.reject(new TypeError("Failed to fetch")) : awake(input, init)));
-  const first = openSample();
+  const first = await open("/sample");
   await pass(5);
   expect(screen.queryByRole("alert")).toBeNull();
   offline = false;
@@ -139,14 +151,15 @@ it("opens when a dropped connection comes back, and says so when it doesn't", as
 
   localStorage.clear();
   offline = true;
-  openSample();
+  await open("/sample");
   await pass(45);
   expect(screen.getByRole("alert").textContent).toContain(MESSAGES.network);
+  expect(screen.getByRole("link", { name: "Go to the start" })).toBeTruthy();
 });
 
 it("shows a refusal at once, and doesn't ask again", async () => {
   answerWith(async () => refuse(429, "rate_limited", "You've practised a lot today. Come back tomorrow."));
-  openSample();
+  await open("/sample");
   await pass(0.5);
   expect(screen.getByRole("alert").textContent).toContain("You've practised a lot today. Come back tomorrow.");
   await pass(60);
@@ -155,7 +168,7 @@ it("shows a refusal at once, and doesn't ask again", async () => {
 
 it("stops asking when you leave", async () => {
   wakesAfter(600_000);
-  const page = openSample();
+  const page = await open("/sample");
   await pass(11); // between two tries
   page.unmount();
   await pass(60);

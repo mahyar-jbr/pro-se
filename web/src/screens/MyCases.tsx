@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 import { useLocation } from "react-router";
 import { Lock, Plus } from "lucide-react";
 import type { CaseListRes } from "../../../api/contract";
-import { ApiRequestError, MESSAGES, api } from "../api/client";
+import { ApiRequestError, MESSAGES, api, keepTrying } from "../api/client";
 import { Button, ButtonLink } from "../components/Button";
 import { CaseBinder, CaseShelf, EmptyShelf } from "../components/casebits";
 import { AppBar, Masthead } from "../components/frame";
@@ -35,10 +35,12 @@ export function MyCases() {
 
   useEffect(() => {
     const controller = new AbortController();
-    api("GET /cases", { signal: controller.signal })
+    const { signal } = controller;
+    // It keeps trying while the backend wakes, as the sample case does
+    keepTrying(() => api("GET /cases", { signal }), signal)
       .then((data) => setState({ status: "ready", data }))
       .catch((e: unknown) => {
-        if (!controller.signal.aborted)
+        if (!signal.aborted)
           setState({
             status: "error",
             message: e instanceof ApiRequestError ? e.message : MESSAGES.server,
@@ -67,7 +69,13 @@ export function MyCases() {
             kind="error"
             title="Your cases didn't load"
             actions={
-              <Button variant="secondary" onClick={() => setAttempt((n) => n + 1)}>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setState({ status: "loading" });
+                  setAttempt((n) => n + 1);
+                }}
+              >
                 Try again
               </Button>
             }

@@ -185,7 +185,13 @@ export function ScoreScreen() {
               kind="error"
               title="Your score didn't load"
               actions={
-                <Button variant="secondary" onClick={() => setAttempt((n) => n + 1)}>
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    setScore({ status: "loading" });
+                    setAttempt((n) => n + 1);
+                  }}
+                >
                   Try again
                 </Button>
               }
