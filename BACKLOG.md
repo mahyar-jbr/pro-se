@@ -127,7 +127,7 @@ Gate 3 on Jan 10 is the feature freeze. We submit on Jan 14, a day before the de
 
 | State | ID | Task | Owner | Size | Needs | Due | Done when |
 |---|---|---|---|---|---|---|---|
-| ⬜ | SB-90 | 🎨 Final submission visuals | Mahyar | S | SB-89 | Jan 7 | The Builder Center card, the article's cover and section art, and the video's title, hook and end cards show the final cast, faces and screens, and the end card's "Built on" line matches the README. Saved in docs/design/submission/, credited in docs/design/credits.md |
+| 🔨 | SB-90 | 🎨 Final submission visuals | Mahyar | S | SB-89 | Jan 7 | The Builder Center card, the article's cover and section art, the video's end card and its thumbnail share the app's own art and words, and every screen they show is a real one from the live app. Saved in docs/design/submission/, credited in docs/design/credits.md |
 | ⏳ | SB-9 | 📋 Add Kasra to the Builder Center team | Mahyar | S | Kasra shows in team search | Jan 8 | Kasra is listed on our team |
 | ✅ | SB-111 | 🎨 Screenshots retaken on the live app | Mahyar | S | SB-101 | Jan 8 | The README's phone screenshots (rehearsal, Clarity card, hearing pack) and one laptop shot are retaken from the sample case at the Pro Se address, in `docs/screenshots/`, with no real person's data; a picture is taken again after Jan 10 if its screen has changed |
 | ⬜ | SB-92 | 🧭 A person's screen reader pass | Mahyar | S | SB-91 | Jan 10 | Mahyar or a volunteer runs the 10-minute VoiceOver walk on an iPhone (TalkBack too if someone has Android) and replies with step numbers and what was heard; the front end fixes what's found |
