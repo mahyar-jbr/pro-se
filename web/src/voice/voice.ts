@@ -178,7 +178,7 @@ let saysWhenDone: boolean | null = null;
 
 /**
  * Chrome's online speech service works more slowly than people talk. In a long session it falls behind,
- * and what it hasn't got to when the session stops is lost: the last sentence, for 17 of 18 people
+ * and what it hasn't got to when the session stops is lost: the last sentence, for 35 of 36 people
  * reading for 50 seconds (SB-159). So every few seconds a new session takes over, at a pause, while the
  * one before it settles its words. After five seconds it takes a pause of 0.3 seconds, later a shorter
  * one, and after ten none.
