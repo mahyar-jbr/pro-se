@@ -397,6 +397,13 @@ describe('the day is one sentence earlier: "I texted her that morning." (SB-164)
     expect((await play(heat, model({ hears }).deps, says("", more))).asked("told_landlord")).toBe(1);
   });
 
+  it("only takes the day the problem started, as the model hears it or as the answer to that question", async () => {
+    const TOLD = "I texted the property manager that morning. That's Exhibit 1.";
+    expect(await asksOf(`The city inspected on November 24, 2026. ${TOLD}`)).toEqual({ told: 1, exhibit: 0 });
+    const asked = { "t6.applicant.why_filed": "My heat stopped working.", "t6.applicant.started": `On November 3, 2026. ${TOLD}` };
+    expect((await play(heat, model({ hears: { ...hears, "When did the problem start": /^never$/ } }).deps, says("", asked))).asked("told_landlord")).toBe(0);
+  });
+
   it.each([
     ["I texted her that morning.", "I texted her on November 3, 2026."],
     ["That same day I called the office.", "on November 3, 2026 I called the office."],
@@ -405,7 +412,16 @@ describe('the day is one sentence earlier: "I texted her that morning." (SB-164)
     ["I wrote to them on that very night.", "I wrote to them on November 3, 2026."],
     ["That's the day I texted her.", "on November 3, 2026 I texted her."],
     ["Later that day I texted her.", "Later on November 3, 2026 I texted her."],
-  ])("puts the date in: %s", (sentence, dated) => expect(withDayBefore([HEAT, sentence], 1)).toBe(dated));
+  ])("puts the date in: %s", (sentence, dated) => expect(withDayBefore([HEAT, sentence], 1, [0])).toBe(dated));
+
+  it.each([
+    "It was November 3, 2026 when the heat stopped.",
+    "November 3, 2026 was when it stopped.",
+    "It stopped on November 3, 2026, a Tuesday.",
+    "On November 3, 2026 I woke up at 6 in the morning and the heat was off.",
+    "It stopped on November 3, 2026, and it never came on again.",
+    "I've had no heat since November 3, 2026.",
+  ])("takes the date from: %s", (before) => expect(withDayBefore([before, "I texted her that morning."], 1, [0])).toBe("I texted her on November 3, 2026."));
 
   it.each([
     ["I texted her the next day.", HEAT],
@@ -418,10 +434,31 @@ describe('the day is one sentence earlier: "I texted her that morning." (SB-164)
     ["I texted her that morning.", "My heat stopped on November 3 and the next day my son got sick."],
     ["I waited two days and then I texted her that morning.", HEAT],
     ["On the 5th it was still off and I texted her that morning.", HEAT],
-  ])("leaves the words alone: %s (after: %s)", (sentence, before) => expect(withDayBefore([before, sentence], 1)).toBe(sentence));
+    // Dates that aren't one day.
+    ["I emailed her that same day.", "The heating failed during the first week of November 2026."],
+    ["I emailed her that same day.", "The heating failed in early November 2026."],
+    ["I emailed her that same day.", "It went off the week of November 3, 2026."],
+    ["I emailed her that same day.", "It got really cold a few days after November 3, 2026."],
+    ["I emailed her that same day.", "It stopped around November 3, 2026."],
+    ["I emailed her that same day.", "It stopped on November 3 or 4, 2026."],
+    ["I emailed her that same day.", "It stopped on the 3rd or 4th of November 2026."],
+    // Another day starts in between, or "the same day" is a day of its own.
+    ["One really cold morning my son woke up sick, and I texted her that morning.", HEAT],
+    ["The second time it went off, I texted her that morning.", HEAT],
+    ["When it went off for good, I texted her that same day.", HEAT],
+    ["The day the pipes froze, I texted her that morning.", HEAT],
+    ["I put up with it for a while and then I texted her that night.", HEAT],
+    ["I texted her that night.", "My heat stopped on November 3, 2026, came back on, and went off again."],
+    ["I'd moved in on a Friday and I texted her that day.", HEAT],
+    ["I texted her the same day the city came.", HEAT],
+    ["I texted her the same day I got back from my sister's.", HEAT],
+  ])("leaves the words alone: %s (after: %s)", (sentence, before) => expect(withDayBefore([before, sentence], 1, [0])).toBe(sentence));
+
+  it("leaves the words alone when the date is about something else", () =>
+    expect(withDayBefore(["The city inspected on November 24, 2026.", "I texted her that morning."], 1, [])).toBe("I texted her that morning."));
 
   // Long sentences are cut into clauses, so the date can be a few clauses back.
-  const last = (text: string) => { const said = clauses(text); return withDayBefore(said, said.length - 1); };
+  const last = (text: string) => { const said = clauses(text); return withDayBefore(said, said.length - 1, [...said.keys()]); };
   it("reads a sentence whole, though it's cut into clauses", () => {
     const evening = "I sent the manager a text that evening.";
     const dated = "I sent the manager a text on November 3, 2026.";

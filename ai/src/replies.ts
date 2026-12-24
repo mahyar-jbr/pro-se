@@ -159,10 +159,17 @@ async function findAnswered(bank: Bank, facts: CaseFacts, turns: Turn[], r: Role
     log: deps.log,
   });
   const texts = said.map((s) => s.text);
-  const dated = said.map((s, n) => withDayBefore(texts, n, said.findIndex((w) => w.asked === s.asked)));
-  return questions.flatMap((q, i) => {
+  const pointedAt = (i: number) => {
     const at = value.questions.filter((a) => a.question === i + 1 && a.answered).flatMap((a) => a.sentences.map((n) => n - 1));
-    const pointed = [...new Set(at)].filter((n) => texts[n] !== undefined);
+    return [...new Set(at)].filter((n) => texts[n] !== undefined);
+  };
+  // Where they say when the problem started: what the model points at, or their answer to that question itself.
+  const started = bank.items.find((x) => x.id.endsWith(".applicant.started"));
+  const startedAt = said.flatMap((s, n) => (s.asked === started?.text ? [n] : [])).concat(pointedAt(questions.findIndex((q) => q.id === started?.id)));
+  // "I texted her that morning" gives a date when it points back to that day, in the same answer.
+  const dated = said.map((s, n) => withDayBefore(texts, n, startedAt.filter((x) => said[x].asked === s.asked)));
+  return questions.flatMap((q, i) => {
+    const pointed = pointedAt(i);
     if (!holdsAnswer(q.text, pointed.map((n) => dated[n]).join(" "))) return [];
     const instead = bank.items.find((x) => x.insteadOf === q.id);
     const ask = instead && facts.exhibits.length && leavesOutExhibit(texts, pointed, facts.exhibits) ? instead : undefined;
