@@ -6,6 +6,7 @@ import { isAbsolute } from "node:path";
 import { after, before, test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { readCase, replaceTimeline } from "../case-timeline.ts";
+import { untilBlocked } from "./until-blocked.mjs";
 import seed from "../../sample/seed.json" with { type: "json" };
 
 const socket = process.env.SB30_PG_SOCKET;
@@ -562,6 +563,7 @@ test("an event's number counts only its own case, whatever other owners save in 
     await first("begin");
     await first(add, alone.id);
     const refused = assert.rejects(second(add, alone.id), { code: "23505" });
+    await untilBlocked(pool, "Without the lock.");
     await first("commit");
     await refused;
   } finally {
@@ -866,10 +868,7 @@ test("a timeline that arrives while its case's deletion is being saved changes n
     await deleting.query("begin");
     await deleting.query("update public.cases set deletion_requested_at = clock_timestamp() where id = $1", [id]);
     waiting = save("Too late.");
-    const blocked = async () => (await pool.query(`select 1 from pg_stat_activity
-      where wait_event_type = 'Lock' and query like '%replace_case_timeline%'`)).rowCount;
-    for (let i = 0; i < 300 && !(await blocked()); i++) await new Promise((resolve) => setTimeout(resolve, 10));
-    assert.equal(await blocked(), 1);
+    await untilBlocked(pool, "replace_case_timeline");
     await deleting.query("commit");
   } finally {
     deleting.release();

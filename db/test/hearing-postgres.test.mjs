@@ -6,6 +6,7 @@ import { isAbsolute } from "node:path";
 import { after, before, test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { LIMITS } from "../../api/contract.ts";
+import { untilBlocked } from "./until-blocked.mjs";
 
 const socket = process.env.SB31_PG_SOCKET;
 const driver = process.env.SB31_PG_DRIVER;
@@ -164,10 +165,7 @@ test("a case waiting to be deleted opens no round and uses none of the day's rou
       await deleting.query("begin");
       await deleting.query("update public.cases set deletion_requested_at = clock_timestamp() where id = $1", [caseId]);
       waiting = start(owner, caseId);
-      const blocked = async () => (await pool.query(`select 1 from pg_stat_activity
-        where wait_event_type = 'Lock' and query like '%start_hearing_round%'`)).rowCount;
-      for (let i = 0; i < 300 && !(await blocked()); i++) await new Promise((resolve) => setTimeout(resolve, 10));
-      assert.equal(await blocked(), 1);
+      await untilBlocked(pool, "start_hearing_round");
       await deleting.query("commit");
     } finally {
       deleting.release();
