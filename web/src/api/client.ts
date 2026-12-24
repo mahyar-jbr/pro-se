@@ -237,6 +237,30 @@ export async function api<K extends RouteKey>(route: K, options: CallOptions<K>)
   throw new ApiRequestError("server_error", MESSAGES.server, response.status);
 }
 
+/** The backend sleeps when nobody uses it, and has taken 30 seconds to wake. */
+const KEEP_TRYING_MS = 40_000;
+const BETWEEN_TRIES_MS = 2_000;
+
+/**
+ * Makes a call, and quietly makes it again while it fails in a way that can pass: no answer in time,
+ * no connection, or an error on our side. A sleeping backend takes 10 seconds to fail a call, so the
+ * last error stands after about 45 seconds in all. A refusal (a 4xx, such as a daily limit) stands at
+ * once. Only for a call that's safe to repeat. It stops when the screen's signal does.
+ */
+export async function keepTrying<T>(call: () => Promise<T>, signal: AbortSignal): Promise<T> {
+  const until = Date.now() + KEEP_TRYING_MS;
+  for (;;) {
+    try {
+      return await call();
+    } catch (e) {
+      const refused = !(e instanceof ApiRequestError) || (e.status !== null && e.status >= 400 && e.status < 500);
+      if (refused || signal.aborted || Date.now() >= until) throw e;
+    }
+    await new Promise((resolve) => setTimeout(resolve, BETWEEN_TRIES_MS));
+    signal.throwIfAborted();
+  }
+}
+
 /** Uploads a prepared file to the link from POST /evidence/upload-url. */
 export function uploadFile(...args: Parameters<UploadFn>): Promise<void> {
   return config.upload(...args);

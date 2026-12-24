@@ -212,7 +212,7 @@ sequenceDiagram
 ```
 *No keep-alive: the free plan counts every hour the backend is awake. One run a night checks health, the AI and usage, and purges.*
 
-The landing page calls `/health` as it loads, so a sleeping backend is awake by the time someone starts the sample case. As a backup to the nightly purge, `POST /guest` also deletes up to 20 expired cases.
+The landing page calls `/health` as it loads, so a sleeping backend is usually awake by the time someone starts the sample case. When waking takes longer, the sample case keeps trying quietly for about 45 seconds before it shows an error (SB-166). That's safe to repeat: the daily limits count rounds, not guests, and a copy that nobody received is deleted after 24 hours like any other. As a backup to the nightly purge, `POST /guest` also deletes up to 20 expired cases.
 
 ## 5. The practice hearing
 

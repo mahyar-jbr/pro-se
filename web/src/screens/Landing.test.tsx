@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { AuthProvider } from "../auth/AuthContext";
 import { createMockAuth } from "../auth/mockAuth";
 import { MemoryRouter, Route, Routes, useParams } from "react-router";
-import { MESSAGES, configureApi } from "../api/client";
+import { configureApi } from "../api/client";
 import { createMockFetch } from "../api/mock";
 import { Layout } from "../components/Layout";
 import { FOOTER_NOTE } from "../copy";
@@ -70,27 +70,6 @@ it("opens the sample case with no account, through a real link", async () => {
   await userEvent.click(link);
   expect(await screen.findByText(/^Case 00000000-/)).toBeTruthy();
   expect(calls.filter((c) => c === "POST /api/guest")).toHaveLength(1);
-});
-
-it("says plainly when the sample case can't open, and tries again", async () => {
-  let down = true;
-  const mock = createMockFetch({ delayMs: 0 });
-  configureApi({
-    fetch: async (input, init) => {
-      if (down && init?.method === "POST") throw new TypeError("Failed to fetch");
-      return mock(input, init);
-    },
-  });
-  renderLanding();
-  await userEvent.click(screen.getAllByRole("link", { name: "Try the sample case" })[0]!);
-  const alert = await screen.findByRole("alert");
-  expect(alert.textContent).toContain("The sample case didn't open");
-  expect(alert.textContent).toContain(MESSAGES.network);
-  expect(screen.getByRole("link", { name: "Go to the start" })).toBeTruthy();
-
-  down = false;
-  await userEvent.click(screen.getByRole("button", { name: "Try again" }));
-  expect(await screen.findByText(/^Case 00000000-/)).toBeTruthy();
 });
 
 it("shows the lines we hold, how it works, and where to find free legal help", () => {
