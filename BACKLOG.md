@@ -19,7 +19,7 @@ Every open ticket: who owns it, what it needs first, and where it stands. For ph
 
 ## Who waits on whom
 
-SB-134 and SB-136 (one pull request, with a migration) wait for Kasra's review. Nobody else is waiting on anyone.
+SB-134 and SB-136 (one pull request, with a migration): Kasra has checked the fixes. What's left is one test that depends on timing, a check on the preview site, and a release of their own. Nobody else is waiting on anyone.
 
 ## Closing Phase 2 (by Jan 5)
 
