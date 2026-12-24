@@ -399,7 +399,9 @@ describe('the day is one sentence earlier: "I texted her that morning." (SB-164)
     ["The same evening, I emailed them.", "on November 3, 2026, I emailed them."],
     ["Same day I texted him.", "on November 3, 2026 I texted him."],
     ["I wrote to them on that very night.", "I wrote to them on November 3, 2026."],
-  ])("puts the date in: %s", (sentence, dated) => expect(withDayBefore(sentence, HEAT)).toBe(dated));
+    ["That's the day I texted her.", "on November 3, 2026 I texted her."],
+    ["Later that day I texted her.", "Later on November 3, 2026 I texted her."],
+  ])("puts the date in: %s", (sentence, dated) => expect(withDayBefore([HEAT, sentence], 1)).toBe(dated));
 
   it.each([
     ["I texted her the next day.", HEAT],
@@ -408,7 +410,31 @@ describe('the day is one sentence earlier: "I texted her that morning." (SB-164)
     ["I texted her that morning.", "My heat stopped working in November."],
     ["I texted her that morning.", "It stopped on November 3 and came back on December 14."],
     ["On November 5 I texted her that I had no heat that morning.", HEAT],
-  ])("leaves the words alone: %s (after: %s)", (sentence, before) => expect(withDayBefore(sentence, before)).toBe(sentence));
+    ["The next day was worse, so I texted her that morning.", HEAT],
+    ["I texted her that morning.", "My heat stopped on November 3 and the next day my son got sick."],
+    ["I waited two days and then I texted her that morning.", HEAT],
+    ["On the 5th it was still off and I texted her that morning.", HEAT],
+  ])("leaves the words alone: %s (after: %s)", (sentence, before) => expect(withDayBefore([before, sentence], 1)).toBe(sentence));
+
+  // Long sentences are cut into clauses, so the date can be a few clauses back.
+  const last = (text: string) => { const said = clauses(text); return withDayBefore(said, said.length - 1); };
+  it("reads a sentence whole, though it's cut into clauses", () => {
+    const evening = "I sent the manager a text that evening.";
+    const dated = "I sent the manager a text on November 3, 2026.";
+    expect(last(`We had our first really chilly day of the fall on November 3, 2026, and that's when I found out the heat didn't work. ${evening}`)).toBe(dated);
+    expect(last("On November 3, 2026 I noticed the radiator in the bedroom was cold and then I checked the one in the living room and that was cold too. So that same evening I texted him."))
+      .toBe("So on November 3, 2026 I texted him.");
+    expect(last(`It broke on November 3, 2026, it was a Tuesday. ${evening}`)).toBe(dated);
+    // Not the sentence before that one.
+    expect(last(`We had our first really chilly day on November 3, 2026. That's when I found out the heat didn't work. ${evening}`)).toBe(evening);
+  });
+
+  it("takes the nearest date, and in speech without full stops only one that isn't far back", () => {
+    expect(last("the heat stopped on November 3 and I called the office and on November 5 it was still cold in the bedroom and I texted her that morning")).toBe("and I texted her on November 5");
+    expect(last("the heat stopped on November 3 it was so cold in there and we wore our coats in the kitchen and I texted her that morning")).toBe("and I texted her on November 3");
+    const long = "and we wore our coats in the kitchen and we moved the beds and we boiled water for the bath and we borrowed a heater from my sister and it kept blowing the fuse and we ate in the car and I texted her that morning";
+    expect(last(`the heat stopped on November 3 it was so cold in there ${long}`)).toBe("and I texted her that morning");
+  });
 });
 
 describe("code has the last word", () => {

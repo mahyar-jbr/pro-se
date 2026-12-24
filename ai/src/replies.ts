@@ -159,7 +159,7 @@ async function findAnswered(bank: Bank, facts: CaseFacts, turns: Turn[], r: Role
     log: deps.log,
   });
   const texts = said.map((s) => s.text);
-  const dated = said.map((s, n) => (said[n - 1]?.asked === s.asked ? withDayBefore(s.text, texts[n - 1]) : s.text));
+  const dated = said.map((s, n) => withDayBefore(texts, n, said.findIndex((w) => w.asked === s.asked)));
   return questions.flatMap((q, i) => {
     const at = value.questions.filter((a) => a.question === i + 1 && a.answered).flatMap((a) => a.sentences.map((n) => n - 1));
     const pointed = [...new Set(at)].filter((n) => texts[n] !== undefined);

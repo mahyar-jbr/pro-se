@@ -112,15 +112,33 @@ const ROUGH_TIME = new RegExp(
 /** The first sentence that says when without giving a date. */
 export const roughTime = (said: string[]): string | undefined => said.find((s) => ROUGH_TIME.test(s) && !dateCount(s));
 
-const THAT_DAY = /\b(?:on\s+)?(?:that(?:\s+(?:same|very))?|(?:the\s+)?(?:very\s+)?same)\s+(?:day|morning|afternoon|evening|night)\b/i;
+// "that morning", "the same day", "on that very night", "That's the day I texted her".
+const THAT_DAY =
+  /\b(?:on\s+)?(?:that(?:\s+(?:same|very))?|that(?:['’]?s|\s+(?:is|was))\s+the(?:\s+(?:same|very))?|(?:the\s+)?(?:very\s+)?same)\s+(?:day|morning|afternoon|evening|night)\b/i;
+// What can stand between the date and "that morning" without changing the day, and what can't: "two days", "all night".
+const SAME_DAY = new RegExp(`${THAT_DAY.source}|\\ba (?:mon|tues|wednes|thurs|fri|satur|sun)day\\b`, "gi");
+const DAYS_PASS = /\b(?:days|weeks?|weekends?|months?|nights?)\b/i;
+const FULL_STOP = /[.!?]["'”’)]*$/;
+const WORDS_BACK = 40;
 /**
- * "I texted her that morning.", right after "The heat stopped on November 3.", with that date put in: "I texted her on
- * November 3." The sentence before has to give one date, and this one none of its own (SB-164).
+ * said[i] with the day put in where it only points back to it: "I texted her that morning.", right after "The heat
+ * stopped on November 3.", becomes "I texted her on November 3." The nearest date counts, from its own sentence or the
+ * one before (either may be cut into clauses), unless another time comes in between: "The next day...". Speech often has
+ * no full stops, so only so many words back. The answer starts at said[start] (SB-164).
  */
-export function withDayBefore(sentence: string, before: string): string {
-  const [date, another] = dateSpans(before);
-  if (!date || another || dateCount(sentence)) return sentence;
-  return sentence.replace(THAT_DAY, `on ${before.slice(date.start, date.end)}`);
+export function withDayBefore(said: string[], i: number, start = 0): string {
+  const sentence = said[i], day = THAT_DAY.exec(sentence);
+  if (!day || dateCount(sentence)) return sentence;
+  let between = sentence.slice(0, day.index), stops = 0;
+  for (let n = i - 1; n >= start && between.split(/\s+/).length <= WORDS_BACK; n--) {
+    if (FULL_STOP.test(said[n]) && ++stops > 1) break;
+    const [date, another] = dateSpans(said[n]);
+    between = `${said[n].slice(date?.end)} ${between}`;
+    if (!date) continue;
+    const rest = between.replace(SAME_DAY, " ");
+    return another || ROUGH_TIME.test(rest) || DAYS_PASS.test(rest) ? sentence : sentence.replace(THAT_DAY, `on ${said[n].slice(date.start, date.end)}`);
+  }
+  return sentence;
 }
 
 /** The same rule in words, for the prompts that judge an answer. */
@@ -254,7 +272,7 @@ export function hasDate(said: string[], i: number): boolean {
 // Ways of telling someone that leave something to show, by kind.
 const PICTURE = /\b(?:photos?|pictures?|screenshots?)\b/i;
 const IN_WORDS = [
-  /\b(?:text(?:s|ed|ing)?|messag(?:e|es|ed|ing)|sms)\b/i,
+  /\b(?:text(?:s|ed|ing)?|messag(?:e|es|ed|ing)|sms|(?:an?|my|the)\s+whats ?app|whats ?app(?:p?ed))\b/i,
   /\be-?mail(?:s|ed|ing)?\b/i,
   /\b(?:letters?|wrote|written|in writing|notes?|notices?|forms?|work orders?|(?:maintenance|repair|online) requests?)\b/i,
 ];
