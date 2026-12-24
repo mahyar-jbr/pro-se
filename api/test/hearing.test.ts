@@ -106,6 +106,22 @@ describe("Hono hearing routes", () => {
     }] });
   });
 
+  it.each(["LTB_T6", "SMALL_CLAIMS"] as const)("lets the database say why a %s round with nothing checked can't start, from any part of the hearing", async (type) => {
+    const unchecked: CaseRes = { ...snapshot, type, timeline: snapshot.timeline.map((event) => ({ ...event, approved: false })) };
+    const phases = [undefined, "roll_call", "procedure", "applicant_case", "respondent_case", "questions", "closing"] as const;
+    for (const phase of phases) {
+      // Null is a case that's gone or being deleted: the same answer, checked or not (SB-136).
+      for (const [answer, status, code] of [[{ status: "unapproved" }, 400, "invalid_input"], [null, 404, "not_found"]] as const) {
+        const send = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json(unchecked)).mockResolvedValueOnce(Response.json(answer));
+        const response = await createApp({ ...env, fetch: send }).request("/rounds", post({ caseId: id, mode: "typed", phase }),
+          { requestContext: { http: { sourceIp } } });
+        expect(response.status).toBe(status);
+        expect(await response.json()).toMatchObject({ error: { code } });
+        expect(send).toHaveBeenCalledTimes(2);
+      }
+    }
+  });
+
   it.each([
     ["SMALL_CLAIMS", "SC-25-00012345-0000", "This is a Small Claims Court trial. Who is here for the plaintiff?"],
     ["SMALL_CLAIMS", "SC-04-64542-86", "This is a Small Claims Court trial. Who is here for the plaintiff?"],
