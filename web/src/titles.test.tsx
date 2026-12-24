@@ -11,7 +11,7 @@ import { createMockFetch } from "./api/mock";
 import { AuthProvider } from "./auth/AuthContext";
 import { createMockAuth } from "./auth/mockAuth";
 import { HOME_TITLE } from "./components/newPage";
-import { keepDates } from "./lib/dates";
+import { keepTogether } from "./lib/words";
 
 /** Words only the person knows: none of them may reach the tab. */
 const PRIVATE = { title: "Mould at Birch Road", tenantName: "Robin Okafor", landlordName: "Larkspur Holdings", unitAddress: "41 Birch Road, Unit 2B" };
@@ -41,7 +41,7 @@ it("names the landing, the guides and the sample case by their screens", async (
     ["/free-legal-help", "Free legal help", "Free legal help | Pro Se"],
     ["/forgot-password", "Reset your password", "Reset your password | Pro Se"],
     ["/reset-password?token=one-time", "Choose a new password", "Choose a new password | Pro Se"],
-    [`/cases/${id}/timeline`, keepDates(sample.title), "Timeline | Pro Se"],
+    [`/cases/${id}/timeline`, keepTogether(sample.title), "Timeline | Pro Se"],
     [`/cases/${id}/before`, "Before you start", "Before you start | Pro Se"],
     [`/cases/${id}/pack`, "Hearing pack", "Hearing pack | Pro Se"],
     ["/no-such-page", "This page isn't here", "This page isn't here | Pro Se"],

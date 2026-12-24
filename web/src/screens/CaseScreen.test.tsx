@@ -451,7 +451,9 @@ it("keeps what's typed in the sheet when the window crosses the laptop width", a
   }
 });
 
-it("says plainly when the case can't load, and tries again", async () => {
+it("says plainly when your case can't load, and tries again", async () => {
+  configureApi({ getAuthToken: async () => "a-token" });
+  const own = await api("POST /cases", { body: { type: "LTB_T6", title: "No heat", consent: true } });
   let fail = true;
   configureApi({
     fetch: async (input, init) => {
@@ -459,7 +461,7 @@ it("says plainly when the case can't load, and tries again", async () => {
       return mock(input, init);
     },
   });
-  renderCase();
+  renderCase(`/cases/${own.id}`);
   expect((await screen.findByRole("alert")).textContent).toContain("Check your connection");
   fail = false;
   await userEvent.click(screen.getByRole("button", { name: "Try again" }));

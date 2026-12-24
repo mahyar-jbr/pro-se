@@ -112,6 +112,47 @@ const ROUGH_TIME = new RegExp(
 /** The first sentence that says when without giving a date. */
 export const roughTime = (said: string[]): string | undefined => said.find((s) => ROUGH_TIME.test(s) && !dateCount(s));
 
+// "that morning", "the same day", "on that very night", "That's the day I texted her".
+const THAT_DAY =
+  /\b(?:on\s+)?(?:that(?:\s+(?:same|very))?|that(?:['’]?s|\s+(?:is|was))\s+the(?:\s+(?:same|very))?|(?:the\s+)?(?:very\s+)?same)\s+(?:day|morning|afternoon|evening|night)\b/i;
+// "The same day it went off" names a day of its own, "since that day" and "by that day" aren't on it. "The same day I texted her" is.
+const ITS_OWN_DAY =
+  /\b(?:(?:since|from|until|till|before|after)\s+(?:that|the)\s+(?:same\s+|very\s+)?(?:day|morning|afternoon|evening|night)|by\s+(?:that|the)\s+(?:same\s+|very\s+)?day)\b|(?<!\bthat\s+)\bsame\s+(?:day|morning|afternoon|evening|night)\s+(?:that|as|when|it|the|this|my|our|his|her|their)\b|\b(?:i|we)\b.*\bsame\s+(?:day|morning|afternoon|evening|night)\s+(?:i|we)\b/i;
+// Dates that aren't one day: "November 2026", "the week of November 3", "around November 3", "November 3 or 4".
+const ONLY_A_MONTH = new RegExp(`^${MONTH}\\.?\\s+\\d{4}$`, "i");
+const NOT_ON = /\b(?:after|before|between|around|about|maybe|probably|weeks?\s+of|weekend\s+of|\d(?:st|nd|rd|th)?\s+(?:or|to|and))\s+(?:the\s+)?$/i;
+const OR_ANOTHER = /^\s*(?:or|to|and|through|[-–])\s*(?:the\s+)?\d/i;
+// Words that can stand between the date and "that morning" without changing the day, and words that start another one.
+const SAME_DAY = new RegExp(`${THAT_DAY.source}|(?<!\\bon\\s)\\ba (?:mon|tues|wednes|thurs|fri|satur|sun)day\\b`, "gi");
+const ANOTHER_DAY =
+  /\b(?:days?|nights?|weeks?|weekends?|months?|mornings|afternoons|evenings|(?:one|another|every|each|first|last)\s+(?:\S+\s+){0,2}(?:morning|afternoon|evening)|(?:first|second|third|next|last|every|each)\s+time|until|till|(?:(?<!\bthat(?:['’]?s|\s+is|\s+was)\s+)when|once|after|before|as soon as)\s+(?:the|it|this|that|my|our|(?:i|we)\s+(?!got|came|woke|walked|went|left|even))|a while|eventually|(?<!\b(?:not|never|\w+n['’]t|(?:did|do|does|wo)nt)\s+(?:\S+\s+){0,2})again|later(?!\s*$))\b/i;
+const FULL_STOP = /[.!?]["'”’)]*$/;
+const WORDS_BACK = 40;
+/**
+ * said[i] with the day put in where it only points back to it: "I texted her that morning.", right after "The heat
+ * stopped on November 3.", becomes "I texted her on November 3." Only the day the problem started counts, so the date
+ * has to be in one of the sentences that say so (startedAt), one real day, the nearest one, in the same sentence as
+ * "that morning" or the one before, with nothing in between that starts another day. A sentence may be cut into
+ * clauses, and speech often has no full stops, so only so many words back. When in doubt the words stay as they are,
+ * and the question is asked (SB-164).
+ */
+export function withDayBefore(said: string[], i: number, startedAt: number[]): string {
+  const sentence = said[i], day = THAT_DAY.exec(sentence);
+  if (!day || dateCount(sentence) || ITS_OWN_DAY.test(sentence)) return sentence;
+  let between = sentence.slice(0, day.index), stops = 0;
+  for (let n = i - 1; n >= 0 && between.split(/\s+/).length <= WORDS_BACK; n--) {
+    if (FULL_STOP.test(said[n]) && ++stops > 1) break;
+    const [date, another] = dateSpans(said[n]);
+    // "It was November 3 when the heat stopped": that "when" is the date itself.
+    between = `${said[n].slice(date?.end).replace(/^,?\s+(?:(?:was|is)\s+)?when\b/i, "")} ${between}`;
+    if (!date) continue;
+    const on = said[n].slice(date.start, date.end), rest = between.replace(SAME_DAY, " ");
+    const oneDay = !another && !ONLY_A_MONTH.test(on) && !NOT_ON.test(said[n].slice(0, date.start)) && !OR_ANOTHER.test(said[n].slice(date.end));
+    return startedAt.includes(n) && oneDay && !ROUGH_TIME.test(rest) && !ANOTHER_DAY.test(rest) ? sentence.replace(THAT_DAY, `on ${on}`) : sentence;
+  }
+  return sentence;
+}
+
 /** The same rule in words, for the prompts that judge an answer. */
 export const IF_PART_RULE =
   "A part of the question that starts with If needs an answer only when it applies: 'Yes, it is still cold' fully answers 'Is the problem still happening today? If it stopped, on what date?', and so does 'No, it stopped on December 14'.";
@@ -241,12 +282,18 @@ export function hasDate(said: string[], i: number): boolean {
 }
 
 // Ways of telling someone that leave something to show, by kind.
-const IN_WRITING = [
-  /\b(?:text(?:s|ed|ing)?|messag(?:e|es|ed|ing)|sms)\b/i,
+const PICTURE = /\b(?:photos?|pictures?|screenshots?)\b/i;
+const IN_WORDS = [
+  /\b(?:text(?:s|ed|ing)?|messag(?:e|es|ed|ing)|sms|(?:an?|my|the)\s+whats ?app|whats ?app(?:p?ed))\b/i,
   /\be-?mail(?:s|ed|ing)?\b/i,
   /\b(?:letters?|wrote|written|in writing|notes?|notices?|forms?|work orders?|(?:maintenance|repair|online) requests?)\b/i,
-  /\b(?:photos?|pictures?|screenshots?)\b/i,
 ];
+const IN_WRITING = [...IN_WORDS, PICTURE];
+// "I texted them a photo", not "I texted them that morning I took a photo".
+const SENT_A_PICTURE = new RegExp(
+  `\\b(?:sen[dt]|text(?:ed)?|e-?mail(?:ed)?|messaged|gave|showed)\\s+(?:(?!(?:i|we|he|she|they|it)\\b)\\S+\\s+){0,8}?${PICTURE.source}`,
+  "i",
+);
 
 const numbered = (sentence = "") => exhibitNumbers(sentence).length > 0;
 const kindsIn = (sentence: string, kinds: RegExp[]) => kinds.filter((kind) => kind.test(sentence));
@@ -257,16 +304,67 @@ const kindsIn = (sentence: string, kinds: RegExp[]) => kinds.filter((kind) => ki
  * of thing ("The text is Exhibit 1."), but not when the next sentence is about another kind ("I texted
  * them. The photo is Exhibit 3.").
  */
-const givesNumberFor = (said: string[], kind: RegExp, kinds: RegExp[]): boolean =>
+const givesNumberFor = (said: string[], kind: RegExp, kinds: RegExp[], hasNumber = numbered): boolean =>
   said.some((s, i) => {
     const next = said[i + 1] ?? "";
-    return kind.test(s) && (numbered(s) || (numbered(next) && (kind.test(next) || !kindsIn(next, kinds).length)));
+    return kind.test(s) && (hasNumber(s) || (hasNumber(next) && (kind.test(next) || !kindsIn(next, kinds).length)));
   });
 
-/** Whether the sentences at `at` tell of something in writing whose exhibit number the person never gave. */
-export function leavesOutExhibit(said: string[], at: number[]): boolean {
-  const kinds = at.flatMap((i) => kindsIn(said[i] ?? "", IN_WRITING));
-  return kinds.length > 0 && !kinds.some((kind) => givesNumberFor(said, kind, IN_WRITING));
+// Said out loud, the next thing often follows an exhibit with no full stop between them: "that's Exhibit 1 | I took a
+// photo". Not when the words are still about that exhibit: "Exhibit 3 my photo of the oven", "Exhibit 3 I took it in May".
+const STILL_ABOUT_IT =
+  `(?:\\S+\\s+){0,7}?(?:(?:it|that|this|these|those|the|my|our|his|her|their)\\s+(?:(?!(?:i|we|he|she|they|it)\\b)\\S+\\s+){0,2}?` +
+  `(?:${DOCUMENT}|screenshots?)\\b|${DID_IT})`;
+const STARTS_ANEW = new RegExp(
+  `^,?\\s+(?:(?:and\\s+)?exhibits?\\b|(?!${STILL_ABOUT_IT})(?:(?:and|but|so|then|because)\\s+)*` +
+    `(?:i|we|he|she|they|there|my|our|the|nobody|no one|nothing|then|after|(?:(?:on|in|by|around)\\s+)?${MONTH})\\b(?!['’]re\\b))`,
+  "i",
+);
+
+/** One sentence, cut after each exhibit it names when something new starts right there. */
+function cutAfterExhibits(s: string): string[] {
+  const parts: string[] = [];
+  let from = 0;
+  for (const { end } of exhibitSpans(s)) {
+    if (!STARTS_ANEW.test(s.slice(end))) continue;
+    parts.push(s.slice(from, end));
+    from = end;
+  }
+  return [...parts, s.slice(from)];
+}
+
+// Titles of what the person can't have told anyone with, unless the title also names a message: "Photo of the
+// thermostat" and "Reply from the property manager", but not "Photo of my letter".
+const NOT_A_MESSAGE = /\b(?:photos?|pictures?|videos?|bills?|receipts?|invoices?|repl(?:y|ies)|responses?|inspections?|reports?)\b/i;
+const A_MESSAGE = /\b(?:texts?|messages?|sms|e-?mails?|letters?|notes?|forms?|requests?|screenshots?)\b/i;
+
+/** The ways of telling someone in this sentence. Next to a message, a picture is one only when it was sent. */
+const waysOfTelling = (s: string) => [...kindsIn(s, IN_WORDS), ...(SENT_A_PICTURE.test(s) ? [PICTURE] : [])];
+// What the other side wrote isn't how they were told: "they wrote back", "the manager sent me a text".
+const THEY_WROTE = new RegExp(
+  `\\b(?:they|he|she|landlord|manager|management|superintendent|super|office|company|owner|city|inspector)\\s+` +
+    `(?:(?:then|also|just|only|finally|never|even|later|had|have|has)\\s+)*(?:wrote|texted|e-?mailed|messaged|sent|gave|left)\\b` +
+    `(?:\\s+(?:me|us|it|back|a|an|the|his|her|their|another|one|short|texts?|messages?|e-?mails?|letters?|notes?|notices?)\\b)*`,
+  "gi",
+);
+
+/**
+ * Whether the sentences at `at` tell of something in writing whose exhibit number the person never gave. The number of
+ * something else isn't it: "I texted them on November 3. It was 15 degrees inside, Exhibit 3.", a photo (SB-164).
+ */
+export function leavesOutExhibit(said: string[], at: number[], exhibits: { number: number; title: string }[] = []): boolean {
+  const apart = said.flatMap(cutAfterExhibits);
+  const all = at.flatMap((i) => cutAfterExhibits(said[i] ?? "")), mine = all.map((s) => s.replace(THEY_WROTE, " "));
+  const told = mine.some((s) => kindsIn(s, IN_WRITING).length) ? mine : all;
+  // The first time is the one asked about. What they say after an exhibit's number is about something later.
+  const first = told.findIndex((s) => waysOfTelling(s).length > 0);
+  const end = told.findIndex((s, i) => i >= first && numbered(s));
+  const kinds = new Set(first < 0 ? told.flatMap((s) => kindsIn(s, IN_WRITING)) : told.slice(0, end < 0 ? undefined : end + 1).flatMap(waysOfTelling));
+  return kinds.size > 0 && ![...kinds].some((kind) => {
+    const others = exhibits.filter(({ title }) => NOT_A_MESSAGE.test(title) && !A_MESSAGE.test(title) && !(kind === PICTURE && kind.test(title))).map((e) => e.number);
+    const hasNumber = (s = "") => exhibitNumbers(s).some((n) => !others.includes(n));
+    return givesNumberFor(said, kind, IN_WRITING, hasNumber) || givesNumberFor(apart, kind, IN_WRITING, hasNumber);
+  });
 }
 
 // The documents a person can name, by kind. A screenshot can be of a text or a photo.

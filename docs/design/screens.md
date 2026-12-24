@@ -25,7 +25,7 @@ A new screen opens at once, with no slide. Tabs change in place, sheets rise ove
 
 ## 1. First visit, with the sample case
 
-1. **Landing.** The backend is woken as the page loads. The last line above its two buttons says who Pro Se is for. **Try the sample case** reads "Getting the sample case ready…" while a guest token is made, then opens the made-up case of Sam Rivera on its Timeline tab. On a short phone the words are a size smaller and the room gives up some of its height, so **Try the sample case** is in view as the page opens.
+1. **Landing.** The backend is woken as the page loads. The last line above its two buttons says who Pro Se is for. **Try the sample case** says "Opening the sample case" while a guest token is made, and keeps trying for about 45 seconds if the backend is slow to wake, then opens the made-up case of Sam Rivera on its Timeline tab. On a short phone the words are a size smaller and the room gives up some of its height, so **Try the sample case** is in view as the page opens.
 2. **TimelineCheck.** Six events, already read from sample files. The person reads them and taps **Looks right**. On a phone it's in the action bar from the first moment, and what was saved last, or didn't save, shows over it. On a laptop it's above the calendar strip, so a short window shows it beside the events. Then the case opens Rehearse, with **Start a new round**: in the action bar on a phone or a tablet, and under the picture of the hearing room on a laptop or a phone on its side.
 3. **BeforeRound.** Who the person is playing (on the sample case only), about how long a round takes and that it can end early, how it runs, then what the score listens for. **Start round 1**. On a phone the buttons are in the action bar, and a shorter window shows less of the room, so the first two lines stay in view over them. On a laptop the buttons come right after those lines, above the room's picture, so a short window shows them too.
 4. **MicSetup**, the first time on this device. Then the round.
@@ -35,7 +35,7 @@ A guest can practise up to 5 rounds. Nothing about the guest is kept after 24 ho
 
 ## 2. Your own case
 
-1. **MyCases**, empty the first time: "No cases yet. Start one with your hearing or trial notice nearby." **Start a new case** in the action bar.
+1. **MyCases**, empty the first time: "No cases yet. Start one with your hearing or trial notice nearby." **Start a new case** in the action bar. Like the sample case, it keeps trying for about 45 seconds if the backend is slow to wake.
 2. **NewCase.** The kind of hearing (the LTB's Form T6, or Small Claims Court for the person who sued), a short title, the hearing or trial date, optional details for the first lines, and the consent checkbox. **Create my case** opens the case on its Evidence tab.
 3. **Evidence**, then **AddAFile**: take a photo, choose a photo, or choose a file. Each file becomes the next exhibit number, in the order they were picked, and is read in the background, two at a time. The person can keep adding while earlier files are read. Once a file is read, **View** on its card opens it in a new tab. A file that gave 20 dates, the most we list, says so on its card, because there may be more in it to add by hand.
 4. **TimelineCheck.** Events from the files, in date order, each with its exhibit. **View**, beside the exhibit's sticker at the end of the date's line, opens the file to check the event against. Fix, add, then **Looks right**. A file added later brings back the action bar with its new events marked to check.

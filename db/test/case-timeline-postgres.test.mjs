@@ -6,6 +6,7 @@ import { isAbsolute } from "node:path";
 import { after, before, test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { readCase, replaceTimeline } from "../case-timeline.ts";
+import { untilBlocked } from "./until-blocked.mjs";
 import seed from "../../sample/seed.json" with { type: "json" };
 
 const socket = process.env.SB30_PG_SOCKET;
@@ -76,6 +77,21 @@ async function guestCase() {
   return { access, id };
 }
 
+// One day's events, in an order that neither their words nor a random ID would give.
+const sameDay = ["Plum", "Fig", "Apple", "Quince", "Cherry", "Lime", "Damson", "Olive", "Kiwi", "Mango"].map((name) => `Note ${name}.`);
+const older = [1, 2].map(() => ({ id: undefined, access: guestAccess() }));
+
+/** Two timelines from before events had an order of their own (SB-134), with their rows stored in turns. */
+async function savedBeforeTheOrder() {
+  for (const saved of older) {
+    ({ rows: [{ id: saved.id }] } = await pool.query(`insert into public.cases (guest_token_hash, type, title)
+      values ($1, 'LTB_T6', 'Fictional older case') returning id`, [digest(saved.access)]));
+  }
+  for (const what of sameDay) for (const { id } of older) {
+    await pool.query("insert into public.events (case_id, event_date, what, source) values ($1, '2026-11-16', $2, 'user')", [id, what]);
+  }
+}
+
 before(async () => {
   const { rows: [settings] } = await pool.query(`select current_setting('server_version_num') as version,
     current_setting('listen_addresses') as listen, current_setting('server_encoding') as encoding,
@@ -95,7 +111,10 @@ before(async () => {
     grant usage on schema auth to anon, authenticated, service_role, sb30_migration_owner;
   `);
   const files = (await readdir(schemaDir)).filter((file) => /^\d{14}_\w+\.sql$/.test(file)).sort();
-  for (const file of files) await as("sb30_migration_owner", await readFile(new URL(file, schemaDir), "utf8"));
+  for (const file of files) {
+    if (file.endsWith("_keep_event_order_and_refuse_closing_rounds.sql")) await savedBeforeTheOrder();
+    await as("sb30_migration_owner", await readFile(new URL(file, schemaDir), "utf8"));
+  }
   await as("sb30_migration_owner", "insert into private.write_proof (hash) values ($1)", [createHash("sha256").update(proof).digest()]);
   [signedIn] = await as("service_role", `insert into public.cases (user_id, type, title, hearing_date, details, consent_at)
     values ($1, 'LTB_T6', 'Fictional case', '2099-06-01', '{"fileNumber":"SAMPLE","privateKey":"fixture"}', statement_timestamp()) returning id`, [alice.jwt]);
@@ -442,6 +461,125 @@ test("adding evidence suggestions keeps the existing timeline within the approva
   assert.equal(timeline.filter(({ approved }) => approved).length, 199);
 });
 
+test("events on the same day keep the order they were added in, in the case, the round and the pack", async () => {
+  const [{ signedInRoutes }, { createAi }] = await Promise.all([
+    import("../../api/test/fixtures/sb106-native-routes.mjs"), import("../../ai/src/index.ts")]);
+  const subject = "fictional-same-day-owner";
+  const ai = createAi();
+  let heard;
+  const { send, packText } = await signedInRoutes({ rpc, subject, proof,
+    ai: { ...ai, openRound: (facts, options) => { heard = facts.events; return ai.openRound(facts, options); } } });
+  const { id } = await send("POST", "/cases", { type: "LTB_T6", title: "Fictional same day", consent: true, details: {} });
+  const { exhibitId } = await reserveEvidence(subject, id);
+  const what = (events) => events.map((event) => event.what);
+  const save = (events) => send("PUT", `/cases/${id}/timeline`, { events: events.map((event) => ({ source: "user", approved: true, ...event })) });
+  const before = { date: "2026-11-03", what: "Note Before." }, after = { date: "2026-12-14", what: "Note After." };
+  // Every third event names the exhibit, so they come through the join with it.
+  const day = sameDay.map((text, i) => ({ date: "2026-11-16", what: text, ...(i % 3 ? {} : { exhibitNumber: 1 }) }));
+
+  for (const events of [day, day.toReversed()]) {
+    const { timeline } = await save([after, ...events, before]);
+    const expected = [before.what, ...what(events), after.what];
+    assert.deepEqual(what(timeline), expected);
+    const read = (await send("GET", `/cases/${id}`)).timeline;
+    assert.deepEqual(read, timeline);
+    // The browser sends back what it was given.
+    assert.deepEqual(what((await save(read.map(({ id: _, ...event }) => event))).timeline), expected);
+  }
+  const saved = [before.what, ...sameDay.toReversed(), after.what];
+  await send("POST", "/rounds", { caseId: id, mode: "typed" });
+  assert.deepEqual(what(heard), saved);
+  const pack = await packText(id);
+  assert.deepEqual(saved.map((text) => pack.indexOf(text)), saved.map((text) => pack.indexOf(text)).sort((a, b) => a - b));
+  assert(saved.every((text) => pack.includes(text)));
+
+  // A file's suggestions follow what's there, in the file's own order and without its repeats.
+  const lease = randomUUID();
+  assert.equal((await claimEvidence(subject, exhibitId, lease)).status, "ready");
+  const found = ["Note Yew.", "Note Birch.", "Note Yew.", "Note Oak.", "Note Alder."].map((text) => ({ date: "2026-11-16", what: text }));
+  const { read } = await finishEvidence(subject, exhibitId, lease, { title: "Fictional evidence", summary: "Fictional description",
+    maskedText: "", events: [{ date: "2026-12-14", what: "Note Elm." }, ...found] });
+  const added = ["Note Yew.", "Note Birch.", "Note Oak.", "Note Alder."];
+  const ofFile = sameDay.toReversed().filter((_, i, { length }) => (length - 1 - i) % 3 === 0);
+  assert.deepEqual(what(read.events), [...ofFile, ...added, "Note Elm."]);
+  assert.deepEqual(what((await send("GET", `/cases/${id}`)).timeline), [...saved.slice(0, -1), ...added, after.what, "Note Elm."]);
+});
+
+test("the sample case and timelines saved before the change keep their order within a day", async () => {
+  const access = guestAccess();
+  const sample = { ...seed, events: seed.events.map((item) => ({ ...item, date: "2026-11-16" })) };
+  const { sampleCaseId } = await rpc("service_role", "select public.create_sample_guest($1, $2) as result", [digest(access), sample]);
+  assert.deepEqual((await readCase(transport, access, sampleCaseId)).body.timeline.map((item) => item.what), seed.events.map((item) => item.what));
+  for (const { id: olderId, access: olderAccess } of older) {
+    assert.deepEqual((await readCase(transport, olderAccess, olderId)).body.timeline.map((item) => item.what), sameDay);
+    const { rows } = await pool.query("select added_seq from public.events where case_id = $1 order by 1", [olderId]);
+    assert.deepEqual(rows.map((row) => row.added_seq), sameDay.map((_, i) => i + 1));
+  }
+});
+
+test("an event's number counts only its own case, whatever other owners save in between", async () => {
+  const note = (what) => ({ date: "2026-11-16", source: "user", approved: true, what });
+  const save = (subject, id, ...words) => replaceWithProof(subject, { case_id: id, events: words.map(note) }, proof);
+  // What an owner can read for themselves, with their own sign-in.
+  const numbers = async (subject) => (await as("authenticated",
+    "select added_seq, what from public.events order by added_seq", [], subject)).map((row) => `${row.added_seq} ${row.what}`);
+  /** The same steps for each owner, and after each one whatever happens elsewhere. */
+  const steps = async (subject, elsewhere) => {
+    const { id } = await createOwned(subject);
+    const { exhibitId } = await reserveEvidence(subject, id), lease = randomUUID(), seen = [];
+    await claimEvidence(subject, exhibitId, lease);
+    for (const step of [
+      () => save(subject, id, "One.", "Two.", "Three."),
+      () => finishEvidence(subject, exhibitId, lease, { title: "Fictional evidence", summary: "Fictional description",
+        maskedText: "", events: [{ date: "2026-11-16", what: "Four." }, { date: "2026-11-15", what: "Five." }] }),
+      () => assert.rejects(replaceWithProof(subject, { case_id: id, events: [note("Lost."), { ...note("Lost."), exhibitNumber: 9 }] }, proof)),
+      () => save(subject, id, "Six.", "Seven."),
+      () => save(subject, id),
+      () => save(subject, id, "Eight."),
+    ]) {
+      await step();
+      await elsewhere();
+      seen.push(await numbers(subject));
+    }
+    return { id, seen };
+  };
+
+  const alone = await steps("fictional-quiet-owner", async () => {});
+  assert.deepEqual(alone.seen, [["1 One.", "2 Two.", "3 Three."], ["1 One.", "2 Two.", "3 Three.", "4 Five.", "5 Four."],
+    ["1 One.", "2 Two.", "3 Three.", "4 Five.", "5 Four."], ["1 Six.", "2 Seven."], [], ["1 Eight."]]);
+
+  const { id: theirs } = await createOwned("fictional-busy-owner");
+  const amongOthers = await steps("fictional-watched-owner", async () => {
+    await Promise.all([save("fictional-busy-owner", theirs, ...sameDay), guestCase()]);
+  });
+  assert.deepEqual(amongOthers.seen, alone.seen);
+  assert.deepEqual(await numbers("fictional-busy-owner"), sameDay.map((what, i) => `${i + 1} ${what}`));
+
+  // Two writers that skip the case's lock can't give two events the same number.
+  const writers = await Promise.all([pool.connect(), pool.connect()]);
+  try {
+    const [first, second] = writers.map((client) => (sql, ...args) => client.query(sql, args));
+    const add = "insert into public.events (case_id, event_date, what, source) values ($1, '2026-11-16', 'Without the lock.', 'user')";
+    await first("begin");
+    await first(add, alone.id);
+    const refused = assert.rejects(second(add, alone.id), { code: "23505" });
+    await untilBlocked(pool, "Without the lock.");
+    await first("commit");
+    await refused;
+  } finally {
+    writers.forEach((client) => client.release());
+  }
+  assert.deepEqual(await numbers("fictional-quiet-owner"), ["1 Eight.", "2 Without the lock."]);
+
+  // Nobody can choose a number, with or without the API's proof.
+  for (const role of ["authenticated", "service_role"]) {
+    for (const sql of ["update public.events set added_seq = 99 where case_id = $1",
+      "insert into public.events (case_id, event_date, what, source, added_seq) values ($1, '2026-11-16', 'Numbered by hand.', 'user', 99)"]) {
+      await assert.rejects(as(role, `with proven as (select set_config('shadowbox.via_api', 'on', true)) ${sql}`, [alone.id], "fictional-quiet-owner"), { code: "42501" });
+    }
+  }
+});
+
 const beginDelete = (subject, caseId, writeProof = proof) => rpc("authenticated",
   "select public.begin_owned_case_deletion($1, $2) as result", [caseId, writeProof], subject);
 const finishDelete = (subject, caseId, writeProof = proof) => rpc("authenticated",
@@ -688,6 +826,56 @@ test("owner-authorized upload and deletion RPCs persist the intended case fields
   assert.deepEqual(deleting.last_upload_reserved_at, reserved.last_upload_reserved_at);
   assert.equal((await beginDelete(alice.jwt, id)).status, "waiting");
   assert.deepEqual(await deletionState(id), deleting);
+});
+
+test("a case waiting for its files to be deleted starts no round and takes no timeline, just like a deleted one", async () => {
+  const { signedInRoutes } = await import("../../api/test/fixtures/sb106-native-routes.mjs");
+  const subject = "fictional-closing-owner";
+  const { send } = await signedInRoutes({ rpc, subject, proof });
+  const { exhibitNumber: _, ...approved } = event;
+  for (const type of ["LTB_T6", "SMALL_CLAIMS"]) for (const checked of [true, false]) {
+    const { id } = await send("POST", "/cases", { type, title: "Fictional closing case", consent: true, details: {} });
+    const events = [{ ...approved, approved: checked }];
+    const open = (status) => send("POST", "/rounds", { caseId: id, mode: "typed" }, status);
+    const save = (status) => send("PUT", `/cases/${id}/timeline`, { events }, status);
+    const { timeline } = await save(200);
+    const opened = await open(checked ? 200 : 400);
+    if (!checked) assert.equal(opened.error.message, "Check your timeline first.");
+    assert.equal((await reserveEvidence(subject, id)).status, "reserved");
+    await send("DELETE", `/cases/${id}`, undefined, 409);
+    const refused = [await open(404), await save(404)];
+
+    // The case can still be read as it was, and deleting it can be tried again.
+    assert.deepEqual((await send("GET", `/cases/${id}`)).timeline, timeline);
+    await send("DELETE", `/cases/${id}`, undefined, 409);
+
+    // Once the wait is over and the case is gone, the answers are the same.
+    await pool.query("update public.cases set last_upload_reserved_at = statement_timestamp() - interval '7 minutes' where id = $1", [id]);
+    assert.equal((await beginDelete(subject, id)).status, "ready");
+    assert.deepEqual([await open(404), await save(404)], refused);
+    assert.equal(await finishDelete(subject, id), true);
+    assert.deepEqual([await open(404), await save(404)], refused);
+  }
+});
+
+test("a timeline that arrives while its case's deletion is being saved changes nothing", async () => {
+  const subject = "fictional-closing-saver", { id } = await createOwned(subject);
+  const save = (what) => replaceWithProof(subject, { case_id: id, events: [{ date: event.date, source: "user", approved: true, what }] }, proof);
+  assert.equal((await save("Before.")).timeline[0].what, "Before.");
+  const deleting = await pool.connect();
+  let waiting;
+  try {
+    await deleting.query("begin");
+    await deleting.query("update public.cases set deletion_requested_at = clock_timestamp() where id = $1", [id]);
+    waiting = save("Too late.");
+    await untilBlocked(pool, "replace_case_timeline");
+    await deleting.query("commit");
+  } finally {
+    deleting.release();
+  }
+  assert.equal(await waiting, null);
+  const { rows } = await pool.query("select what from public.events where case_id = $1", [id]);
+  assert.deepEqual(rows, [{ what: "Before." }]);
 });
 
 test("the D77 marker clears after commit and rollback on the same connection", async () => {

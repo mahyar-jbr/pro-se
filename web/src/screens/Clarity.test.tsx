@@ -218,7 +218,12 @@ it("offers Try again when the score doesn't load", async () => {
   await endRound();
   expect((await screen.findByRole("alert")).textContent).toContain("Check your connection");
   failScore = false;
+  let release = () => {};
+  holdScore = new Promise((resolve) => (release = resolve));
   await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+  expect(screen.getByText("Checking how clearly you spoke")).toBeTruthy(); // in the error's place, at once
+  expect(screen.queryByRole("alert")).toBeNull();
+  release();
   expect(await screen.findByRole("region", { name: "Clarity" })).toBeTruthy();
 });
 

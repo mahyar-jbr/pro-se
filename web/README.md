@@ -68,6 +68,7 @@ npm run typecheck    # TypeScript, strict
 npm run lint         # ESLint, including the React hooks rules
 npm run build        # production build in web/dist, with the landing page written into index.html
 npm run thumbs       # remakes the sample case's thumbnails; needs pdftoppm and cwebp (brew install poppler webp)
+npm run record       # films the demo video's clips; needs ffmpeg and poppler. See video/README.md
 BASE_URL=https://pro-se.amplify.app npm run smoke   # the live smoke test, against a real site
 ```
 

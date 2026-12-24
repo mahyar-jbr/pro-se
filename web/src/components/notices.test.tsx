@@ -48,7 +48,7 @@ it("says something is done politely, with a drawn check and no alert", () => {
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
-it("names what's loading beside a turning page, and after 10 seconds says it's still working", () => {
+it("names what's loading beside a turning page, and after 10 seconds adds that it's still working", () => {
   vi.useFakeTimers();
   render(<Loading>Loading your case</Loading>);
   const line = screen.getByRole("status");
@@ -57,7 +57,9 @@ it("names what's loading beside a turning page, and after 10 seconds says it's s
   act(() => {
     vi.advanceTimersByTime(10_000);
   });
-  expect(line.textContent).toBe("Loading your case Still working on it.");
+  expect(line.firstChild?.nextSibling?.firstChild?.textContent).toBe("Loading your case");
+  expect(screen.getByText("Still working on it.").parentElement?.closest('[role="status"]')).toBe(line); // its own line
+  expect(line.getAttribute("aria-atomic")).toBe("false"); // so only that line is read out then
 });
 
 it("shows the offline line under the app bar while the device is offline, and clears it when it's back", () => {
