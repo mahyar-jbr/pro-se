@@ -173,8 +173,8 @@ sequenceDiagram
     B->>A: POST /score with roundId
     A->>D: load the transcript and exhibit list
     A->>A: rule checks for dates, exhibit numbers, time
-    A->>N: scorer prompt, transcript, exhibit numbers and titles
-    N-->>A: answers check and highlights (JSON)
+    A->>N: each question with its answer, all at once
+    N-->>A: the first sentence that answers each one (JSON)
     A->>D: save Clarity on the round, add an anonymous metrics row
     A-->>B: Clarity, four checks, highlights, caption
     B->>A: GET /pack/:caseId
@@ -273,7 +273,7 @@ Tap to talk and tap to stop, with no auto-listen. The mic stays off while a repl
 | Adjudicator follow-up | `ai.turn`, only when an answer misses the question or leaves out a date or exhibit number it needs (never one the person already gave) | Case summary, exhibit list, last 6 turns, the question asked | One short follow-up question. After "Let me ask that again", the same question follows in the same words (SB-126) | 0.3 |
 | Already answered (SB-126) | `ai.turn`, after each answer in the user's own side, next to the follow-up check | The questions still to come, each with what answers it (from the question bank), and the user's own sentences so far, numbered | For each question, the sentences that answer it, and whether they do. Code decides | 0 |
 | Other side | `ai.turn`, in the landlord's side and in questions | Role prompt, case summary, exhibit list, last 6 turns, the other side's responses for the phase | Text, response ID | 0.5 |
-| Scorer | `POST /score` | Full transcript, exhibit numbers and titles | Answers check per question, up to 3 highlights | 0 |
+| Scorer | `POST /score`, one call per answer, all at once, with 5 seconds in all | One question and its answer in numbered sentences | The first sentence that answers, or none. Rules do the other checks, and the notes are fixed templates (SB-132) | 0 |
 | Guard (model check) | `ai.turn`, on unclear input and on every model reply | One message and its direction | Allow, flag | 0 |
 | Crisis check, two calls side by side | `ai.turn`, on every message the rules don't decide (SB-140, SB-153) | The question just asked and the message, nothing else from the case | First: what the message means in a few words, then danger, not okay, the case, nerves or none. Second: who is at the person's home, in a few words, then now, before, ordinary, only shown in an exhibit, or none. The words are never logged or kept | 0 |
 
@@ -407,12 +407,14 @@ The guard test set has 130 prompts, 33 of them for Small Claims (SB-104, SB-127,
 
 | Check | Points | How it's measured |
 |---|---|---|
-| Dates | 25 | Share of the user's mentions of time that are real dates. Rules count dates against vague times ("a while ago") and against answers with no date to a question that asks when. Only a sentence ending in "?" can ask when, so "When you mention a document, give its number" doesn't |
-| Exhibits | 25 | Share of references to evidence that name an exhibit number, counted by rules sentence by sentence. An answer about an exhibit the question named counts as named |
-| Answers | 25 | Share of the adjudicator's questions, from roll call on, whose answer starts by answering it: yes 1 (the first sentence answers, after a short opener like "Okay"), partly 0.5 (only part of it, or only in the next sentence), no 0. The model judges this, with rules as the fallback. An answer to "Let me ask that again" is judged against the question asked again. The opening ("why you filed") counts when its first sentence is about the problem the application is for, even told as a story; an opening that never names the problem gets the note "Start your opening with the problem your application is about." The tenant's own questions for the landlord's side and the closing summary aren't judged (SB-93). A question left out because the user had already answered it counts as answered, so saying it all in the opening never scores lower than waiting to be asked (SB-126) |
+| Dates | 25 | Share of the user's mentions of time that are real dates. Rules count dates against vague times ("a while ago") and against answers with no date to a question that asks when. A vague time with its date beside it is fine: "I told them a while ago. It was November 3." Only a sentence ending in "?" can ask when, so "When you mention a document, give its number" doesn't |
+| Exhibits | 25 | Share of references to evidence that name an exhibit number, counted by rules sentence by sentence. The number can come in the next sentence ("I sent a text. That's Exhibit 1.") or wherever else the answer names the same document. An answer about an exhibit the question named counts as named. A document that isn't there ("I don't have any photos"), or that can't be one of the exhibits going by their titles, isn't counted (SB-132) |
+| Answers | 25 | Share of the adjudicator's questions, from roll call on, whose answer starts by answering it: yes 1 (the first sentence answers, even in part, after a short opener like "Okay"), late 0.5 (only a later sentence does), no 0. The model judges each answer on its own and all of them at once, by naming the first sentence that answers (SB-132). Rules settle the plain ones without it, and are the fallback. An answer to "Let me ask that again" is judged against the question asked again. The opening ("why you filed") gets 1 when one of its first two sentences, after any greeting or name, is about the problem the application is for, even told as a story. When the problem comes later (0.5) or never (0), the note is "Start your opening with the problem your application is about.", and in Small Claims "Start your opening with what your claim is about." The tenant's own questions for the landlord's side and the closing summary aren't judged (SB-93). A question left out because the user had already answered it counts as answered, so saying it all in the opening never scores lower than waiting to be asked (SB-126) |
 | Time | 25 | The opening (the first answer in the tenant's side) under 3 minutes and each answer under 60 seconds. Points drop in proportion to the overage. Decided turn by turn: a spoken turn uses how long the mic was open; a typed turn uses its word count at 150 words a minute. A question left out because it was already answered counts as on time |
 
-Up to 3 highlights quote the user and comment only on delivery. Every card shows the caption *How clearly you spoke, not how strong your case is.* No odds, strength, readiness or outcome, ever.
+Up to 3 highlights quote the user and comment only on delivery. A note shows only when the whole answer bears it out, the sentences around it included, so a clear round can have none. An answer that is only an honest "I don't remember" gets no points for that question, and no note. A message the guard stopped (a request for advice, distress) is left out of the score and never quoted (SB-132). Every card shows the caption *How clearly you spoke, not how strong your case is.* No odds, strength, readiness or outcome, ever.
+
+Measured on Dec 22 on the live model, with 186 answers written after the wording was settled, each typed and as speech-to-text writes it, three times: it marks down none of the fair answers (2.3% on the first run, before two fixes that run led to) and gives points to 2.3% of the weak ones. The version before it marked down 19.6% of the fair ones and gave points to 2.3% of the weak ones (SB-132).
 
 ## 7. Data
 
@@ -606,6 +608,7 @@ A direct insert, update or delete from the browser fails, and so does calling a 
 | Target | Value |
 |---|---|
 | Turn: end of speech to start of reply | Under 2.5 s typical (p50), under 5 s at p95. Measured on the live app, Dec 12 to 20: 0.7 s at p50 and 1.9 s at p95 on the server, for the 231 turns that asked Claude. With both crisis questions on every turn (SB-153), in five browser rounds on dev on Dec 23: 0.9 s at p50 and 2.5 s at p95, for 75 turns |
+| The Clarity score | Under 3 s typical (p50). Measured on dev, Dec 22, for 48 scores one at a time: 0.7 s at p50, 0.9 s for the slowest. The model gets 5 s in all, then rules judge what's left |
 | Reading one evidence file | Under 10 s |
 | Cold start | A few seconds while a sleeping backend wakes, hidden by the landing page waking it early; under a second for the API Lambda. Measured Dec 9 to 20: 0.8 s at the median, for the 164 of 2,895 API requests that woke it |
 | Longest request | The API Lambda allows up to 15 minutes; the Data API stops a signed-in user's query after 8 seconds |
@@ -629,8 +632,9 @@ These come from the AI module's own token logs, on Dec 10 unless the row says ot
 | Scoring a round, on average (22 rounds) | about 1,735 | about 223 | about $0.0003 (0.03 cents) |
 | **One round as we practised it, with its score** (all 22 rounds' calls, shared out) | about 8,040 | about 467 | **about 0.11 cents** |
 | A full round of 20 answers that all ask Claude, with its score (upper bound before SB-126) | about 13,750 | about 690 | about 0.19 cents |
-| One full round since the adjudicator listens (SB-126), with its score, before the crisis check: 48 on dev, Dec 22, both case types | about 11,000 | about 575 | about 0.15 cents (0.10 to 0.23) |
-| The costliest round we could play on dev, before the crisis check: 20 answers, each missing the question | about 33,000 | about 1,700 | about 0.5 cents |
+| One full round since the adjudicator listens (SB-126) and each answer is judged on its own (SB-132), with its score, before the crisis check: 48 on dev, Dec 22, both case types | about 12,300 | about 480 | about 0.16 cents (0.10 to 0.25) |
+| Of that, the score | about 2,700 | about 37 | about 0.03 cents |
+| The costliest round we could play on dev, before the crisis check: 20 answers, each missing the question | about 40,600 | about 1,560 | about 0.5 cents |
 | The live guard set in CI on Dec 22: 92 prompts, 3 times each, 240 model calls (with 80 prompts, the day before, it cost 0.8 cents) | about 129,550 | about 5,170 | about $0.017 (1.7 cents) |
 
 | With both crisis questions on every answer (SB-140, SB-153), measured on dev on Dec 22 and 23 | Input tokens | Output tokens | Cost |
