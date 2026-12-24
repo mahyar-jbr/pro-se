@@ -1,18 +1,12 @@
-// What a line asks and what an answer says, read by rules alone: sentences, dates, exhibit
-// numbers, and whether a question still wants a date once it's answered. The hearing and the
-// score share these, so what counts on the score card is never asked for again (SB-127).
+// What a line asks and what an answer says, read by rules alone: sentences, dates, amounts,
+// exhibit numbers, and whether a question still wants a date once it's answered. The hearing and
+// the score share these, so what counts on the score card is never asked for again (SB-127), and
+// a question is left out only when the person's own words hold its answer (SB-126).
+import type { CaseType } from "../../api/contract.ts";
+import { DATE, dateSpans, MONTH } from "../../api/dates.ts";
+import { exhibitSpans } from "../../api/exhibits.ts";
 
-const MONTH =
-  "(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)";
-const DATE_PATTERNS = [
-  new RegExp(`\\b${MONTH}\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?(?:,?\\s+\\d{4})?\\b`, "gi"),
-  new RegExp(`\\b\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?${MONTH}\\b`, "gi"),
-  new RegExp(`\\b${MONTH}\\.?\\s+\\d{4}\\b`, "gi"),
-  /\b\d{4}-\d{2}-\d{2}\b/g,
-  /\b\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\b/g,
-];
-const WHEN_QUESTION = /\b(when|what date|which date|exact date|how long)\b/i;
-const EXHIBIT_NUMBER = /\bexhibit\s*#?\s*(\d+)/gi;
+const WHEN_QUESTION = /\b(when|what date|which date|exact date|what is the date|how long)\b/i;
 
 // A sentence doesn't end after a common abbreviation, so "Nov. 3" and "Ms. Rivera" stay whole.
 const ABBREVIATION = /\b(?:mr|mrs|ms|dr|st|ave|rd|blvd|apt|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)\.$/i;
@@ -27,6 +21,15 @@ export function sentences(text: string): string[] {
   return out;
 }
 
+// Speech-to-text often leaves out the full stops, so a whole answer can come as one long sentence.
+const LONG_SENTENCE = 20;
+const NEXT_CLAUSE = /\s+(?=(?:and|but|so|then|because)\s+(?:then\s+)?(?:i|we|he|she|it|they|there|this|that|my|our|the|nobody|no one|nothing)\b)/i;
+
+/** Sentences, with a long one cut where a new clause starts: "...to december 14 | and i texted the manager". */
+export function clauses(text: string): string[] {
+  return sentences(text).flatMap((s) => (s.split(/\s+/).length > LONG_SENTENCE ? s.split(NEXT_CLAUSE) : [s]));
+}
+
 /**
  * What a line asks: its sentences that end in "?", or the whole line when it asks without one
  * ("Please tell me why you filed"). "When you mention a document, give its number." asks nothing.
@@ -36,16 +39,25 @@ export function questionPart(text: string): string {
   return asks.length ? asks.join(" ") : text;
 }
 
-/** How many real dates a text gives. */
-export function dateCount(text: string): number {
-  // Count each span once, even if two patterns match it.
-  const spans = new Set<string>();
-  for (const re of DATE_PATTERNS) for (const m of text.matchAll(new RegExp(re.source, re.flags))) spans.add(`${m.index}`);
-  return spans.size;
+/** Whether a line asks nothing itself, as in "Let me ask that again. Please answer the question first, then add anything else." */
+export const asksNothing = (line: string): boolean => !sentences(line).some((s) => s.endsWith("?"));
+
+// They didn't hear the question, and the words that go around saying so.
+const SAY_AGAIN =
+  /\b(?:(?:can|could|would|will) you (?:please )?)?(?:repeat(?: (?:that|it|yourself|what you said|(?:the|your|that) (?:last )?(?:question|part)))?|(?:say|ask|read)(?: me)? (?:that|it|(?:the|your|that) question) (?:again|once more|one more time))\b|\bwhat(?: was| is|[’']?s) (?:the|that|your) (?:last )?question\b|\bwhat did you (?:just )?(?:say|ask)(?: me)?\b|\bi (?:didn[’']?t|did not|couldn[’']?t|could not|can[’']?t) (?:hear (?:you|that|the question|what you said)|catch (?:that|the question|what you said))\b|\bcome again\b|^\W*(?:sorry|pardon(?: me)?|what|huh)\W*$/gi;
+const AROUND_IT = /\b(?:sorry|pardon(?: me)?|excuse me|please|again|for me|um+|uh+|oh|ok(?:ay)?|no|yes|yeah|wait|i[’']?m|your honou?r|sir|ma[’']?am|thanks?(?: you)?)\b/gi;
+
+/** Whether a message only asks to hear the question again: "Sorry, can you say that again?" It's no answer to it (SB-133). */
+export function asksAgain(text: string): boolean {
+  const rest = text.replace(SAY_AGAIN, " ");
+  return rest !== text && !/[\p{L}\p{N}]/u.test(rest.replace(AROUND_IT, " "));
 }
 
-/** The exhibit numbers a text names. */
-export const exhibitNumbers = (text: string) => Array.from(text.matchAll(EXHIBIT_NUMBER), (match) => Number(match[1]));
+/** How many real dates a text gives. */
+export const dateCount = (text: string): number => dateSpans(text).length;
+
+/** The exhibit numbers a text names, in digits or in words: "Exhibit 1", "exhibit number two", "Exhibits 3 and 4". */
+export const exhibitNumbers = (text: string): number[] => exhibitSpans(text).map(({ number }) => number);
 
 /** Asked about one exhibit, answered about another: "What is the date on Exhibit 2?", "It's in Exhibit 4." */
 export function namesAnotherExhibit(question: string, answer: string): boolean {
@@ -58,7 +70,14 @@ export function namesAnotherExhibit(question: string, answer: string): boolean {
 const GOES_ON =
   /\b(?:still|ongoing|on-going|continu(?:es|ing|ed)|never|nobody|no one|nothing(?: has|[’']s)? changed|on and off|off and on|comes and goes|not (?:yet|fixed|repaired|resolved|working|stopped)|(?:has|have|is|was|does|did)(?:n[’']?t| not) (?:(?:yet|been|really|even) )*(?:stop|end|fix|repair|resolv|work|chang)\w*)\b/i;
 const ENDED =
-  /\b(?:stopped(?! working)|ended|fixed|repaired|resolved|no longer|not any ?more|(?:works?|working|on|back|fine|okay|ok) (?:now|again)|back on)\b/i;
+  /\b(?:stopped(?! working)|ended|fixed|repaired|resolved|no longer|not any ?more|(?<!\bnot |n[’']t )(?:(?:works?|working|on|back|fine|okay|ok) (?:right )?(?:now|again)|back on))\b/i;
+// Weaker signs that it goes on, for when nothing says it ended: "It's off right now", "It's been off since May 2".
+const SO_FAR = /\bright now\b|\bto this day\b|(?:[’'](?:s|ve)|\bhas|\bhave) (?:been|had)\b.{0,60}?\bsince\b/i;
+// A stretch of time with an end: "from November 3 to December 14", "it lasted until December 14".
+const ENDED_ON = new RegExp(
+  `(?:\\bfrom\\b.{1,40}?\\b(?:to|through)|\\bbetween\\s+${DATE}\\s+and|${DATE}\\s*(?:to|through|-|\\u2013)|\\b(?:until|till))\\s*(?:about\\s+|around\\s+)?${DATE}`,
+  "i",
+);
 const SAYS_YES = /^(?:yes|yeah|yep|yup)\b/i;
 const SAYS_NO = /^(?:no|nope|nah)(?:$|[.,!;]|\s+(?:it|it[’']s|that|the|they|we|not)\b)/i;
 
@@ -67,29 +86,231 @@ function goesOn(answer: string): boolean | undefined {
   const text = answer.trim();
   if (GOES_ON.test(text)) return true;
   const yes = SAYS_YES.test(text);
-  if (ENDED.test(text)) return yes ? undefined : false;
+  if (ENDED.test(text) || ENDED_ON.test(text)) return yes ? undefined : false;
   if (yes) return true;
-  return SAYS_NO.test(text) ? false : undefined;
+  if (SAYS_NO.test(text)) return false;
+  return SO_FAR.test(text) ? true : undefined;
 }
+
+/** "I don't remember the exact date.": an honest answer, with nothing to fix in how it was said. */
+export const doesntKnow = (text: string): boolean =>
+  /\b(?:i|we) (?:(?:really|honestly|just) )?(?:don[’']?t|do not|can[’']?t|cannot|couldn[’']?t) (?:(?:really|quite|exactly) )?(?:know|remember|recall)\b|\b(?:i[’']?m|i am) not (?:(?:really|quite) )?(?:sure|certain)\b|\bno idea\b|\bi(?:[’']?d| would) have to (?:check|look)\b|\bi forg[eo]t\b/i.test(text);
+
+// The words an "I don't know" is made of. Any other word may be part of an answer: "I don't know, maybe the city."
+const EMPTY_WORDS = new Set(
+  "a about all am an and any anymore at can cannot check date dates day do don't dont exact exactly for forget forgot from have head honestly honour i i'd i'm idea is it just know look made make my no not now of off on quite really recall remember right sent so sorry sure take that the them they this time to took top um uh was well when which who with would wrote year your yes can't couldn't certain".split(" "),
+);
+/** An honest "I don't know" and nothing more, so the question stays unanswered whatever a model would say. */
+export const onlyDoesntKnow = (text: string): boolean =>
+  doesntKnow(text) && (text.toLowerCase().replace(/’/g, "'").match(/[\p{L}\p{N}']+/gu) ?? []).every((w) => EMPTY_WORDS.has(w));
+
+// Time words that fall short of a date: "the same day", "in November", "two weeks later", "on the 3rd".
+const ROUGH_TIME = new RegExp(
+  `\\b(?:(?:same|next|following|that) (?:day|night|morning|evening|week|month)|right away|immediately|today|yesterday|(?:days?|weeks?|months?|years?) (?:ago|later|earlier|before|after)|(?:mon|tues|wednes|thurs|fri|satur|sun)day|the \\d{1,2}(?:st|nd|rd|th)|(?:in|since|by|around|early|late|last) (?:${MONTH}|\\d{4}))\\b|^\\W*${MONTH}\\W*$`,
+  "i",
+);
+/** The first sentence that says when without giving a date. */
+export const roughTime = (said: string[]): string | undefined => said.find((s) => ROUGH_TIME.test(s) && !dateCount(s));
 
 /** The same rule in words, for the prompts that judge an answer. */
 export const IF_PART_RULE =
   "A part of the question that starts with If needs an answer only when it applies: 'Yes, it is still cold' fully answers 'Is the problem still happening today? If it stopped, on what date?', and so does 'No, it stopped on December 14'.";
+
+// Questions that any date answers: "it" is whatever the case is about, and an exhibit has one date.
+const ANY_DATE = /^(?:when did it happen|what is the date on exhibit \S+)\?$/i;
 
 /**
  * What a question that asks for a date still wants, going by the answer's own words:
  * - "date": the answer owes one and gives none.
  * - "nothing": the question is fully answered. "Is the problem still happening today? If it
  *   stopped, on what date?" wants a date only when it stopped, so "Yes, it is still cold" is a
- *   full answer, and so is "No, it stopped on December 14".
+ *   full answer, and so is "No, it stopped on December 14". So is any date for "When did it
+ *   happen?" or, unless it's about another exhibit, for "What is the date on Exhibit 2?".
  * - "unknown": the rules can't tell, or the question doesn't ask for a date.
  */
 export function stillWants(question: string, answer: string): "date" | "nothing" | "unknown" {
   const asksWhen = sentences(questionPart(question)).filter((s) => WHEN_QUESTION.test(s));
   if (!asksWhen.length) return "unknown";
   const dated = dateCount(answer) > 0;
-  if (asksWhen.some((s) => !/^if\b/i.test(s))) return dated ? "unknown" : "date";
+  if (asksWhen.some((s) => !/^if\b/i.test(s))) {
+    if (!dated) return "date";
+    return asksWhen.every((s) => ANY_DATE.test(s)) && !namesAnotherExhibit(question, answer) ? "nothing" : "unknown";
+  }
   const going = goesOn(answer);
   if (going === undefined) return "unknown";
   return going || dated ? "nothing" : "date";
+}
+
+/** Whether the words give the date it ended. "It started on March 2 and it's fixed now" has a date, but not that one. */
+function saysWhenItEnded(said: string): boolean {
+  const parts = sentences(said).flatMap((s) => s.split(NEXT_CLAUSE));
+  return ENDED_ON.test(said) || parts.some((part) => ENDED.test(part) && dateCount(part) > 0);
+}
+
+/** What a T6 application is about: something wrong in the unit or the building. */
+const PROBLEM = new RegExp(
+  `\\b(?:${[
+    "heat\\w*|cold|freez\\w*|leak\\w*|water|flood\\w*|mou?ld\\w*|damp|humid\\w*|smell\\w*|odou?rs?|noise|noisy|garbage|sewage",
+    "pests?|mice|mouse|rats?|(?:cock)?roach\\w*|(?:bed ?)?bugs?|ants?",
+    "repairs?|repaired|broken|broke|fix(?:ed)?|maintenance|damage\\w*|crack\\w*|collapsed|fell|blocked|clogged",
+    "ceilings?|roof|walls?|floors?|windows?|doors?|locks?|balcony|stairs?|railings?|elevator",
+    "toilet|sink|shower|tub|bathtub|taps?|faucets?|drains?|plumbing|pipes?|boiler|furnace|radiators?",
+    "stove|oven|fridge|freezer|washer|dryer|appliances?|electric\\w*|wiring|power|lights?|outlets?|smoke (?:alarm|detector)",
+    "unsafe|out of order|stopped working|(?:not|isn[’']?t|wasn[’']?t) working|(?:doesn|didn)[’']?t work|does not work",
+  ].join("|")})\\b`,
+  "i",
+);
+
+// What a Small Claims opening is about: the money, the goods or the deal behind the claim (SB-104).
+const CLAIM_TOPIC =
+  /\b(claim\w*|owe\w*|paid|pay\w*|money|refund\w*|deposit|invoice\w*|bill\w*|loan\w*|lent|contract\w*|agree\w*|quote\w*|work|job|services?|damage\w*|repairs?|goods|property|returned?|cost\w*|dollars?)\b|\$\s?\d/i;
+
+/** What an opening statement must be about, by case type: the problem in the unit, or what the claim is for. */
+export const OPENING_TOPIC: Record<CaseType, RegExp> = { LTB_T6: PROBLEM, SMALL_CLAIMS: CLAIM_TOPIC };
+
+const WHAT_PROBLEM = /\bwhat (?:exactly )?is the problem\b/i;
+const HOW_MUCH = /\bhow much\b/i;
+const AMOUNT = /\$\s?\d|\bdollars?\b/i;
+const GOODS_BACK = /\b(?:back|return(?:ed)?)\b/i;
+const ASKS_FOR_WHAT = /\bwhat are you asking\b/i;
+const A_REQUEST =
+  /\b(?:ask(?:ing|ed)?|want|would like|need|request(?:ing|ed)?|seek(?:ing)?|hop(?:e|ing)|claim(?:ing)?|order|abatement|refund|compensat\w+|(?:money|rent) back)\b|[’']d like\b/i;
+// Says that a request is coming, and not what it is: "I want to explain what happened and what I'm asking for."
+const ANNOUNCES =
+  /\bwhat (?:i|we)(?:[’']m| am|[’']re| are|[’']d)? (?:ask(?:ing|ed)?|want(?:ed)?|need|request(?:ing|ed)?|seek(?:ing)?|like)\b(?!(?: for)?,? (?:is|was)\b)(?: for)?|\b(?:want(?:ed)?|like|need(?:ed)?|hop(?:e|ing)) to (?:explain|tell|say|show|talk|start|begin|describe|go|share|mention|add)\b/gi;
+const MONEY = /\b(?:money|deposits?|payments?|refunds?|cash|loans?|funds)\b/i;
+
+/**
+ * Whether these words can answer the question, going by what it asks for: a date for "when", an
+ * amount for "how much", something wrong in the unit for "What exactly is the problem in the unit?",
+ * a request for "What are you asking the Board to order?", and for "Is the problem still happening
+ * today?", that it goes on or when it stopped. The model says which words answer a question; this
+ * has the last say (SB-126).
+ */
+export function holdsAnswer(question: string, said: string): boolean {
+  if (!said.trim()) return false;
+  const asks = questionPart(question);
+  const asksWhen = sentences(asks).filter((s) => WHEN_QUESTION.test(s));
+  const wants = stillWants(question, said);
+  if (wants === "date") return false;
+  if (asksWhen.length && asksWhen.every((s) => /^if\b/i.test(s))) {
+    if (wants !== "nothing" || (goesOn(said) === false && !saysWhenItEnded(said))) return false;
+  }
+  if (WHAT_PROBLEM.test(asks)) return PROBLEM.test(said);
+  if (ASKS_FOR_WHAT.test(asks)) return A_REQUEST.test(said.replace(ANNOUNCES, " "));
+  if (!HOW_MUCH.test(asks) || AMOUNT.test(said)) return true;
+  // "...or what goods do you want returned?" "I want my bike back." Money wanted back still needs the amount.
+  return /\bgoods\b/i.test(asks) && GOODS_BACK.test(said) && !MONEY.test(said);
+}
+
+const DOCUMENT = "(?:texts?|messages?|emails?|letters?|notes?|notices?|photos?|pictures?|videos?|receipts?|invoices?|bills?|quotes?|estimates?|contracts?|agreements?|leases?|reports?|records?|logs?|lists?|forms?|requests?|statements?|orders?)";
+// "I made it", "Casey sent it": says who made it, and points at the document just named.
+const DID_IT = "\\b(?:(?:made|wrote|took|signed|prepared|printed) (?:it|this|that|these|those|them)|(?:sent|texted|emailed|issued) (?:it|this|that|these|those))\\b";
+// Words that say who made a document: "my invoice", "the city's report", "I texted", "signed by the landlord".
+const MADE_BY = new RegExp(
+  `\\b(?:my|our|his|her|their|your|(?!(?:it|that|there|here|he|she|this|what|who)[’'])\\w+[’']s)\\s+(?:\\w+\\s+){0,2}${DOCUMENT}\\b` +
+    `|\\b(?:i|we|he|she|they|you|the \\w+)\\s+(?:made|wrote|took|sent|signed|texted|emailed|prepared|printed|issued)\\b` +
+    `|\\b(?:made|written|taken|sent|signed|prepared|issued) by\\b|${DID_IT}`,
+  "i",
+);
+const POINTS_BACK = new RegExp(`^(?:and )?(?:(?:that|it|this|these|those)\\b|they(?:[’']re| are| were)\\b)|${DID_IT}`, "i");
+
+/**
+ * Whether the sentences of one answer already say when an exhibit is from, or who made it: in the
+ * sentence that names it, or in the one beside it when a word points there ("I texted them on
+ * November 3. That's Exhibit 1."). One date for two exhibits doesn't settle either, unless they're
+ * named together.
+ */
+export function saysOfExhibit(what: "date" | "maker", exhibit: number, said: string[]): boolean {
+  const gives = (s: string, exhibits = 1) => (what === "maker" ? MADE_BY.test(s) : dateCount(s) >= exhibits);
+  return said.some((s, i) => {
+    const named = exhibitNumbers(s);
+    if (!named.includes(exhibit)) return false;
+    if (gives(s, /\bexhibits\b/i.test(s) ? 1 : named.length)) return true;
+    const [before, after] = [said[i - 1] ?? "", said[i + 1] ?? ""];
+    return (POINTS_BACK.test(s) && !exhibitNumbers(before).length && gives(before)) || (POINTS_BACK.test(after) && !exhibitNumbers(after).length && gives(after));
+  });
+}
+
+const STARTS_WITH_DATE = new RegExp(`^(?:(?:on|in|around|about) )?${DATE}`, "i");
+/** Whether the date of what this sentence tells is given: in it, or beside it when a word points there ("It was November 3."). */
+export function hasDate(said: string[], i: number): boolean {
+  const [before, after] = [said[i - 1] ?? "", said[i + 1] ?? ""];
+  const next = POINTS_BACK.test(after) || STARTS_WITH_DATE.test(after);
+  return dateCount(said[i]) > 0 || (POINTS_BACK.test(said[i]) && dateCount(before) > 0) || (next && dateCount(after) > 0);
+}
+
+// Ways of telling someone that leave something to show, by kind.
+const IN_WRITING = [
+  /\b(?:text(?:s|ed|ing)?|messag(?:e|es|ed|ing)|sms)\b/i,
+  /\be-?mail(?:s|ed|ing)?\b/i,
+  /\b(?:letters?|wrote|written|in writing|notes?|notices?|forms?|work orders?|(?:maintenance|repair|online) requests?)\b/i,
+  /\b(?:photos?|pictures?|screenshots?)\b/i,
+];
+
+const numbered = (sentence = "") => exhibitNumbers(sentence).length > 0;
+const kindsIn = (sentence: string, kinds: RegExp[]) => kinds.filter((kind) => kind.test(sentence));
+
+/**
+ * Whether an answer gives the exhibit number for this kind of thing. The number counts in the same
+ * sentence, in the next one ("I texted them. That's Exhibit 1."), or wherever they name the same kind
+ * of thing ("The text is Exhibit 1."), but not when the next sentence is about another kind ("I texted
+ * them. The photo is Exhibit 3.").
+ */
+const givesNumberFor = (said: string[], kind: RegExp, kinds: RegExp[]): boolean =>
+  said.some((s, i) => {
+    const next = said[i + 1] ?? "";
+    return kind.test(s) && (numbered(s) || (numbered(next) && (kind.test(next) || !kindsIn(next, kinds).length)));
+  });
+
+/** Whether the sentences at `at` tell of something in writing whose exhibit number the person never gave. */
+export function leavesOutExhibit(said: string[], at: number[]): boolean {
+  const kinds = at.flatMap((i) => kindsIn(said[i] ?? "", IN_WRITING));
+  return kinds.length > 0 && !kinds.some((kind) => givesNumberFor(said, kind, IN_WRITING));
+}
+
+// The documents a person can name, by kind. A screenshot can be of a text or a photo.
+const DOCUMENTS = [
+  /\b(?:texts?|messages?|screenshots?)\b/i,
+  /\bemails?\b/i,
+  /\b(?:letters?|notices?|reports?)\b/i,
+  /\b(?:photos?|pictures?|screenshots?|videos?)\b/i,
+  /\b(?:bills?|receipts?|invoices?)\b/i,
+];
+const SOME_DOCUMENT = /\bdocuments?\b/i;
+const ANY_DOCUMENT = "(?:texts?|messages?|screenshots?|emails?|letters?|notices?|reports?|photos?|pictures?|videos?|bills?|receipts?|invoices?|documents?)";
+// Words that name no document: "I called to report it", "I didn't notice", "I left a message".
+const NOT_A_DOCUMENT = new RegExp(
+  `\\b(?:to|i|we|you|they|he|she|not|didn[’']?t|don[’']?t|never)\\s+(?:text|message|email|notice|report|picture|bill|document)\\b|\\b(?:left|leave|leaving)\\s+(?:\\w+\\s+){0,2}messages?\\b|\\bvoice ?messages?\\b`,
+  "gi",
+);
+// A document that isn't there has no number: "without notice", "I don't have any photos", "they never sent a letter".
+const NO_DOCUMENT = new RegExp(
+  `\\b(?:no|without|not|never|\\w+n[’']t|(?:do|did|does|have|has|had|was|were|is|are|could|would|wo|ca)nt)\\s+(?:(?!(?:the|that|this|these|those|my|our|your|his|her|their|but|and|so)\\b)\\w+\\s+){0,4}?${ANY_DOCUMENT}\\b`,
+  "gi",
+);
+/** A word that names a document. */
+export const DOCUMENT_WORD = new RegExp(`\\b${ANY_DOCUMENT}\\b`, "i");
+const THE_DOCUMENT = new RegExp(`\\b(?:the|that|this|these|those|my|our|both)\\s+(?:\\w+\\s+)?${ANY_DOCUMENT}\\b`, "i");
+
+/**
+ * The sentences of one answer that name a document and leave out its exhibit number. The number can
+ * be anywhere `givesNumberFor` finds it, or in the last exhibit named, when the words point back to
+ * it: "Exhibit 3 is from November 12. The photo shows 16 degrees." A document that can't be one of
+ * the exhibits, going by their titles, has no number to leave out.
+ */
+export function withoutNumber(said: string[], titles: string[]): string[] {
+  const theirs = DOCUMENTS.filter((kind) => titles.some((title) => kind.test(title) || !kindsIn(title, DOCUMENTS).length));
+  const names = said.map((s) => (numbered(s) ? s : s.replace(NOT_A_DOCUMENT, " ").replace(NO_DOCUMENT, " ")));
+  const kinds = names.map((s) => kindsIn(s, DOCUMENTS));
+  return said.filter((s, i) => {
+    if (numbered(s)) return false;
+    // "I have three documents." Any number in the answer says which.
+    if (!kinds[i].length) return SOME_DOCUMENT.test(names[i]) && !said.some((x) => numbered(x));
+    if (!kinds[i].some((kind) => theirs.includes(kind))) return false;
+    if (kinds[i].some((kind) => givesNumberFor(names, kind, DOCUMENTS))) return false;
+    const last = names.slice(0, i).findLastIndex((x, j) => numbered(x) || kinds[j].length > 0);
+    const pointsBack = THE_DOCUMENT.test(s) && last >= 0 && numbered(names[last]);
+    return !(pointsBack && (!kinds[last].length || kinds[last].some((kind) => kinds[i].includes(kind))));
+  });
 }

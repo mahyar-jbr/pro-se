@@ -16,5 +16,5 @@
     "allowImportingTsExtensions": true,
     "types": ["vite/client", "vitest/globals", "node"]
   },
-  "include": ["src", "scripts", "smoke", "video", "vite.config.ts", "playwright.config.ts", "../api/contract.ts", "../api/checklist.ts"]
+  "include": ["src", "scripts", "smoke", "video", "vite.config.ts", "playwright.config.ts", "../api/contract.ts", "../api/checklist.ts", "../api/dates.ts", "../api/exhibits.ts"]
 }

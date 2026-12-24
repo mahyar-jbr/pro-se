@@ -20,6 +20,7 @@ import { ApiRequestError, MESSAGES, api, loadGuest } from "../api/client";
 import { useCase } from "../api/useCase";
 import { savedMode } from "../components/BeforeRound";
 import { Button, ButtonLink } from "../components/Button";
+import { usableExhibits } from "../components/casebits";
 import { ClarityCard, ClarityChecks, ClarityNotes, type RevealStage } from "../components/ClarityCard";
 import { ActionBar, AppBar, Masthead } from "../components/frame";
 import { Loading, Notice } from "../components/notices";
@@ -82,6 +83,7 @@ export function ScoreScreen() {
   const firstRound = scored.length >= 2 && first && first.id !== roundId ? (first.clarity ?? null) : null;
   const previous = index > 0 ? (rounds[index - 1]?.clarity ?? null) : null;
   const caseType = caseState.status === "ready" ? caseState.data.type : undefined;
+  const exhibits = caseState.status === "ready" ? usableExhibits(caseState.data.exhibits).map((x) => x.number) : undefined;
   const parts = partsFor(caseType);
   const notReached = ended.endedAt ? parts.slice(parts.findIndex((p) => p.id === ended.endedAt) + 1) : [];
 
@@ -209,7 +211,7 @@ export function ScoreScreen() {
           {ready && <ClarityChecks score={ready} titleId={titleId} />}
           {ready && ready.highlights.length > 0 && (
             <div className="between__later">
-              <ClarityNotes score={ready} round={round} />
+              <ClarityNotes score={ready} round={round} exhibits={exhibits} />
             </div>
           )}
           {notReached.length > 0 && <p className="between__note between__later">Not reached this round: {notReached.map((p) => p.label).join(", ")}.</p>}

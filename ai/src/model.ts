@@ -9,8 +9,11 @@ import { z } from "zod";
 import { modelFor } from "./config.ts";
 import { consoleLogger, type AiJob, type Logger } from "./log.ts";
 
-/** One model call. Tests pass a fake; the API passes `modelConverse()` from provider.ts. */
-export type ConverseFn = (input: ConverseCommandInput, signal?: AbortSignal) => Promise<ConverseCommandOutput>;
+/**
+ * One model call. Tests pass a fake; the API passes `modelConverse()` from provider.ts, counted against
+ * the day's cost cap (api/src/ai-cap.ts), which stops the crisis check last. So the call says which job it's for.
+ */
+export type ConverseFn = (input: ConverseCommandInput, signal?: AbortSignal, about?: { job: AiJob }) => Promise<ConverseCommandOutput>;
 
 export type JsonCallOptions<T> = {
   job: AiJob;
@@ -166,7 +169,7 @@ export async function callModelJson<T>(o: JsonCallOptions<T>): Promise<JsonCallR
     attempts = attempt;
     try {
       o.signal?.throwIfAborted();
-      const res = await o.converse(buildConverseInput(o, attempt > 1), o.signal);
+      const res = await o.converse(buildConverseInput(o, attempt > 1), o.signal, { job: o.job });
       inputTokens += res.usage?.inputTokens ?? 0;
       outputTokens += res.usage?.outputTokens ?? 0;
       const answer = answerIn(res, o);

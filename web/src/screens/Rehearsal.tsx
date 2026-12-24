@@ -3,7 +3,7 @@
  * and the answer dock (voice or typed). The guard's help and crisis cards arrive in the record.
  * A round that ends goes to Between rounds, which scores it.
  */
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type Ref } from "react";
+import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type Ref } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import type { AiSpeaker, NextTurnInfo, Phase, Referral, RoundStepRes, Turn } from "../../../api/contract";
 import { ApiRequestError, MESSAGES, api } from "../api/client";
@@ -862,6 +862,7 @@ export function Rehearsal() {
   const inRound = status === "active" || status === "sending" || status === "paused";
   // The case page and the exhibits sheet leave out a file that couldn't be read until it's replaced
   const exhibits = caseState.status === "ready" ? usableExhibits(caseState.data.exhibits) : [];
+  const exhibitNumbers = caseState.status === "ready" ? exhibits.map((x) => x.number) : undefined;
   const words = wordCount(draft.text);
 
   const firstAdjudicatorKey = items.find((it) => "turn" in it && it.turn.speaker === "adjudicator")?.key;
@@ -1055,6 +1056,7 @@ export function Rehearsal() {
                         status={speakingKey === item.key ? "speaking" : item === yourLine && listening ? "listening" : undefined}
                         fresh={item === yourLine || item === lastUserItem}
                         caseType={caseType}
+                        exhibits={exhibitNumbers}
                       />
                     </div>
                   );
@@ -1286,11 +1288,6 @@ function ReferralCard({ referral, ref, onResume }: { referral: Referral; ref?: R
       </Notice>
     );
   }
-  const call = (link: Referral["links"][number]) => (
-    <ButtonAnchor key={link.url} variant="secondary" full href={link.url} icon={<Phone className="sb-icon" />}>
-      <CrisisNumbers>{link.label}</CrisisNumbers>
-    </ButtonAnchor>
-  );
   return (
     <Notice
       kind="crisis"
@@ -1302,11 +1299,20 @@ function ReferralCard({ referral, ref, onResume }: { referral: Referral; ref?: R
       className={onResume ? "rehearsal__care" : undefined}
       actions={
         <>
-          {referral.links.filter((link) => link.url === "tel:988").map(call)}
-          <ButtonAnchor variant="secondary" full href="sms:988" icon={<MessageSquare className="sb-icon" />}>
-            <CrisisNumbers>Text 9-8-8</CrisisNumbers>
-          </ButtonAnchor>
-          {referral.links.filter((link) => link.url !== "tel:988").map(call)}
+          {/* In the order they come: 9-1-1 is first when the danger is right now. Texting 9-8-8 is the
+              page's own button, right after the call to the same number. */}
+          {referral.links.map((link) => (
+            <Fragment key={link.url}>
+              <ButtonAnchor variant="secondary" full href={link.url} icon={<Phone className="sb-icon" />}>
+                <CrisisNumbers>{link.label}</CrisisNumbers>
+              </ButtonAnchor>
+              {link.url === "tel:988" && (
+                <ButtonAnchor variant="secondary" full href="sms:988" icon={<MessageSquare className="sb-icon" />}>
+                  <CrisisNumbers>Text 9-8-8</CrisisNumbers>
+                </ButtonAnchor>
+              )}
+            </Fragment>
+          ))}
           {onResume && (
             <Button variant="quiet" onClick={onResume}>
               Keep practising

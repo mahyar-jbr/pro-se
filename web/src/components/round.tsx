@@ -433,12 +433,15 @@ export function PhaseTrack(props: { phase: Phase; before?: boolean; caseType?: C
   );
 }
 
+/** A date longer than this, "November 17, 2026", may run on to the next line: "twenty-seventh of november 2026". */
+const ONE_LINE_DATE = 17;
+
 /**
  * The person's own words with their dates and exhibit numbers marked. `fresh` draws the marks as
  * they're heard. A mark keeps the full stop or comma after it on its line.
  */
-export function Marked(props: { text: string; fresh?: boolean }) {
-  const parts = markParts(props.text);
+export function Marked(props: { text: string; fresh?: boolean; exhibits?: readonly number[] }) {
+  const parts = markParts(props.text, props.exhibits);
   const out: ReactNode[] = [];
   for (let i = 0; i < parts.length; i++) {
     const p = parts[i]!;
@@ -446,9 +449,10 @@ export function Marked(props: { text: string; fresh?: boolean }) {
       out.push(p);
       continue;
     }
+    const long = "date" in p && p.date.length > ONE_LINE_DATE;
     const mark =
       "date" in p ? (
-        <mark key={i} className={props.fresh ? "date-mark date-mark--fresh" : "date-mark"}>
+        <mark key={i} className={["date-mark", long && "date-mark--long", props.fresh && "date-mark--fresh"].filter(Boolean).join(" ")}>
           {p.date}
         </mark>
       ) : (
@@ -488,6 +492,8 @@ export function Turn(props: {
   fresh?: boolean;
   /** The kind of hearing, for the nameplate. */
   caseType?: CaseType;
+  /** The numbers of the case's exhibits: any other number they say stays plain. */
+  exhibits?: readonly number[];
 }) {
   const name = speakerName(props.speaker, props.caseType);
   const listening = props.status === "listening";
@@ -517,7 +523,7 @@ export function Turn(props: {
           )}
         </div>
         <p className="sb-turn__text">
-          {props.speaker === "user" ? <Marked text={props.text} fresh={props.fresh} /> : props.text}
+          {props.speaker === "user" ? <Marked text={props.text} fresh={props.fresh} exhibits={props.exhibits} /> : props.text}
           {props.interim && <span className="sb-turn__interim">{(props.text ? " " : "") + props.interim}</span>}
           {listening && <span className="sb-turn__caret" aria-hidden="true" />}
         </p>

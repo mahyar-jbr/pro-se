@@ -74,6 +74,7 @@ Parameters:
 
 Conditions:
   HasBranchArn: !Not [!Equals [!Ref BackendBranchArn, ""]]
+  IsLiveApp: !Equals [!Ref AppName, shadowbox]
 
 Globals:
   Function:
@@ -93,6 +94,8 @@ Resources:
     Properties:
       Handler: lambda.handler
       Timeout: 30
+      # The most requests at once, so a flood can't run up the bill.
+      ReservedConcurrentExecutions: !If [IsLiveApp, 50, 10]
       AutoPublishAlias: live
       # Every deploy publishes a new version, so the alias gets new settings too and a
       # rollback goes back exactly one deploy.
@@ -189,6 +192,13 @@ Resources:
             Status: Enabled
             Prefix: cases/
             ExpirationInDays: 61
+          # What the AI cost on a day, by network, under names scrambled anew every day
+          # (SB-161). S3 deletes a day's file at the midnight UTC after it turns one day old,
+          # so the nightly check still finds yesterday's.
+          - Id: delete-ai-costs-after-a-day
+            Status: Enabled
+            Prefix: usage/ai/
+            ExpirationInDays: 1
           - Id: clean-up-unfinished-uploads
             Status: Enabled
             AbortIncompleteMultipartUpload:

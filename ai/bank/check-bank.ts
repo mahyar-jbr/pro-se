@@ -5,7 +5,7 @@
 import { readFileSync } from "node:fs";
 import type { CaseType, Phase } from "../../api/contract.ts";
 
-type Kind = "question" | "statement" | "position" | "answer" | "followup";
+type Kind = "question" | "statement" | "position" | "answer" | "followup" | "aside";
 type Expects = "opening" | "answer" | "question" | "none";
 type Item = {
   id: string;
@@ -13,6 +13,10 @@ type Item = {
   speaker: "adjudicator" | "other_side";
   kind: Kind;
   expects: Expects;
+  answeredBy?: string;
+  insteadOf?: string;
+  repliesTo?: string;
+  invites?: boolean;
   text: string;
   slots: Record<string, string>;
   fallback?: string;
@@ -35,7 +39,7 @@ const PHASE_ORDER: Record<CaseType, Phase[]> = {
   LTB_T6: PHASES,
   SMALL_CLAIMS: ["roll_call", "procedure", "applicant_case", "questions", "respondent_case", "closing"],
 };
-const KINDS: Kind[] = ["question", "statement", "position", "answer", "followup"];
+const KINDS: Kind[] = ["question", "statement", "position", "answer", "followup", "aside"];
 const EXPECTS: Expects[] = ["opening", "answer", "question", "none"];
 const SEQUENCE_KINDS: Kind[] = ["question", "statement"];
 const PREFIX: Record<CaseType, string> = { LTB_T6: "t6", SMALL_CLAIMS: "sc" };
@@ -73,7 +77,7 @@ for (const item of bank.items) {
   if (item.speaker !== "adjudicator" && item.speaker !== "other_side") fail(`${at}: unknown speaker`);
   if (!EXPECTS.includes(item.expects)) fail(`${at}: unknown expects "${item.expects}"`);
   if (item.kind === "question" && item.expects === "none") fail(`${at}: a question must expect a user turn`);
-  if (["statement", "position", "answer"].includes(item.kind) && item.expects !== "none")
+  if (["statement", "position", "answer", "aside"].includes(item.kind) && item.expects !== "none")
     fail(`${at}: a ${item.kind} must expect "none"`);
   if (!(item.source in bank.sources)) fail(`${at}: source "${item.source}" isn't in sources`);
 
@@ -99,7 +103,7 @@ for (const item of bank.items) {
 
 // The hearing runs in order: every phase has lines, the user's side opens, the user gets
 // to question the other side, and the round ends on a closing line that expects nothing.
-const sequence = bank.items.filter((i) => SEQUENCE_KINDS.includes(i.kind));
+const sequence = bank.items.filter((i) => SEQUENCE_KINDS.includes(i.kind) && !i.insteadOf);
 const order = PHASE_ORDER[bank.caseType] ?? PHASES;
 const phaseOrder = sequence.map((i) => order.indexOf(i.phase as Phase));
 if (phaseOrder.some((p, i) => i > 0 && p < phaseOrder[i - 1]))
@@ -115,6 +119,45 @@ if (!last || last.phase !== "closing" || last.expects !== "none")
   fail("the last line must be a closing line that expects nothing, so the round ends");
 for (const kind of ["position", "answer", "followup"] as Kind[])
   if (!bank.items.some((i) => i.kind === kind)) fail(`the bank needs at least one ${kind}`);
+
+// SB-126: what the adjudicator can leave out. Only their own questions in the user's side, never the
+// opening. A line asked instead of one of those is a question in the same place, and the bank has one
+// line that says some questions are already answered.
+const isAskedInUsersSide = (i?: Item) =>
+  i?.kind === "question" && i.phase === "applicant_case" && i.speaker === "adjudicator" && i.expects === "answer";
+for (const item of bank.items) {
+  if (item.answeredBy !== undefined && !(item.answeredBy.trim() && !item.insteadOf && isAskedInUsersSide(item)))
+    fail(`${item.id}: only the adjudicator's questions in the user's side can be left out (answeredBy)`);
+  if (item.insteadOf === undefined) continue;
+  const replaced = bank.items.find((i) => i.id === item.insteadOf);
+  if (!isAskedInUsersSide(item) || !replaced?.answeredBy) fail(`${item.id}: insteadOf must name a question that can be left out`);
+  if (bank.items.some((i) => i !== item && i.insteadOf === item.insteadOf)) fail(`${item.id}: another line is already asked instead of ${item.insteadOf}`);
+}
+const asides = bank.items.filter((i) => i.kind === "aside" && !i.repliesTo);
+if (asides.some((i) => i.speaker !== "adjudicator" || i.phase !== "applicant_case")) fail("an aside is the adjudicator's, in the user's side");
+if (asides.length !== (bank.items.some((i) => i.answeredBy) ? 1 : 0)) fail("a bank with questions that can be left out needs exactly one aside");
+
+// SB-133: "Do you have any questions before we start?" has one line for when they do, in the same part.
+for (const item of bank.items) {
+  if (item.repliesTo === undefined) continue;
+  const to = bank.items.find((i) => i.id === item.repliesTo);
+  if (item.kind !== "aside" || item.speaker !== "adjudicator" || to?.kind !== "question" || to.speaker !== "adjudicator" || to.phase !== item.phase)
+    fail(`${item.id}: repliesTo must name the adjudicator's question it follows, in the same part`);
+}
+const asksIfTheyHaveOne = (i: Item) => i.expects === "question" || (i.phase === "procedure" && i.expects === "answer");
+for (const item of sequence)
+  if (item.phase === "procedure" && item.expects === "answer" && bank.items.filter((i) => i.repliesTo === item.id).length !== 1)
+    fail(`${item.id}: needs exactly one line for when they do have a question (repliesTo)`);
+
+// Someone invited to speak may just say "Yes.", and there's one line for that: "Go ahead."
+for (const item of bank.items) {
+  if (item.invites !== undefined && !(item.invites === true && item.kind === "question" && item.speaker === "adjudicator"))
+    fail(`${item.id}: only the adjudicator's questions can invite the person to speak (invites)`);
+  if (item.kind === "question" && asksIfTheyHaveOne(item) && !item.invites) fail(`${item.id}: asks if they have a question, so it needs invites`);
+}
+const goAhead = bank.items.filter((i) => i.id.endsWith(".followup.go_ahead"));
+if (goAhead.length !== 1 || goAhead[0].speaker !== "adjudicator" || goAhead[0].text.includes("?"))
+  fail("the bank needs exactly one go_ahead followup, the adjudicator's, that asks nothing itself");
 
 if (problems.length) {
   console.error(`${file}: ${problems.length} problem(s)\n- ${problems.join("\n- ")}`);

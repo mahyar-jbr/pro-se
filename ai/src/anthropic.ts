@@ -95,19 +95,36 @@ export function toConverseOutput(msg: Anthropic.Message, toolName?: string, pars
   };
 }
 
-/** HTTP statuses that mean the API can't serve us now: rate or spend limit, overload, bad key, no access, billing. */
+/** HTTP statuses that mean the API can't serve us now: rate or monthly limit, overload, bad key, no access, billing. */
 const STOP_STATUSES = new Set([401, 402, 403, 429, 529]);
 
 /**
+ * A spend limit we set ourselves comes back as a 400, the status of a bad request, and so does an
+ * empty credit balance (SB-157). The docs give no error code for the limit, only how its message
+ * starts, so the message has to tell them from a request the API couldn't read. If the wording ever
+ * changes, each job makes two refused calls before it falls back, and the nightly check (check.ts)
+ * still emails us.
+ */
+function moneyStop(err: InstanceType<typeof Anthropic.APIError>): string | undefined {
+  if (err.status !== 400) return undefined;
+  const said = err.apiMessage ?? "";
+  if (/^you have reached your specified\b.*\busage limits\b/i.test(said)) return "own_spend_limit";
+  if (/^your credit balance is too low\b/i.test(said)) return "credits_used_up";
+  return undefined;
+}
+
+/**
  * The SDK's error with a stable name for the log line (class names don't survive
- * minifying): the API's error type, such as rate_limit_error, or the connection failure.
+ * minifying): the API's error code or type, such as rate_limit_error, or the connection failure.
  * Errors that mean the API can't serve us become a ServiceStopError, which pauses calls.
  */
 export function namedError(err: unknown): unknown {
   if (err instanceof Anthropic.APIConnectionTimeoutError) return Object.assign(new Error("timeout"), { name: "timeout" });
   if (err instanceof Anthropic.APIConnectionError) return Object.assign(new Error("connection"), { name: "connection_error" });
   if (err instanceof Anthropic.APIError) {
-    const name = err.type ?? `http_${err.status ?? "unknown"}`;
+    const money = moneyStop(err);
+    if (money) return new ServiceStopError(money, String(err.status));
+    const name = err.errorCode ?? err.type ?? `http_${err.status ?? "unknown"}`;
     if (err.status !== undefined && STOP_STATUSES.has(err.status)) return new ServiceStopError(name, String(err.status));
     return Object.assign(new Error(String(err.status)), { name });
   }
@@ -157,7 +174,8 @@ export function anthropicConverse(getClient: () => Promise<MessagesClient> = def
       }
       return toConverseOutput(await client.create(params, signal));
     } catch (err) {
-      throw namedError(err);
+      // Our own time limit: the signal says why, and the SDK's error for it has no type.
+      throw signal?.aborted ? signal.reason : namedError(err);
     }
   };
 }

@@ -26,6 +26,15 @@
   margin-right: -1px;
 }
 
+/* A date said in words can be longer than a phone's line, so it may run on to the next: one stroke a line. It has no
+   slant, because a clip shows only the first line of what it cuts, so it stops short of the comma or full stop after it */
+.date-mark--long {
+  padding-right: 3px;
+  margin-right: 0;
+  white-space: normal;
+  clip-path: none;
+}
+
 /* An exhibit the person named by number: a white sticker with a printed double rule */
 .exhibit-tab {
   display: inline;

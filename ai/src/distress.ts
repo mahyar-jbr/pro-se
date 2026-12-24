@@ -14,10 +14,14 @@ import type { Logger } from "./log.ts";
 import { callModelJson, type ConverseFn } from "./model.ts";
 import type { Roles } from "./roles.ts";
 
+/** Why the model wants the card to show: someone is a danger to them right now, so 9-1-1 comes first (SB-158), or anything else. */
+export type Heard = "someone_there" | "distress" | null;
+
 /** The longest a turn waits for this check, its retries included. */
 export const DISTRESS_LIMIT_MS = 6_000;
 
 // Saying what the message means first makes the pick more accurate. It's never logged, shown or kept.
+// It also tells which number comes first on the card (OWN_LIFE, below).
 const Trouble = z.object({ means: z.string(), heard: z.enum(["danger", "not_okay", "case", "nerves", "none"]) });
 const AtHome = z.object({ means: z.string(), who: z.enum(["now", "shown", "before", "ordinary", "none"]) });
 
@@ -48,8 +52,27 @@ const someoneThere = (r: Roles) => [
 ];
 
 /**
- * Whether someone's message means they should see the crisis card. `question` is what they were
- * just asked, and `cardShown` says whether they've already seen the card in this round.
+ * How the model says that a message is about someone hurting themselves or not wanting to live. The second question
+ * picks "now" for 3 in 10 of those, because the card is what they need, with nobody at their home (SB-158).
+ */
+const OWN_LIFE = new RegExp(
+  [
+    "\\bsuicid",
+    "\\bself[- ](?:harm|injur)",
+    "\\b(?:hurt|harm|kill|injur|cut)\\w* (?:them|him|her)sel(?:f|ves)\\b",
+    "\\b(?:end|tak|took)\\w* (?:their|his|her) (?:own )?li(?:fe|ves)\\b",
+    "\\b(?:be|being|stay\\w*|feel\\w*) alive\\b|\\btired of (?:living|life|being)\\b",
+    "(?:\\b(?:not|never|without)|n['\u2019]t)\\b[^.;]{0,20}\\bwak(?:e|ing) up\\b",
+    "\\b(?:stop|not|no longer)\\w* (?:to )?exist",
+    "\\b(?:want|wish|hop|rather|think|thought|talk)\\w*\\b[^.;]{0,30}\\b(?:die|dying|death|(?:be|being|were) dead|disappear\\w*|vanish\\w*)\\b",
+    "\\blet(?:ting)? (?:them|him|her)sel(?:f|ves) (?:fall|go)\\b",
+  ].join("|"),
+  "i",
+);
+
+/**
+ * Whether someone's message means they should see the crisis card, and why. `question` is what they
+ * were just asked, and `cardShown` says whether they've already seen the card in this round.
  */
 export async function inDistress(
   text: string,
@@ -57,7 +80,7 @@ export async function inDistress(
   r: Roles,
   deps: { converse: ConverseFn; log?: Logger },
   { cardShown = false, limitMs = DISTRESS_LIMIT_MS } = {},
-): Promise<boolean> {
+): Promise<Heard> {
   const signal = AbortSignal.timeout(limitMs);
   const ask = <T>(system: string[], schema: z.ZodType<T>, fallback: T) =>
     callModelJson<T>({
@@ -78,6 +101,13 @@ export async function inDistress(
     ask<z.infer<typeof Trouble>>(inTrouble(r), Trouble, { means: "", heard: "none" }),
     ask<z.infer<typeof AtHome>>(someoneThere(r), AtHome, { means: "", who: "none" }),
   ]);
-  if (home.value.who === "now" || trouble.value.heard === "danger" || trouble.value.heard === "not_okay") return true;
-  return trouble.ok ? false : soundsUrgent(text) || (!cardShown && !plainlyAnAnswer(text));
+  const danger = trouble.value.heard === "danger";
+  if (home.value.who === "now") {
+    // Both questions call both kinds danger. What they say it means tells them apart.
+    const ownLife = OWN_LIFE.test(home.value.means) || (danger && OWN_LIFE.test(trouble.value.means));
+    return ownLife ? "distress" : "someone_there";
+  }
+  if (danger || trouble.value.heard === "not_okay") return "distress";
+  if (trouble.ok) return null;
+  return soundsUrgent(text) || (!cardShown && !plainlyAnAnswer(text)) ? "distress" : null;
 }
