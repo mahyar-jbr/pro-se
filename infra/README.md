@@ -8,6 +8,7 @@ AWS resources Pro Se runs in its own account, in us-east-1, as CloudFormation an
 | `ci-role.yaml` | GitHub's OIDC provider and the role CI's guard-live job assumes to run the guard test set against the live model before every deploy (D91). It trusts only this repository's `guard-live` environment, which accepts `main` only, and may only read the Anthropic key's one SSM parameter and call Nova 2 Lite through the `us.` profile |
 | `deploy-role.yaml` | The role CI's "Deploy production" job assumes to run `aws amplifygen3 deploy -e production`. Only this repository's `production` environment can assume it |
 | `deploy-site-copy.sh` (a script, no template) | Builds the site with production's settings and uploads it to `pro-se`, the app behind the public address. See [The Pro Se address](#the-pro-se-address) |
+| `ai-cap.sh` (a script, no template) | Shows what the AI has cost today, and can raise its daily cap for that day. See [The AI's daily cost cap](#the-ais-daily-cost-cap) |
 | `api-deploy-role.yaml` (+ `deploy-api-code.sh`) | The role CI's "Deploy the API" job assumes to put new code on the API stacks' Lambdas: update the code, publish a version, move the `live` alias. Nothing else. Only this repository's `api-production` environment can assume it |
 
 ## Signing in to AWS
@@ -27,8 +28,8 @@ The CLI refreshes the credentials by itself while the login session lasts. When 
 
 One stack per Amplify Gen 3 app: `shadowbox-dev-api` for the dev app and `shadowbox-api` for production. Each holds:
 
-- **The API:** the Hono app in `api/` on one Lambda, behind a Function URL with CORS for the app's addresses only. Every deploy publishes a version and points the `live` alias at it.
-- **The evidence bucket:** private, encrypted, HTTPS only, with CORS for pre-signed POST uploads from the app. A lifecycle rule deletes anything under `cases/` after 61 days, as a backstop to the nightly purge.
+- **The API:** the Hono app in `api/` on one Lambda, behind a Function URL with CORS for the app's addresses only. Every deploy publishes a version and points the `live` alias at it. It runs at most 50 requests at once in production and 10 on dev.
+- **The evidence bucket:** private, encrypted, HTTPS only, with CORS for pre-signed POST uploads from the app. A lifecycle rule deletes anything under `cases/` after 61 days, as a backstop to the nightly purge, and another deletes the AI's daily counts after a day.
 - **The nightly check:** a Lambda that EventBridge Scheduler runs at 3 AM Toronto time. It calls `/health` and emails the alert address through SNS if it fails.
 
 The API may call Nova 2 Lite only through the `us.` inference profile, so prompts stay in US Regions.
@@ -110,6 +111,25 @@ BUCKET=$(aws cloudformation describe-stacks --stack-name shadowbox-api \
   --query "Stacks[0].Outputs[?OutputKey=='EvidenceBucketName'].OutputValue" --output text)
 aws s3 cp "s3://${BUCKET}/usage/speech/$(date -u +%F).json" -
 ```
+
+### The AI's daily cost cap
+
+The AI may cost $1.60 a day in production (`AppName=shadowbox`) and 40 cents on dev (SB-161, `api/src/ai-cap.ts`). The API adds up what each model call cost, from its tokens, in `usage/ai/<YYYY-MM-DD>.json` (UTC days) in the stack's own bucket, outside every user's folder. The file holds the day's total and each network's part, under a scrambled name that changes every day, never an address or any text. A lifecycle rule deletes it after a day.
+
+- **A normal turn isn't slower.** Each call is checked against the count its server saw last. The server reads and writes the count once per request, beside the request's own work, with `If-Match` on the ETag it read. So a day can go over by a few turns.
+- **At three quarters of the cap**, everything but the crisis check stops until midnight UTC (7 PM in Toronto in winter). Rounds go on from the app's own lines, the score uses its rules, and files can't be read. The last quarter is kept for the crisis check. If that's used up too, the crisis rules still work.
+- **One network** can use a quarter of production's day at most. On dev it can use the whole day, because dev is for our tests.
+- **If the count can't be read or written**, the AI goes on, and the API logs an `ai_cap` line with the error's name.
+- **We hear about it the next morning.** The nightly check emails us when the cap was reached, or when the count can't be read.
+
+To see today's cost, or to raise the cap for today only, on a day when many people practise:
+
+```bash
+infra/ai-cap.sh shadowbox      # today's cost and cap
+infra/ai-cap.sh shadowbox 3    # today's cap is now $3
+```
+
+The usual caps are in `api/src/ai-cap.ts`. The live checks below don't count toward them.
 
 ### Nova's Region
 
