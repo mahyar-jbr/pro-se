@@ -12,6 +12,7 @@ The Pro Se API: one Hono app that serves every route in `contract.ts`. In AWS it
 | `src/ai-cap.ts` | The AI's daily cost cap (SB-161): adds up what each model call cost in `usage/ai/<YYYY-MM-DD>.json` in the stack's bucket, beside the request's own work, and stops the AI past $1.60 a day in production or 40 cents on dev, the crisis check last |
 | `src/ai-check.ts` | `POST /ai-check`: whether the AI answers (SB-157), and whether its daily cap was reached (SB-161). Only the nightly check calls it, with the stack's secret in `X-Purge-Secret`, as for `/purge` |
 | `src/nightly.ts` | The nightly check: calls `/health`, asks the live app's AI and whether its daily cap was reached, purges expired cases and reads the free plan's usage, and emails an alert through SNS if something's wrong |
+| `src/awake.ts` | Keeps the live app awake on weekdays during judging (SB-169): the nightly Lambda's second job calls `/health` every 3 minutes in the plan's hours, and stops before the month's backend hours reach 75 of 100 |
 | `src/dev.ts` | The local server, on http://127.0.0.1:8787, with optional [scripted routes](stubs/README.md) |
 | `scripts/bundle.ts` | Bundles both handlers, with the AI module and the contract, into `dist/` for `sam deploy` |
 | `test/` | Unit tests and local HTTP integration tests |

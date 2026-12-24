@@ -376,6 +376,20 @@ Resources:
             Name: !Sub ${AppName}-nightly
             ScheduleExpression: cron(0 3 * * ? *)
             ScheduleExpressionTimezone: America/Toronto
+        # Keeps the live app awake on weekdays during judging (SB-169). api/src/awake.ts holds
+        # the exact days and hours, and stops the calls before the month's backend hours run
+        # out. The dates end it, so there is nothing to switch off. Dev has it switched off.
+        Awake:
+          Type: ScheduleV2
+          Properties:
+            Name: !Sub ${AppName}-awake
+            State: !If [IsLiveApp, ENABLED, DISABLED]
+            ScheduleExpression: cron(0/3 8-20 ? 1-2 MON-FRI 2027)
+            ScheduleExpressionTimezone: America/Toronto
+            Input: '{"job":"awake"}'
+            # A run that couldn't start isn't worth repeating: the next one is 3 minutes away.
+            RetryPolicy:
+              MaximumRetryAttempts: 0
 
 Outputs:
   ApiUrl:
