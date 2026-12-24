@@ -253,6 +253,10 @@ describe("the exhibit number is what's missing", () => {
     const left = (text: string, at = 0) => leavesOutExhibit(sentences(text), [at]);
     expect(left("On November 3 I texted the property manager.")).toBe(true);
     expect(left("I put in a maintenance request on November 3.")).toBe(true);
+    expect(left("I sent the manager a WhatsApp on November 3.")).toBe(true);
+    expect(left("I WhatsApped the manager on November 3.")).toBe(true);
+    expect(left("I WhatsApped the manager on November 3. That's Exhibit 1.")).toBe(false);
+    expect(left("I called the manager on WhatsApp on November 3.")).toBe(false);
     expect(left("On November 3 I texted the property manager, that is Exhibit 1.")).toBe(false);
     expect(left("I texted them on November 3. That's Exhibit 1.")).toBe(false);
     expect(left("I texted them on November 3. It got colder. The text is Exhibit 1.")).toBe(false);
@@ -425,6 +429,8 @@ describe('the day is one sentence earlier: "I texted her that morning." (SB-164)
     expect(last("On November 3, 2026 I noticed the radiator in the bedroom was cold and then I checked the one in the living room and that was cold too. So that same evening I texted him."))
       .toBe("So on November 3, 2026 I texted him.");
     expect(last(`It broke on November 3, 2026, it was a Tuesday. ${evening}`)).toBe(dated);
+    expect(last("The radiators went cold on November 3, 2026, and I had to work that same day and pick up my kids from school across town, so I sent the manager a text that evening."))
+      .toBe("so I sent the manager a text on November 3, 2026.");
     // Not the sentence before that one.
     expect(last(`We had our first really chilly day on November 3, 2026. That's when I found out the heat didn't work. ${evening}`)).toBe(evening);
   });
