@@ -103,7 +103,7 @@ SB-134 and SB-136 (one pull request, with a migration): Kasra has checked the fi
 | ✅ | SB-162 | 🤖 Guest limits count a whole home network | Mahyar | S | none | Jan 6 | A day's guest rounds are counted per network, so one home can't use up the day for every other guest; tests cover both kinds of address |
 | ⬜ | SB-163 | 🤖 A figure of speech before the start opens no crisis card | Mahyar | S | SB-133 | Jan 8 | When the crisis check has read a message before the start and heard nothing, the step that sorts the message no longer opens the card by itself; if the crisis check fails, that step still can; no hint on our lists is newly missed |
 | ✅ | SB-164 | 🤖 The adjudicator doesn't ask for what you've just said | Mahyar | S | SB-126 | Jan 5 | After a spoken opening with no full stops, an exhibit you named isn't asked for again; "I texted the property manager that morning" answers when you told the landlord, if the day is in the sentence before; an exhibit you named for something else still gets its question; checked on our 64 saved rounds, with no question wrongly left out |
-| ⬜ | SB-165 | 🎨 Two small things from the live walk | Mahyar | S | none | Jan 6 | On the hearing pack's cover, "Unit 4" stays on one line; at night on a phone, the space under the crisis card is the same colour as the page; no new words; checked at phone and laptop size, by day and by night |
+| ✅ | SB-165 | 🎨 Two small things from the live walk | Mahyar | S | none | Jan 6 | On the hearing pack's cover, "Unit 4" stays on one line; at night on a phone, the space under the crisis card is the same colour as the page; no new words; checked at phone and laptop size, by day and by night |
 
 ## Next: freeze and submission (Jan 4 to 14)
 

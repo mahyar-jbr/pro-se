@@ -102,23 +102,17 @@
   margin-inline: max(var(--space-4), env(safe-area-inset-left));
 }
 
-/* While the care card is up, the record (and a laptop's case page) rests under opaque paper, kept
-   in place for Keep practising. Nothing is faded, so nothing reads at low contrast. */
+/* What's placed inside the record scrolls with it */
 .round__record {
   position: relative;
 }
 
-.round__record--held::after,
-.sb-casepage--held::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 5; /* over everything on the page, the exhibit stickers (4) too */
-  background: var(--paper);
-}
-
-.sb-casepage--held {
-  position: relative;
+/* While the care card is up, the record is out of sight, and so is all that a laptop's case page
+   holds. Both keep their place for Keep practising. Nothing is faded, so nothing reads at low
+   contrast, and the page keeps one colour, day and night. */
+.round__record--held,
+.sb-casepage--held > * {
+  visibility: hidden;
 }
 
 /* The care card: the only thing at full strength, right under the dark room */
@@ -309,6 +303,12 @@
     padding: var(--space-5);
     -webkit-mask-image: linear-gradient(to bottom, transparent, #000 var(--space-5));
     mask-image: linear-gradient(to bottom, transparent, #000 var(--space-5));
+  }
+
+  /* The care card stands alone, with no lines above it to fade, so its whole edge shows */
+  .round__page:has(> .rehearsal__care) {
+    -webkit-mask-image: none;
+    mask-image: none;
   }
 
   .round__page .sb-transcript {

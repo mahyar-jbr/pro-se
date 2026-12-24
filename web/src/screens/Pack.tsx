@@ -18,6 +18,7 @@ import { ApiRequestError, MESSAGES, api, loadGuest } from "../api/client";
 import { useCase } from "../api/useCase";
 import { FOOTER_NOTE, PRODUCT_NAME, legalHelpFor } from "../copy";
 import { byDay, formatDay, mediumDay } from "../lib/dates";
+import { keepTogether } from "../lib/words";
 import { Button } from "../components/Button";
 import { Stub, usableExhibits } from "../components/casebits";
 import { ActionBar, AppBar, Masthead } from "../components/frame";
@@ -202,7 +203,7 @@ export function Pack() {
   const cover = (
     <>
       <p className="pack-page__k">{PRODUCT_NAME} hearing pack</p>
-      <h2 className="pack-page__title">{c.title}</h2>
+      <h2 className="pack-page__title">{keepTogether(c.title)}</h2>
       {c.hearingDate && <Stub date={c.hearingDate} />}
       {facts.length > 0 && (
         <dl className="pack-page__facts">
