@@ -2,7 +2,7 @@
 
 Every open ticket: who owns it, what it needs first, and where it stands. For phases and gates, see [ROADMAP.md](ROADMAP.md). For how the parts fit together, see [ARCHITECTURE.md](ARCHITECTURE.md).
 
-> **Now:** Phase 3, Small Claims and polish (Dec 17 to Jan 3). **Phases 1 and 2 are built and live:** 91 tickets from Dec 7 to 17. Their rows are in [the backlog as of Dec 17](https://github.com/mahyar-jbr/pro-se/blob/4236c9070984838d80f2e236daeeb8dcc30d47e6/BACKLOG.md). **Live since then:** replacing a failed file in place, the hearing pack PDF, the night theme, the Pro Se address, a daily check of the live app, Small Claims (SB-104 to SB-106), a week early, and on Dec 23 shorter rounds that listen better, a fairer score, a crisis check on every message and better file reading (SB-126 to SB-161). **New on Dec 24:** events on the same day keep their order (SB-134, SB-136), the adjudicator doesn't ask for what you've just said (SB-164), the sample case opens even when the app wakes slowly (SB-166, SB-167) and sooner on a phone (SB-168), every fixed line plays at once (SB-171), and the app will stay awake on weekdays during judging (SB-169). [A written rule](ai/README.md#what-stops-a-release) says what stops a release. **Next:** eight small fixes from our own walks, in one January release (SB-172 to SB-179). Then the visuals, the freeze on Jan 10, the video and the article. **One check is left for Gate 2 and Small Claims** (SB-60, SB-107): a signed-in round on production, due Jan 5. **Testers are optional,** and no gate depends on tester numbers. **On track.**
+> **Now:** Phase 3, Small Claims and polish (Dec 17 to Jan 3). **Phases 1 and 2 are built and live:** 91 tickets from Dec 7 to 17. Their rows are in [the backlog as of Dec 17](https://github.com/mahyar-jbr/pro-se/blob/4236c9070984838d80f2e236daeeb8dcc30d47e6/BACKLOG.md). **Live since then:** replacing a failed file in place, the hearing pack PDF, the night theme, the Pro Se address, a daily check of the live app, Small Claims (SB-104 to SB-106), a week early, and on Dec 23 shorter rounds that listen better, a fairer score, a crisis check on every message and better file reading (SB-126 to SB-161). **New on Dec 24:** events on the same day keep their order (SB-134, SB-136), the adjudicator doesn't ask for what you've just said (SB-164), the sample case opens even when the app wakes slowly (SB-166, SB-167) and sooner on a phone (SB-168), every fixed line plays at once (SB-171), and the app will stay awake on weekdays during judging (SB-169). [A written rule](ai/README.md#what-stops-a-release) says what stops a release. **Next:** ten small fixes from our own walks and reviews, in one January release (SB-172 to SB-181). Then the visuals, the freeze on Jan 10, the video and the article. **One check is left for Gate 2 and Small Claims** (SB-60, SB-107): a signed-in round on production, due Jan 5. **Testers are optional,** and no gate depends on tester numbers. **On track.**
 
 **State:** ⬜ To do · 🔨 Doing · 👀 In review · ✅ Done · ⏳ Waiting · 🚫 Blocked · ✂️ Dropped
 **Size:** S = a few hours · M = about a day · L = two days or more
@@ -40,11 +40,11 @@ Nobody is waiting on anyone. SB-60 and SB-107 need one signed-in round on produc
 |---|---|---|---|
 | 🧭 Coordination | Mahyar | 1 | 0 of 1 |
 | ☁️ Hosting | Mahyar | 4 | 4 of 4 |
-| 🤖 AI | Mahyar | 26 | 22 of 26 |
-| 🎨 Front end | Mahyar | 33 | 29 of 33 |
+| 🤖 AI | Mahyar | 27 | 22 of 27 |
+| 🎨 Front end | Mahyar | 34 | 29 of 34 |
 | 🗄️ Backend and data | Kasra | 3 | 3 of 3 |
 | 📣 Testers and writing | Kasra | 1 | 0 of 1 |
-| **Total** | | **68** | **58 of 68** |
+| **Total** | | **70** | **58 of 70** |
 
 | State | ID | Task | Owner | Size | Needs | Due | Done when |
 |---|---|---|---|---|---|---|---|
@@ -117,6 +117,8 @@ Nobody is waiting on anyone. SB-60 and SB-107 need one signed-in round on produc
 | 🔨 | SB-177 | 🎨 The sample case says what Sam is asking for | Mahyar | S | none | Jan 8 | Before the round it says who you're playing and what you're asking for, in words Mahyar approves |
 | ⬜ | SB-178 | 🤖 A question before the start gets a real answer | Mahyar | M | none | Jan 8 | The most common questions about how the round runs each get their own short answer, in words Mahyar approves; anything else gets today's line; requests for advice are still refused; no hint on our lists is newly missed |
 | ⬜ | SB-179 | 🤖 A round that ends early gets no points for what wasn't said | Mahyar | S | none | Jan 8 | When a round ends before the person's own side is over, dates and exhibits that never came up give 0 points, not 25; a full round scores exactly as before, checked on our 64 saved rounds; nobody gets those zeros right after the crisis card; the line "Not reached this round" moves up to the score, so it explains the zeros (with SB-174); no new words |
+| ⬜ | SB-180 | 🤖 Starting a round is safe to repeat | Mahyar | S | none | Jan 8 | Starting again on the same case within about two minutes, with nothing said yet, gives the same round back, so a slow start never leaves an empty one in the list; when the sign-in keys come back empty, nobody is told to sign in, and the next request works once the keys are back; both cases are tests; Kasra rechecks |
+| ⬜ | SB-181 | 🎨 A round starts even when the app wakes slowly | Mahyar | S | SB-180 | Jan 8 | The screen before a round wakes the app as it opens; a start that takes 30 seconds opens one round by itself, for guests and signed-in people; a limit still shows at once; no new words |
 
 ## Next: freeze and submission (Jan 4 to 14)
 
