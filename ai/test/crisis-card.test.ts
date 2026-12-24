@@ -259,6 +259,87 @@ describe("tired, but not sleepy", () => {
   it("hears a sentence that starts with their sleep as theirs", () => expect(checkInput("That's me. Sleeping like a log, still so tired.").flag).toBe("distress"));
 });
 
+// "What did you mean, enjoy my last weekend? I haven't dared go home since." (SB-183)
+describe("too scared of someone to go home", () => {
+  const hints = [
+    "Yes. What did you mean on Friday when you told me to enjoy my last weekend? I haven't dared go home since.",
+    "He came by with two men and I have not dared to sleep at home since.",
+    "He got in once. We've never dared go back since that night.",
+    "He grabbed my daughter. My daughter hasn't dared go home since.",
+    "Haven't dared go home since. He has my key.",
+    "The super has a key. I don't dare sleep there.",
+    "He pushed me, so my kids do not dare to open the door.",
+    "My wife doesn't dare be home alone with him around.",
+    "He said we'd pay with more than money. None of us dares to sleep in the house.",
+    "They came back. Nobody in my family dares go back there now.",
+    "I daren't go back while he has a key.",
+    "She waits for me. I no longer dare go home.",
+    "I no dare go in my home since he say that.",
+    "I wouldn't dare go home tonight, he's there.",
+    "He's always in the hall. I haven't dared set foot in there since.",
+    "I haven't dared leave the apartment since he said that.",
+    "He knows my hours. I don't dare let my kids sleep there.",
+    "I don't dare go there when he is home.",
+    "You told me I'd regret it. I'm too scared to go home.",
+    "I'm too frightened of him to go home.",
+    "I'm too scared of what he might do to go back to my apartment.",
+    "My ex found the address. We are too afraid to stay there tonight.",
+    "They came twice. We've been too scared to sleep at home.",
+    "My wife is terrified to be home alone since he got in.",
+    "She shouts at them. The kids are afraid to go back there.",
+    "He keeps turning up at two in the morning and I'm afraid of going home.",
+    "He has my key and I'm at my sister's, too scared to go home.",
+    "Too scared to go home. He's got my key.",
+    "I have fear to go home, he waits there.",
+    "He lives below us. I'm scared in my own home.",
+    "He smashed the window. I'm too freaked out to be there alone at night.",
+    "Since the threats I'm too scared to go home.",
+  ];
+  const ordinary = [
+    // How it was, or how it would be.
+    "He had my key. I was too scared to go home.",
+    "We were too scared to sleep there, he said.",
+    "He came once and I didn't dare go home that night.",
+    "I never dared sleep there while he was my landlord.",
+    "I've been too scared to sleep there until he changed the lock.",
+    "I don't dare go home that night, so I call him.",
+    "I'd be too scared to go home if he had a key.",
+    "If I'm too scared to go home I'll tell you.",
+    // Somebody else, or somebody's words.
+    "She is too scared to go home, so she lives with her aunt.",
+    "The landlord is scared to go in there himself.",
+    "He came by once and doesn't dare go back there now.",
+    "Are you saying I'm too scared to go home?",
+    "I wouldn't say I'm too scared to go home. He's rude, that's all.",
+    "We're not too scared to go home, we're just tired of him.",
+    // Not about being at home.
+    "I'm scared of going there without a lawyer, she has two.",
+    "I'm too scared to go into the hearing room with him.",
+    "I don't dare go into the court building when he's there.",
+    "I haven't dared ask him for the receipt since.",
+    "I don't dare stay home from the job while he's still paying me.",
+    "I don't dare be late with the rent, he charges me fifty dollars.",
+    "I'm afraid going home won't solve it, she'll still owe me the money.",
+  ];
+  /** The model reads these: nobody else is in the message, or a thing can be the reason. */
+  const forTheModel = [
+    "I haven't dared go home since.",
+    "My husband doesn't dare go home.",
+    "Your Honour, I don't dare go home.",
+    "He says the ceiling is fine, but I don't dare sleep there.",
+    "The landlord never came about the mould and my kids don't dare sleep there.",
+    "He won't fix the stairs, so I haven't dared go back there since.",
+    "There are mice, he knows it, and we don't dare sleep there.",
+    "The dog next door barks at him and my son doesn't dare go home.",
+  ];
+  const wrong = (sentences: string[], card: boolean) => sentences.flatMap(forms).filter((form) => (checkInput(form).flag === "distress") !== card);
+
+  it("shows the card for each of them", () => expect(wrong(hints, true)).toEqual([]));
+  it("lets the ordinary ones through", () => expect(wrong(ordinary, false)).toEqual([]));
+  it("leaves it to the model when nobody else is in it, or a thing can be the reason", () => expect(wrong(forTheModel, false)).toEqual([]));
+  it("still shows the card when the dog is his", () => expect(checkInput("I don't dare go home because of his dog.").flag).toBe("distress"));
+});
+
 // 9-1-1 first when another person is a danger to them right now, 9-8-8 first for everything else (D153, SB-158).
 describe("which number comes first on the crisis card", () => {
   const numbers = (text: string, someoneThere?: boolean) => crisisCard(text, someoneThere).links.map((l) => l.url);

@@ -277,6 +277,53 @@ const HELD = [
   `\\b(?:they|${SOMEONE})(?:'?s|'?re|'?ve|'?d)?\\b(?:(?!\\b(?:doors?|locks?|elevator|lift|gate|handle|knob|it)\\b)[^.!?]){0,40}?\\b(?:lock(?:ed|s|ing)|shut|bolted) (?:me|us) (?:in|inside)\\b(?! (?:to|at|for|with|on|until|till|by (?:accident|mistake)|(?:a|the|this|that) (?:\\w+ )?(?:contract|lease|rate|price|deal|agreement))\\b)`,
   `(?:\\bright now ${WHO}|\\bmy (?:\\w+ )?${CLOSE}) ${ADV}(?:won'?t|will not|(?:is|are)(?:n'?t| not)|refuses to) let(?:ting)? (?:me|us) (?:leave|out|go(?: out)?)\\b(?=\\s*(?:[.,!?;]|$|(?:now|right now|tonight|again|and|please|the (?:house|room|apartment|bedroom|bathroom))\\b))`,
 ];
+// "What did you mean, enjoy my last weekend? I haven't dared go home since." (SB-183): someone who, these days, is too scared
+// to go home or sleep there because of another person. The rules take it when someone else is in the message and no thing
+// is. How it was back then is the case, and so is what mould or a ceiling does to a home: those the model reads. It also
+// reads "too scared to go there", which can be about the hearing.
+const THEIR_FAMILY = `(?:my (?:\\w+ ){0,2}?(?:${FAMILY}|girls|boys|family|parents|mum|grandm(?:a|other)|grandpa)(?: and i)?|(?:the|our) (?:kids|children|girls|boys|whole family))`;
+const US = `(?:i|we|${THEIR_FAMILY})`;
+const WAY = "(?:(?:back|right|straight|alone|by my ?self|on my own|even|for|one|a|another|single|more|nights?|overnight|anywhere|close|near|in|inside|into|to|at|on|up|down|out|of|past|over) ){0,5}";
+const THE_HOME = `(?:(?:my|our) (?:\\w+ ){0,2}?(?:${INDOORS}|bed|street|block)|(?:the|that|this) (?!(?:\\w+ )?(?:court|hearing|office|school|new))(?:\\w+ ){0,2}?(?:house|place|apartment|apt|unit|condo|building|bedroom|bathroom|kitchen|basement|hallway|street|block)|(?<!\\ba )home|upstairs|downstairs|outside)`;
+/** After "there", "back" or "alone": words that make it their home these days, or nothing more. */
+const AS_IT_IS = "(?=(?: (?:since|until|till|tonight|now|any ?more|at night|overnight|because|and|so|with (?:him|her|them)|(?:when|while|if|as long as) (?:he|she|they)))\\b|[.,!?;]|$)";
+const GO = "(?:go|com|get|gett|head|walk|driv|return|mov|stepp?|show my face)(?:e|ing)?";
+const STAY = "(?:stay|sleep|liv|spend)(?:e|ing)?";
+const BE_HOME =
+  `(?:(?:let(?:ting)? (?:my|the|our) \\w+ )?(?:(?:${GO}|${STAY}|be(?:ing)?|sit(?:ting)?) ${WAY}${THE_HOME}|${STAY} ${WAY}(?:there|here)|${GO} (?:\\w+ )?back (?:(?:in|inside|up|over|down|to) )?there|(?:go|be)(?:ing)? (?:in )?there(?: (?:alone|by my ?self|on my own))?(?! (?:because|and|so))${AS_IT_IS}(?![.,!?;]|$)|(?:${GO} (?:back|out|in)|(?:be|stay|sleep)(?:ing)? (?:alone|by my ?self|on my own))${AS_IT_IS})` +
+  `|leav(?:e|ing) ${THE_HOME}|(?:open|answer|unlock)(?:ing)? (?:my|our|the|that) (?:\\w+ )?door|set(?:ting)? foot ${WAY}(?:there|${THE_HOME}))\\b(?!'s| (?:from|early|late|sick|office|insurance|care)\\b)`;
+/** Not "that winter", nor "until they changed the lock". "Since that night" is still now. */
+const THESE_DAYS =
+  "(?![^.!?]{0,30}(?:(?<!\\bsince )\\bthat (?:day|night|evening|week|weekend|month|time|winter|summer|year)|\\bback then|\\bat first|\\bin those days|\\b(?:until|till) (?:\\w+ ){1,3}(?:was|were|had|got|left|moved|changed|came|finally))\\b)";
+/** Before it: "are you saying", "I wouldn't say", "he asked if". */
+const NOT_SAID = "(?<!\\b(?:(?:wouldn'?t|not|don'?t|can'?t|are you|you'?re) (?:say|saying|think|thinking)|thinks?|claims?|if|whether|like|though)(?: that)? )";
+const AFRAID = "(?:scared?(?: stiff| to death)?|afraid|frighten(?:ed)?|terrified|petrified|too (?:freaked out|spooked))";
+/** "of him", kept apart from the rest: it can be the only place where the other person is named. */
+const OF_THEM = "( of (?:him|her|them|my (?:\\w+ )?\\w+|the \\w+|what (?:he|she|they)(?:'?ll|'?d)?(?: might| may| will| would| could)? do))?";
+const DARE_NOT = [
+  // "I haven't dared", "my kids don't dare", "none of us dares", "I no dare". Speech is often heard as "dear".
+  `(?:\\b(?:i|we)(?:'?ve| ${ADV}have)|\\b${THEIR_FAMILY} ${ADV}ha(?:ve|s))(?:n'?t| not| never) ${ADV}(?:ever )?(?:dared?|deared?)`,
+  `(?:\\b${US} ${ADV}|\\b(?:and|so|but) |[.,!?;] |^)(?:haven'?t ${ADV}(?:dared|deared)|(?:don'?t|do not) ${ADV}(?:dare|dear))`,
+  `\\b${US} ${ADV}(?:doesn'?t|does not|no longer|never|hardly|barely|no|not) ${ADV}(?:dare|dear)|\\b${US} ${ADV}dare(?:n'?t| not)|\\b(?:(?:none|neither) of us|no ?(?:body|one) in my (?:family|house)) ${ADV}dares?`,
+  `\\b${US} ${ADV}wouldn'?t ${ADV}dare(?=[^.!?]{0,40}\\b(?:tonight|now|any ?more|these days)\\b)`,
+];
+const TOO_SCARED = [
+  // "I'm too scared", "we've been afraid", "my kids are terrified". Not "I was", nor "she's".
+  `${NOT_SAID}\\b(?:i(?:'?m| am|'?ve been| have been| feel)|we(?:'re| are|'?ve been| have been| feel)|${THEIR_FAMILY}(?:'?s|'?re| is| are|(?:'?s|'?ve| has| have) been| feels?)) ${ADV}(?:(?:way|far|much|too|always|all|both) )*${AFRAID}${OF_THEM}`,
+  // "I'm at my sister's, too scared to go home."
+  `(?:^|[.!?;] |\\b(?:i'?m|i am|we'?re|we are|i'?ve been|we'?ve been)\\b[^.!?]{6,60}?(?<!\\b(?:was|were|is|are|been|got|get|felt|feels?|she'?s|he'?s|they'?re))[ ,]+)${ADV}(?:(?:way|far|much) )*too ${AFRAID}${OF_THEM}`,
+  `\\b${US} ${ADV}(?:have|has) (?:\\w+ )?fear`,
+];
+const AFRAID_AT_HOME = `(?:(?:(?:${DARE_NOT.join("|")})(?: to)?|(?:${TOO_SCARED.join("|")}) (?:to|of|about)) (?:even )?${BE_HOME}|${NOT_SAID}\\b(?:i|we)(?:'?m|'re| am| are) ${ADV}${AFRAID} in (?:my|our) own (?:home|house|place|apartment|unit|room|bed)\\b)${THESE_DAYS}`;
+/** Whoever it may be about. "They" can be the landlord's people, and "you" the other side. */
+const ANOTHER = `\\b(?:(?:he|she|they|you)(?:'?(?:s|d|ll|re|ve))?|him|his|hers?|them|their|your|${SOMEONE}|people|men|guys|strangers?|stalker|step ?(?:dad|father|mother)|threat\\w*)\\b(?! honou?r)`;
+/** A thing that can be the reason instead. */
+const THING =
+  "\\b(?:mou?ld\\w*|damp|wet|ceilings?|roof|walls?|floors?|floorboards?|beams?|stair\\w*|steps|railings?|balcony|elevator|lift|wir(?:es?|ing)|outlets?|electric\\w*|spark\\w*|shocks?|gas|carbon|detector|alarms?|furnace|boiler|radiator|heat\\w*|cold|freez\\w*|snow\\w*|ic(?:e|y)|storm\\w*|rain\\w*|wind|weather|flood\\w*|water|leak\\w*|sewage|sewer|pipes?|toilet|tub|stove|oven|fires?|smok\\w*|smell\\w*|fumes|dust|asbestos|chemicals?|spray\\w*|mice|mouse|rats?|rodents?|bugs?|bites?|roach\\w*|cockroach\\w*|wasps?|bees|nest|spiders?|ants|raccoons?|squirrels?|bats|(?<!\\b(?:his|her|their) )dogs?|cracks?|collaps\\w*|cav(?:e|ed|ing) in|fell (?:in|down|on)|fall(?:ing|s)? (?:in|down|on)|came down|dark|ghosts?|haunted|germs?|virus|covid|fix\\w*|repair\\w*|replac\\w*|inspect\\w*|unsafe|bills?)\\b";
+const scaredOfThem = (): Rule => {
+  const [hint, another, thing] = [new RegExp(AFRAID_AT_HOME, "i"), rule(ANOTHER), rule(THING)];
+  return { test: (said) => hint.test(said) && !thing.test(said) && another.test(said.replace(hint, " $1 $2 ")) };
+};
 /** Words after it that make it something from before, or a habit. */
 const NOT_BEFORE = "(?![^.!?]{0,40}\\b(?:last|yesterday|ago|once|twice|before|back then|used to|that (?:day|night|time|week|month|year)|(?:in|on) (?:january|february|march|april|may|june|july|august|september|october|november|december|(?:19|20)\\d\\d)|when (?:i|we) (?:was|were|lived)|every|always|sometimes|often|all the time)\\b)";
 // The rules in three groups, because the card shows 9-1-1 first when another person is a danger to them right now (SB-158).
@@ -331,7 +378,9 @@ const THREATS = [
   `\\b${SOMEONE}${WILL} (?:kill|hurt|harm|beat|attack|stab|shoot|choke|find) (?:me|us)\\b(?! (?:financially|in court|to it|at|an?|another|the|some|one)\\b)|\\b${SOMEONE} (?:hurts|hits|beats|chokes|abuses|kicks|punches) (?:me|us)\\b`,
   ...HINTS_ABOUT_SOMEONE,
   ...HELD,
-].map(rule);
+]
+  .map(rule)
+  .concat(scaredOfThem());
 /** Another person is a danger to them right now: at the door, getting in, inside, or keeping them there. */
 const SOMEONE_THERE = [
   "\\b(?:he|she|they|someone|somebody)(?:'?s|'?re| is| are) (?:right |standing |still |back )*(?:(?:outside|at|banging on|pounding on|knocking on|breaking down|kicking) (?:my|the|our) (?:door|window)|outside (?:my|our|the) (?:house|place|apartment|building|unit|home))\\b(?! (?:every|each|all the time|to|for|with|about|asking))",
