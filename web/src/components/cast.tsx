@@ -13,7 +13,7 @@ import { LETTERS_MAX_MS, letterMarks, loudnessMouth, readFrame, type Mouth } fro
 
 /**
  * What moves a talking mouth: a playing voice, or a line's letters (looped while the device's voice reads
- * it, or `whole`, to its last letter, where there's time to read it).
+ * it, or `whole`, for as long as the line has the floor).
  */
 export type MouthSource = { kind: "voice"; analyser: AnalyserNode } | { kind: "letters"; text: string; loop?: boolean; whole?: boolean };
 

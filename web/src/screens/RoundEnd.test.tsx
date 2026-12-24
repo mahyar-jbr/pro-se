@@ -10,8 +10,8 @@ import { ScoreScreen } from "./ScoreScreen";
 
 const LANDLORD = "In closing, we responded when we were told about the problem, and we ask the Board to take that into account.";
 const END = "Thank you both. In a real hearing, the Board usually sends a written decision afterward. That's the end of this practice round.";
-/** How long the two lines get without sound, at a calm reading pace, and then the breath before the score, each to the nearest half second. */
-const READ_MS = 16_500;
+/** How long the two lines get without sound, at 20 characters a second, and then the breath before the score, each to the nearest half second. */
+const READ_MS = 12_000;
 const BREATH_MS = 1500;
 
 let caseId: string;

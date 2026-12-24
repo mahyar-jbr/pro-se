@@ -130,6 +130,8 @@ type Status = "failed" | "starting" | "active" | "sending" | "closing" | "paused
 type Problem = { message: string; canRetry: boolean };
 
 const NO_ANSWER: Answer = { text: "", openMs: 0 };
+/** Without sound, the round's last words stay up at the pace of subtitles: 20 characters a second. */
+const READ_MS_PER_CHAR = 50;
 /** From the round's last word to its score: a breath. */
 const BREATH_MS = 1200;
 /** The longest speaking time the server takes: 15 minutes, far past any answer's time limit. */
@@ -336,17 +338,16 @@ export function Rehearsal() {
 
   /**
    * Without sound, the mouths say each line in turn (up to 8 seconds each), so it's clear who is
-   * talking. Nothing waits on them, but the round's last words: those get all the time it takes to say
-   * them, which is time to read them.
+   * talking. Nothing waits on them, but the round's last words: those get the time it takes to read them.
    */
   async function mouthReplies(replies: Spoken[], run: number) {
-    const whole = lastWords.current !== null;
+    const last = lastWords.current !== null;
     for (const [i, r] of replies.entries()) {
       if (speechRun.current !== run) return;
       unsaid.current = replies.slice(i);
       setMouthing(r.key);
-      setMouth({ kind: "letters", text: r.turn.text, whole });
-      await new Promise((done) => window.setTimeout(done, lettersMs(r.turn.text, whole ? Infinity : LETTERS_MAX_MS)));
+      setMouth({ kind: "letters", text: r.turn.text, whole: last });
+      await new Promise((done) => window.setTimeout(done, last ? r.turn.text.length * READ_MS_PER_CHAR : lettersMs(r.turn.text, LETTERS_MAX_MS)));
     }
     if (speechRun.current === run) {
       unsaid.current = [];
