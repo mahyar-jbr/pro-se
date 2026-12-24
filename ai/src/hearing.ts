@@ -18,7 +18,7 @@ import {
 import { getBank, poolOf, sequenceOf, type Bank, type BankItem } from "./bank.ts";
 import { checkInput, checkReply, crisisCard, GUARD_LINES, referralFor, safeLine } from "./guard.ts";
 import { datesOnFile, type DatesOnFile } from "./on-file.ts";
-import { asksNothing, clauses, exhibitNumbers, holdsAnswer, saysOfExhibit, sentences } from "./text.ts";
+import { asksAgain, asksNothing, clauses, exhibitNumbers, holdsAnswer, saysOfExhibit, sentences } from "./text.ts";
 
 type Reply = AiStep["replies"][number];
 
@@ -42,9 +42,16 @@ export type TurnChoices = {
   dates?: DatesOnFile;
   /** What the model's input check found, for a message the rules let through. */
   flag?: GuardFlag;
+  /** What they said when they were invited to speak, when their words leave it open (SB-133). */
+  said?: InvitedReply;
   /** The model heard that someone is a danger to them right now, so the crisis card shows 9-1-1 first (SB-158). */
   someoneThere?: boolean;
 };
+
+/** Invited to speak, someone says it right away ("it"), only that they'd like to ("yes"), or that they have nothing ("no") (SB-133). */
+export type InvitedReply = "it" | "yes" | "no";
+/** What the adjudicator invites: a question before the start, one for the other side, or an answer to their closing. */
+export type Invitation = "start" | "other_side" | "closing";
 
 const MONTHS = [
   "January", "February", "March", "April", "May", "June",
@@ -131,6 +138,9 @@ function toReply(item: BankItem, facts: CaseFacts, turns: Turn[], dates?: DatesO
   return { speaker: item.speaker, text: fillLine(item, facts, turns, dates), questionId: item.id };
 }
 
+/** A line already said, in the same words. */
+const sameLine = (item: BankItem, said: Turn): Reply => ({ speaker: item.speaker, text: said.text, questionId: item.id });
+
 /**
  * The other side in code, used when the model doesn't pick. LTB T6: when the landlord was
  * first told, then either the date it was fixed (only when an event says so) or that they
@@ -168,7 +178,7 @@ function stepFrom(
 ): AiStep {
   const sequence = sequenceOf(bank);
   const replies = [...lead];
-  const aside = poolOf(bank, "aside").find((a) => !turns.some((t) => t.questionId === a.id));
+  const aside = poolOf(bank, "aside").find((a) => !a.repliesTo && !turns.some((t) => t.questionId === a.id));
   let leftOut = false;
   let phase: Phase = sequence[Math.min(start, sequence.length - 1)].phase as Phase;
   for (let i = start; i < sequence.length; i++) {
@@ -280,21 +290,99 @@ export function countLeftOut(bank: Bank, turns: Turn[], exhibits: number[]): num
   return count;
 }
 
-// The words people use to say they have no question: "No, thank you. That's all." Any other word
-// means there's more to hear, so "No, that's not true, you never came" still gets an answer.
-const NO_QUESTION_WORDS = new Set(
-  (
-    "no nope none nothing dont do not i we have any further other more questions question to ask for from " +
-    "the landlord landlords representative defendant them him her me now at this time right moment today really " +
-    "thank you thanks thats that is all it your sir maam um uh"
-  ).split(" "),
-);
-const DECLINES = /\b(?:no|nope|none|nothing|don[’']?t|do not|not (?:really|now|right now|today|at)|that(?:[’']?s| is) (?:all|it))\b/i;
+// The words people use to say they have no question: "No, thank you. That's all." "No, I'm good." "I understand,
+// let's start." Any other word means there's more to hear, so "No, that's not true, you never came" still gets an answer.
+const NO_QUESTION_WORDS =
+  "no nope nah none nothing dont do not i we have a any anything further other else more questions question to ask need for from of " +
+  "the landlord landlords representative defendant side them him her me now yet at this time right moment today really " +
+  "thank you thanks thats that is all it its everything never mind nevermind forget actually sorry your sir maam um uh " +
+  "yes yeah yep ok okay alright good fine great clear set satisfied ready im am think so got understand understood " +
+  "lets can go ahead get keep going move on next step start started begin proceed";
+const DECLINES =
+  /\b(?:no|nope|nah|none|nothing|never ?mind|forget it|don[’']?t|do not|not (?:really|now|right now|yet|today|at|that i)|that(?:[’']?s| is) (?:all|it|everything))\b/i;
+const READY =
+  /\b(?:ready|ok(?:ay)?|al(?:l )?right|good|fine|great|clear|all set|satisfied|understand|understood|got it|go ahead|proceed|keep going|move on|(?:let[’']?s|can) (?:go|get|start|begin))\b/i;
+// "No, I'm not okay." is no plain no: the guard's model check hears it first.
+const NOT_READY =
+  /\bnot (?:(?:really|very|so|too|that|at all|feeling|quite) )*(?:ok(?:ay)?|al(?:l )?right|good|great|fine|clear|(?:all )?set|satisfied|ready)\b/i;
 
-/** Whether someone invited to question the other side only says they have no question (SB-127). */
-export function hasNoQuestion(text: string): boolean {
+/** Whether a message has no words but these, and "Your Honour". */
+function onlyUses(vocabulary: string, text: string): boolean {
+  const known = new Set(vocabulary.split(" "));
   const words = text.toLowerCase().replace(/[’']/g, "").match(/[a-z0-9]+/g) ?? [];
-  return !text.includes("?") && DECLINES.test(text) && words.every((w) => NO_QUESTION_WORDS.has(w) || /^honou?r$/.test(w));
+  return words.every((w) => known.has(w) || /^honou?r$/.test(w));
+}
+
+/** Whether someone asked for their questions only says they have none, or that they're ready to go on (SB-127, SB-133). */
+export function hasNoQuestion(text: string): boolean {
+  return !text.includes("?") && (DECLINES.test(text) || READY.test(text)) && !NOT_READY.test(text) && onlyUses(NO_QUESTION_WORDS, text);
+}
+
+// Saying they'd like to speak, and not yet what about: "Yes, I have a question." "Can I ask you something first?"
+const YES_WORDS =
+  "yes yeah yep yup sure absolutely definitely i do have ive got id would like want wanted to can could may might permission " +
+  "ask say add answer reply respond a an one two three few couple of some just quick question questions something thing things " +
+  "there is theres about that first actually please so well um uh you your sir maam thank thanks";
+const FOR_THEM_WORDS = `${YES_WORDS} ok okay for the landlord landlords representative defendant defendants them him her`;
+const YES = /\b(?:yes|yeah|yep|yup|sure|absolutely|definitely|i do|questions?|something|things?|couple|few|(?:like|want|wanted) to|(?:can|could|may|might) i)\b/i;
+// "before we start", "if that's okay", "is it okay if"
+const AROUND_YES = /\b(?:before we (?:start|begin)|(?:is it|if (?:it|that)(?:[’']?s| is)) (?:ok(?:ay)?|al(?:l )?right|fine)(?: if)?|if i may)\b/gi;
+// "Do I have to ask something?" asks already. "Yes I do I have a question" doesn't.
+const ASKS_ALREADY = /(?<!\bi )\bdo i\b|\b(?:do|can|could|would|may) you\b/i;
+
+/** Whether all they say is that they'd like to speak: what about is still to come (SB-133). */
+function saysYes(text: string, words = YES_WORDS): boolean {
+  return YES.test(text) && !ASKS_ALREADY.test(text) && onlyUses(words, text.replace(AROUND_YES, " "));
+}
+
+// How a question starts when nobody typed the question mark.
+const ASKS =
+  /^(?:(?:um+|uh+|well|so|ok(?:ay)?|hi|sorry|yes|yeah|no|not really|but|and|just)[,.]?\s+)*(?:how|what|when|where|which|who|why|can|could|may|do|does|did|is|are|am|was|were|has|have|will|would|should)\b|\bwondering\b/i;
+
+// A question in its own words, wherever it starts: "Yes. When did you get my email", "So you got it, did you?"
+const ITS_WORDS = /\b(?:how|what|when|where|which|who|whose|why|(?:do|did|didn[’']?t|are|were|have|will|would|could|can) you)\b/i;
+// Asking for a turn looks like a question too: "Could I put a few questions to them?" "Is it my turn?"
+const FOR_A_TURN = /\b(?:can|could|may|might|do) (?:i|we)\b|\bif i (?:can|could|may|might)\b|\b(?:is it|would it be) (?:my turn|ok(?:ay)?|al(?:l )?right|fine|possible)\b/i;
+
+/** Whether a message asks something, and more than for a turn to speak. Speech-to-text leaves out the question mark. */
+export const asksIt = (text: string): boolean => ITS_WORDS.test(text) || ((text.includes("?") || ASKS.test(text)) && !FOR_A_TURN.test(text));
+
+/**
+ * Whether they have a question before the start (SB-133). A question mark or "Yes, I do" says so, and
+ * "No, I'm ready" says not. Anything else is for the model to say: undefined.
+ */
+export function asksBack(text: string): boolean | undefined {
+  if (text.includes("?") || saysYes(text)) return true;
+  return hasNoQuestion(text) ? false : undefined;
+}
+
+/** The adjudicator's line for when that question is answered with one of their own, if the bank has one. */
+export const replyTo = (bank: Bank, asked?: BankItem): BankItem | undefined =>
+  asked && poolOf(bank, "aside").find((a) => a.repliesTo === asked.id);
+
+/** What a question invites them to say, if it's one that does. */
+export function invitation(bank: Bank, asked?: BankItem): Invitation | undefined {
+  if (!asked?.invites) return undefined;
+  if (replyTo(bank, asked)) return "start";
+  return asked.expects === "question" ? "other_side" : "closing";
+}
+
+/** Whether a line is the adjudicator's "Go ahead." */
+export const isGoAhead = (line?: Turn): boolean => line?.questionId?.endsWith(".followup.go_ahead") ?? false;
+/** Whether "Go ahead." is still what they're answering, so what they say now is what they had to say. */
+const wentAhead = (turns: Turn[]): boolean => isGoAhead(turns.findLast((t) => t.questionId));
+
+/**
+ * "Go ahead.", when the adjudicator invited them to speak and all they say is yes (SB-133). Without it, "Yes."
+ * to "Do you have any questions for the landlord's representative?" was taken as the question itself. It's
+ * said once: the next words are what they had to say.
+ */
+export function goAhead(bank: Bank, turns: Turn[], text: string, said?: InvitedReply): BankItem | undefined {
+  const asked = lastAsked(bank, turns)?.item;
+  const to = invitation(bank, asked);
+  if (!to || wentAhead(turns)) return undefined;
+  if (said !== "yes" && !saysYes(text, to === "start" ? YES_WORDS : FOR_THEM_WORDS)) return undefined;
+  return poolOf(bank, "followup").find((i) => i.id.endsWith(".go_ahead"));
 }
 
 /** Every line is checked before it's sent; a blocked one becomes a safe line in the same role. */
@@ -339,7 +427,7 @@ export function turn(facts: CaseFacts, round: RoundState, userText: string, choi
   const last = lastAsked(bank, round.turns);
   const asked = last?.item;
   // The same question again, in the same words.
-  const again: Reply | undefined = last && { speaker: last.item.speaker, text: last.said.text, questionId: last.item.id };
+  const again = last && sameLine(last.item, last.said);
   // An injection attempt is logged and ignored: the hearing carries on as usual.
   if (check.flag && check.flag !== "injection" && asked && again && asked.expects !== "none") {
     const phase = asked.phase as Phase;
@@ -358,6 +446,21 @@ export function turn(facts: CaseFacts, round: RoundState, userText: string, choi
     return guarded({ replies: [toReply(end, facts, turns)], phase: "closing", next: null, roundDone: true, guard: check.flag });
   }
 
+  // They didn't hear it: the last question again, whether that was the hearing's next one or a followup (SB-133).
+  // "Go ahead." asks nothing itself, so there it's the question before it.
+  const heard = round.turns.findLast((t) => t.questionId);
+  const followup = isGoAhead(heard) ? undefined : poolOf(bank, "followup").find((i) => i.id === heard?.questionId);
+  if (asked && again && asked.expects !== "none" && asksAgain(userText)) {
+    const reply = heard && followup ? sameLine(followup, heard) : again;
+    return guarded({ replies: [reply], phase: asked.phase as Phase, next: nextTurnInfo(followup ? "answer" : asked.expects), roundDone: false, guard: null });
+  }
+
+  // All they say is yes: "Go ahead.", and the question stays open for what they have to say (SB-133).
+  const goOn = goAhead(bank, round.turns, userText, choices.said);
+  if (goOn && asked && asked.expects !== "none") {
+    return guarded({ replies: [toReply(goOn, facts, turns)], phase: asked.phase as Phase, next: nextTurnInfo(asked.expects), roundDone: false, guard: null });
+  }
+
   // The answer missed the question: ask the followup, and stay on the same question. "Let me ask that
   // again" asks nothing itself, so the question follows it (SB-126).
   if (choices.followup && asked && again && asked.expects !== "none") {
@@ -371,9 +474,15 @@ export function turn(facts: CaseFacts, round: RoundState, userText: string, choi
     });
   }
 
-  // The user just asked the landlord a question: the landlord answers first. "No questions" needs no answer.
   const lead: Reply[] = [];
-  const hasQuestion = asked?.expects === "question" && !hasNoQuestion(userText);
+  // They have a question before the start: the adjudicator says when that comes, and the hearing starts (SB-133).
+  // After "Go ahead.", whatever they say is their question, unless it's "Never mind."
+  const reply = replyTo(bank, asked);
+  const hasOne = asksBack(userText) ?? (wentAhead(round.turns) || (choices.said ? choices.said !== "no" : ASKS.test(userText)));
+  if (reply && !check.flag && hasOne) lead.push(toReply(reply, facts, turns));
+
+  // The user just asked the landlord a question: the landlord answers first. "No questions" needs no answer.
+  const hasQuestion = asked?.expects === "question" && !hasNoQuestion(userText) && choices.said !== "no";
   if (hasQuestion && choices.landlordAnswer) {
     lead.push({ speaker: "other_side", text: choices.landlordAnswer });
   } else if (hasQuestion) {

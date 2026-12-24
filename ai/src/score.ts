@@ -18,12 +18,13 @@ import {
   type Turn,
 } from "../../api/contract.ts";
 import { getBank, type BankItem } from "./bank.ts";
-import { countLeftOut, stopped } from "./hearing.ts";
+import { countLeftOut, isGoAhead, stopped } from "./hearing.ts";
 import { rolesFor, type Roles } from "./roles.ts";
 import { checkReply, isPause } from "./guard.ts";
 import { callModelJson, type ConverseFn } from "./model.ts";
 import type { Logger } from "./log.ts";
 import {
+  asksAgain,
   asksNothing,
   clauses,
   dateCount,
@@ -101,13 +102,14 @@ const repeatsQuestion = (line: Turn, item?: BankItem) =>
 
 /**
  * The user's turns to score. One the guard stopped (a request for advice, distress) is no part of the practice, so
- * it's never scored or quoted. After the crisis card, the next answer goes with the question from before it (SB-140).
+ * it's never scored or quoted, and neither "Can you say that again?" nor the "Yes." before "Go ahead." is an answer.
+ * After the crisis card, the next answer goes with the question from before it (SB-140).
  */
 function pairs(transcript: Turn[], items: Map<string, BankItem>): Pair[] {
   const itemOf = (t?: Turn) => (t?.questionId ? items.get(t.questionId) : undefined);
   const out: Pair[] = [];
   transcript.forEach((t, index) => {
-    if (t.speaker !== "user" || stopped(transcript, index)) return;
+    if (t.speaker !== "user" || stopped(transcript, index) || asksAgain(t.text) || isGoAhead(transcript[index + 1])) return;
     let at = index - 1;
     while (at >= 0 && (transcript[at].speaker === "user" || isPause(transcript[at]))) at--;
     const asked = at >= 0 ? transcript[at] : undefined;

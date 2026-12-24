@@ -197,7 +197,7 @@ describe("the model's prompts in a Small Claims round", () => {
     already: { questions: [] },
     positions: { ids: ["sc.other.first_contact"], told: 2, fixed: 0 },
     answer: { facts: [2], text: "On September 15, 2026, you emailed me that no work had started.", whole: false },
-    screen: { flag: "none" },
+    screen: { flag: "none", said: "it" },
     lineCheck: { why: "", allow: true },
     crisis: { means: "", heard: "none" },
   };
@@ -253,7 +253,7 @@ describe("fair answers in a Small Claims round (SB-127)", () => {
       const value = system.includes("crisis lines")
         ? { means: "", heard: "none" }
         : system.includes("You screen one message")
-        ? { flag: screen }
+        ? { flag: screen, said: "it" }
         : system.includes("You check one thing")
           ? judge
           : system.includes("You check one line")

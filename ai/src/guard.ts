@@ -372,6 +372,8 @@ const LOGISTICS = new RegExp(
     "(take|have|need|ask for) a (short )?break", "raise my hand",
     "(number|name|label) (my |the |each )?(exhibits?|documents?|files?)", "exhibit numbers?", "call (it|them) exhibit",
     "start (now|speaking|my answer|my opening)",
+    "if (my|the) (internet|wi-?fi|connection|phone|computer|sound) (cuts? out|drops|dies|freezes|fails|stops|goes (out|down))",
+    "if I(['’]?m| am| get) (cut off|disconnected)",
   ]
     .map((w) => `\\b${w}\\b`)
     .join("|"),

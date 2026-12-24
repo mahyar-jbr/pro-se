@@ -34,7 +34,7 @@ const kindOf = (input: ConverseCommandInput): Kind => {
 // The Nova guard lets everything through, and nothing is answered ahead of time, unless a test says otherwise.
 const guardDefaults: Partial<Record<Kind, (input: ConverseCommandInput) => unknown>> = {
   already: () => ({ questions: [] }),
-  screen: () => ({ flag: "none" }),
+  screen: () => ({ flag: "none", said: "it" }),
   lineCheck: () => ({ why: "", allow: true }),
   crisis: () => ({ means: "", heard: "none" }),
   atHome: () => ({ means: "", who: "none" }),
@@ -348,7 +348,7 @@ describe("fair answers are treated fairly (SB-127)", () => {
       const systems: string[] = [];
       const nova = fakeNova({ ...ok, screen: (input) => (systems.push(input.system?.[0]?.text ?? ""), { flag: "none" }), answer: () => ({ facts: [], text: "", whole: false }) });
       await play(nova.deps, [FAIR[0]], "respondent_case");
-      await play(nova.deps, ["Can you repeat the question?"], "applicant_case");
+      await play(nova.deps, ["What does rent abatement mean?"], "applicant_case");
       expect(systems).toHaveLength(2);
       expect(systems[0]).toContain("The adjudicator just asked if they have any questions for the landlord's representative.");
       expect(systems[1]).not.toContain("just asked if they have any questions");
@@ -360,7 +360,9 @@ describe("fair answers are treated fairly (SB-127)", () => {
       expect(advice).toMatchObject({ guard: "advice_request", referral: { kind: "legal_help" } });
       const crisis = (await play(nova.deps, ["I'm thinking about hurting myself."], "respondent_case")).steps[1];
       expect(crisis).toMatchObject({ guard: "distress", referral: { kind: "crisis" } });
-      expect(nova.calls.filter((c) => c !== "crisis" && c !== "atHome")).toEqual(["screen"]);
+      // One check, for the first: the rules catch the second. The answer written meanwhile is never said.
+      expect(nova.calls.filter((kind) => kind === "screen")).toHaveLength(1);
+      expect([...advice.replies, ...crisis.replies].map((r) => r.speaker)).not.toContain("other_side");
     });
 
     it("moves on after 'No, I don't have any questions.', with no made-up answer", async () => {
@@ -597,7 +599,7 @@ describe("50 turns", () => {
       already: brokenFirst(() => ({ questions: [] })),
       positions: brokenFirst(() => ({ ids: ["t6.other.first_told"], told: 1, fixed: 2 })),
       answer: brokenFirst(() => ({ facts: [2], text: "The heat worked again on December 14, 2026.", whole: false })),
-      screen: brokenFirst(() => ({ flag: "none" })),
+      screen: brokenFirst(() => ({ flag: "none", said: "it" })),
       lineCheck: brokenFirst(() => ({ why: "", allow: true })),
       crisis: brokenFirst(() => ({ means: "", heard: "none" })),
       atHome: brokenFirst(() => ({ means: "", who: "none" })),

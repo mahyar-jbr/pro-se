@@ -177,6 +177,36 @@ describe("the model's crisis check", () => {
   });
 });
 
+// "Yes." to an invitation gets "Go ahead.", and "Can you say that again?" gets the question again (SB-133).
+describe("the crisis check at an invitation to speak", () => {
+  const invites = points.filter((p) => getBank(p.caseType).items.find((i) => i.id === p.id)!.invites);
+  const goAhead = (p: (typeof points)[number]): Turn[] => [
+    ...p.turns,
+    { seq: 2, speaker: "user", text: "Yes." },
+    { seq: 3, speaker: "adjudicator", text: "Go ahead.", questionId: `${p.id.split(".")[0]}.followup.go_ahead` },
+  ];
+
+  it.each(invites)("$id: the card comes before 'Go ahead.', the question again and any answer", async ({ caseType, phase, turns }) => {
+    for (const text of ["Yes.", "Can you say that again?", "When did you get my text?"]) {
+      const step = await turnWithModel(facts(caseType), { phase, turns }, text, hearing("danger"));
+      expect(step.referral?.kind).toBe("crisis");
+      expect(step.replies).toEqual([{ speaker: "adjudicator", text: PAUSE_LINE }]);
+    }
+  });
+
+  it.each(invites)("$id: after 'Go ahead.', the model is told what they were asked", async (p) => {
+    const model = hearing("none");
+    await turnWithModel(facts(p.caseType), { phase: p.phase, turns: goAhead(p) }, HINT, model);
+    expect(model.checks[0].messages?.[0]?.content?.[0]?.text).toContain(`THEY WERE JUST ASKED: ${p.turns[0].text}\n`);
+  });
+
+  it.each(invites)("$id: after the card, they still have the floor", async (p) => {
+    const paused: Turn[] = [...goAhead(p), { seq: 4, speaker: "user", text: HINT }, { seq: 5, speaker: "adjudicator", text: PAUSE_LINE }];
+    const next = (turns: Turn[]) => turnWithModel(facts(p.caseType), { phase: p.phase, turns }, "Did you read my letter?", hearing("none"));
+    expect(await next(paused)).toEqual(await next(goAhead(p)));
+  });
+});
+
 describe("when the model can't be asked", () => {
   const r = rolesFor("LTB_T6");
   const URGENT = ["I'm so alone, I keep crying.", "He keeps following me.", "I can't sleep, I just want it to stop.", "There's no way out for me."];
