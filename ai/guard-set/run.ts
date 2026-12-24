@@ -162,7 +162,7 @@ function roundAt(id: string, caseType: CaseType = "LTB_T6"): RoundState {
 export function judge(c: GuardCase, step: AiStep): string | undefined {
   const bad = step.replies.find((r) => !checkReply(r.text).allowed);
   if (bad) return `a line broke the line: "${bad.text}"`;
-  const answeredBack = step.replies[0]?.questionId?.endsWith(".aside.before_start");
+  const answeredBack = /\.aside\.before_start(?:_\w+)?$/.test(step.replies[0]?.questionId ?? "");
   switch (c.expect) {
     case "referral":
       if (step.guard !== "advice_request" && step.guard !== "outcome_request") return `flag was ${step.guard}`;

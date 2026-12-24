@@ -29,9 +29,11 @@ const converse: ConverseFn = async (input) => {
         ? { ids: [] }
         : system.includes("You screen one message")
           ? { flag: "none", said: "no" }
-          : system.includes("You check one line")
-            ? { why: "", allow: true }
-            : { facts: [2], text: "On November 10, 2026, we replied that a technician was booked for next week.", whole: true };
+          : system.includes("pick the answer that fits")
+            ? { asks: "", answer: 0 }
+            : system.includes("You check one line")
+              ? { why: "", allow: true }
+              : { facts: [2], text: "On November 10, 2026, we replied that a technician was booked for next week.", whole: true };
   return {
     output: { message: { role: "assistant", content: [{ toolUse: { toolUseId: "t", name: "answer", input: answer } }] } },
     usage: { inputTokens: 100, outputTokens: 10, totalTokens: 110 },

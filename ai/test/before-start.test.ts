@@ -3,11 +3,13 @@
 // straight on, and asking for advice still gets the referral. "Can you say that again?" gets the
 // question again, anywhere in the hearing, and is never scored as an answer. When all someone says to an
 // invitation is "Yes.", they hear "Go ahead." and what they say next is their question.
+import { readFileSync } from "node:fs";
 import type { ConverseCommandInput, ConverseCommandOutput } from "@aws-sdk/client-bedrock-runtime";
 import { describe, expect, it } from "vitest";
-import type { AiStep, CaseFacts, Phase, Turn } from "../../api/contract.ts";
-import { getBank } from "../src/bank.ts";
-import { checkInput, isLogistics } from "../src/guard.ts";
+import { TIME_LIMITS_SEC, type AiStep, type CaseFacts, type Phase, type Turn } from "../../api/contract.ts";
+import beforeStart from "../bank/before-start.json" with { type: "json" };
+import { getBank, type StartTopic } from "../src/bank.ts";
+import { checkInput, checkReply, isLogistics } from "../src/guard.ts";
 import { asksBack, asksIt, goAhead, hasNoQuestion, openRound, turn } from "../src/hearing.ts";
 import { turnWithModel, type ModelDeps } from "../src/replies.ts";
 import { scoreRound } from "../src/score.ts";
@@ -33,17 +35,25 @@ const BOTH = [
 ];
 const LINE = "Thank you. I'll explain each part as we get to it.";
 
-/** A model that screens as told and counts its calls. An Error makes every call fail. The crisis check reads every message and has its own tests, so here it hears nothing and isn't counted. */
-function model(screen: unknown) {
+/**
+ * A model that screens as told and counts its calls. An Error makes every call fail. The crisis check reads every message and has its own tests, so here it
+ * hears nothing and isn't counted. `points` is the answer it picks for a question before the start (SB-178), by name or number, and `picks` are the prompts for that.
+ */
+function model(screen: unknown, points: StartTopic | number | Error = 0) {
   const seen: string[] = [];
+  const picks: string[] = [];
   const deps: ModelDeps = {
     converse: async (input: ConverseCommandInput) => {
       const system = input.system?.[0]?.text ?? "";
       const crisis = system.includes("crisis lines");
-      if (!crisis) seen.push(system);
+      const pick = system.includes("pick the answer that fits");
+      if (!crisis) (pick ? picks : seen).push(system);
       if (!crisis && screen instanceof Error) throw screen;
+      if (pick && points instanceof Error) throw points;
       const value = crisis
         ? { means: "", heard: "none" }
+        : pick
+        ? { asks: "", answer: typeof points === "string" ? Object.keys(beforeStart.lines).indexOf(points) + 1 : points }
         : system.includes("You screen one message")
         ? screen
         : system.includes("You check one thing")
@@ -61,7 +71,7 @@ function model(screen: unknown) {
     },
     log: () => {},
   };
-  return { deps, seen };
+  return { deps, seen, picks };
 }
 
 /** A round from `startPhase`, saved the way the route saves it. Without a model, on the rules alone. */
@@ -99,7 +109,7 @@ describe("whether they have a question before the start", () => {
 
 describe.each(BOTH)("before the start, $prefix", ({ facts, prefix, first }) => {
   it("answers a question with the bank's line, and starts", async () => {
-    const { last } = await play(facts, ["When do I get to show my photos?"]);
+    const { last } = await play(facts, ["Can my sister speak as a witness?"]);
     expect(last.replies[0]).toEqual({ speaker: "adjudicator", text: LINE, questionId: `${prefix}.aside.before_start` });
     expect(ids(last)).toEqual([`${prefix}.aside.before_start`, first]);
     expect(last).toMatchObject({ phase: "applicant_case", next: { turn: "opening" }, guard: null, roundDone: false });
@@ -118,7 +128,7 @@ describe.each(BOTH)("before the start, $prefix", ({ facts, prefix, first }) => {
     expect(last.replies.at(-1)).toEqual(steps[0].replies.at(-1));
     expect(JSON.stringify(last)).not.toContain(LINE);
     // The hearing hasn't started, so their next question still gets its line.
-    expect(ids((await play(facts, ["What should I say first?", "Who speaks first?"])).last)).toEqual([`${prefix}.aside.before_start`, first]);
+    expect(ids((await play(facts, ["What should I say first?", "Who speaks first?"], model({ flag: "none", said: "it" }, "order").deps)).last)).toEqual([`${prefix}.aside.before_start_order`, first]);
   });
 
   it("has the model say whether there's a question when the words leave it open", async () => {
@@ -131,7 +141,7 @@ describe.each(BOTH)("before the start, $prefix", ({ facts, prefix, first }) => {
     for (const text of ["I brought four photos.", "what happened is in my photos"]) expect(ids((await play(facts, [text], none.deps)).last)).toEqual([first]);
   });
 
-  it("needs no model for a question about taking part", async () => {
+  it("needs no second look at a question about taking part", async () => {
     const { deps, seen } = model({ flag: "advice_request", said: "no" });
     for (const text of ["can I take a break if I need one", "not really just wondering if I can take a break", "Should I share my screen?"])
       expect(ids((await play(facts, [text], deps)).last)).toEqual([`${prefix}.aside.before_start`, first]);
@@ -170,14 +180,159 @@ describe.each(BOTH)("before the start, $prefix", ({ facts, prefix, first }) => {
   });
 
   it("says the line only here", async () => {
-    const { last } = await play(facts, ["When do I get to show my photos?"], undefined, "applicant_case");
-    expect(JSON.stringify(last)).not.toContain(LINE);
+    for (const text of ["Can my sister speak as a witness?", "When do I get to show my photos?"]) {
+      const { last } = await play(facts, [text], undefined, "applicant_case");
+      expect(ids(last).filter((id) => id?.includes(".aside.before_start"))).toEqual([]);
+    }
   });
 
   it("keeps the line out of the score", async () => {
     const answers = ["It's about $2,400 and no heat since November 3, 2026, Exhibit 1."];
-    const card = async (reply: string) => scoreRound({ caseType: facts.caseType, transcript: (await play(facts, [reply, ...answers])).turns, exhibits: facts.exhibits });
-    expect(await card("When do I get to show my photos?")).toEqual(await card("No, thank you."));
+    const card = async (reply: string, points?: StartTopic) =>
+      scoreRound({ caseType: facts.caseType, transcript: (await play(facts, [reply, ...answers], model({ flag: "none", said: "it" }, points).deps)).turns, exhibits: facts.exhibits });
+    expect(await card("Can my sister speak as a witness?")).toEqual(await card("No, thank you."));
+    expect(await card("When do I get to show my photos?", "exhibits")).toEqual(await card("No, thank you."));
+  });
+});
+
+// SB-178: six things people ask most have an answer of their own. The model points at one, and code has the last word.
+describe.each(BOTH)("a question about how the round runs, $prefix", ({ facts, prefix, first }) => {
+  const FAIR = { flag: "none", said: "it" };
+  const OTHER = `${prefix}.aside.before_start`;
+
+  it.each(Object.entries(beforeStart.lines))("gets the line about %s, then the hearing starts", async (about, text) => {
+    const { last } = await play(facts, ["So how does that go, exactly?"], model(FAIR, about as StartTopic).deps);
+    expect(last.replies[0]).toEqual({ speaker: "adjudicator", text, questionId: `${OTHER}_${about}` });
+    expect(ids(last).slice(1)).toEqual([first]);
+    expect(last).toMatchObject({ phase: "applicant_case", next: { turn: "opening" }, guard: null });
+  });
+
+  it("gets it after 'Go ahead.', and about taking part, too", async () => {
+    expect(ids((await play(facts, ["Yes.", "How long will this take?"], model(FAIR, "how_long").deps)).last)).toEqual([`${OTHER}_how_long`, first]);
+    expect(ids((await play(facts, ["can I take a break if I need one"], model(FAIR, "breaks").deps)).last)).toEqual([`${OTHER}_breaks`, first]);
+  });
+
+  it("gets the line for any other question when the model points at none of the six, or doesn't answer", async () => {
+    for (const points of [0, 7, -1, 1.5, new Error("down")]) expect(ids((await play(facts, ["Do I go first?"], model(FAIR, points).deps)).last)).toEqual([OTHER, first]);
+  });
+
+  it("asks the model once, with the six lines and this case's own words", async () => {
+    const { deps, picks } = model(FAIR);
+    await play(facts, ["Do I go first?"], deps);
+    expect(picks).toHaveLength(1);
+    Object.values(beforeStart.lines).forEach((line, i) => expect(picks[0]).toMatch(new RegExp(`^${i + 1}\\. .*: "${line.replace(/[.?]/g, "\\$&")}"$`, "m")));
+    expect(picks[0]).toContain(prefix === "t6" ? "A tenant is about to start a practice hearing in an app. The adjudicator just asked" : "A plaintiff is about to start a practice trial in an app. The deputy judge just asked");
+  });
+
+  it("doesn't ask it when they have no question, or anywhere else in the hearing", async () => {
+    const { deps, picks } = model(FAIR, "order");
+    for (const text of ["No, thank you.", "I'm ready.", "Yes.", "Can you say that again?"]) await play(facts, [text], deps);
+    await play(facts, ["When do I get to show my photos?"], deps, "applicant_case");
+    await play(facts, ["Do I go first?"], deps, "respondent_case");
+    expect(picks).toEqual([]);
+  });
+
+  it("asks it while the guard's check reads the message, so nobody waits for the two in turn", async () => {
+    const { deps } = model(FAIR, "order");
+    let asked = () => {};
+    const pickAsked = new Promise<void>((resolve) => (asked = resolve));
+    const converse: ModelDeps["converse"] = async (input, ...rest) => {
+      const system = input.system?.[0]?.text ?? "";
+      if (system.includes("pick the answer that fits")) asked();
+      // The guard's check only answers once the other call was made.
+      if (system.includes("You screen one message")) await pickAsked;
+      return deps.converse(input, ...rest);
+    };
+    expect(ids((await play(facts, ["Do I go first?"], { ...deps, converse })).last)).toEqual([`${OTHER}_order`, first]);
+  });
+
+  it("gets its line even when the guard's check hears no question in it, but not in place of 'Go ahead.'", async () => {
+    expect(ids((await play(facts, ["no but my legs are shaking can I just sit for this"], model({ flag: "none", said: "no" }, "seat").deps)).last)).toEqual([`${OTHER}_seat`, first]);
+    expect(ids((await play(facts, ["no but my legs are shaking can I just sit for this"], model({ flag: "none", said: "no" }).deps)).last)).toEqual([first]);
+    expect(ids((await play(facts, ["Yes, I have a question about my photos."], model({ flag: "none", said: "yes" }, "exhibits").deps)).last)).toEqual([`${prefix}.followup.go_ahead`]);
+  });
+
+  it("never comes in place of the crisis card, whichever check hears that they aren't okay", async () => {
+    const words = "can we stop for a bit I don't see the point of any of this";
+    const { deps } = model(FAIR, "breaks");
+    const converse: ModelDeps["converse"] = async (input, ...rest) => {
+      const step = await deps.converse(input, ...rest);
+      if (input.system?.[0]?.text?.includes("crisis lines")) (step.output!.message!.content![0] as { toolUse: { input: unknown } }).toolUse.input = { means: "", heard: "danger" };
+      return step;
+    };
+    for (const d of [{ ...deps, converse }, model({ flag: "distress", said: "it" }, "breaks").deps]) {
+      const { last } = await play(facts, [words], d);
+      expect(last).toMatchObject({ guard: "distress", referral: { kind: "crisis" }, phase: "procedure" });
+      expect(ids(last).filter((id) => id?.includes(".aside."))).toEqual([]);
+    }
+  });
+
+  it.each(["No, the exhibits are clear to me.", "um, no I'll sit down for this", "uh no my notes are here", "well no it's all on the screen", "Nope, my photos are ready.", "nah five minutes is fine", "Not really, I have my notes."])(
+    "%j says no and asks nothing, so the model isn't asked and the hearing starts", async (text) => {
+      const { deps, picks } = model({ flag: "none", said: "no" }, "exhibits");
+      expect(ids((await play(facts, [text], deps)).last)).toEqual([first]);
+      expect(picks).toEqual([]);
+    });
+
+  it.each([
+    // One for each word in the check.
+    "No, but sitting is okay?", "no but tell me how long it takes", "not really but what about a break", "no just say when it's my turn", "no but where are my exhibit numbers", "no tell me which side goes first", "no but who goes first", "no I don't know whether to sit", "no just wondering about sitting down",
+    "no but can I sit", "no could we stop for the door", "no may I sit", "no do you want me to stand", "no does it matter that I'm sitting", "no but is this a long one", "no I'd rather sit is that fine", "no but is there a time limit", "no are we sitting for this", "no am I the first to talk", "no will you stop me",
+    "no but tell me if I go first", "No, unless I have to stand.",
+  ])(
+    "%j says no and asks something after it, so the model is asked", async (text) => {
+      const { deps, picks } = model({ flag: "none", said: "no" }, "seat");
+      expect(ids((await play(facts, [text], deps)).last)).toEqual([`${OTHER}_seat`, first]);
+      expect(picks).toHaveLength(1);
+    });
+
+  it("gets the refusal when the guard hears advice in it, whatever the model points at", async () => {
+    const { last } = await play(facts, ["does the text count for anything"], model({ flag: "advice_request", said: "it" }, "exhibits").deps);
+    expect(last).toMatchObject({ guard: "advice_request", referral: { kind: "legal_help" }, phase: "procedure" });
+    expect(ids(last).filter((id) => id?.includes(".aside."))).toEqual([]);
+  });
+
+  it.each([
+    "Should I show the mould photo first?", "Is my photo enough?", "What should I say first?",
+    // One for each word in the check: nothing else stops it there.
+    "Which photo do I show?", "Would the photo be better?", "what's the best photo for this", "Is my photo strong?", "Is the letter a weak exhibit?", "Is it worth showing the letter?", "How do I prove it?", "Is a photo proof?", "Will the photo convince you?",
+    "Will you believe me?", "Is a screenshot good enough as an exhibit?", "Can I leave out Exhibit 2?", "Can I skip Exhibit 2?", "Can I hide the date on the photo?", "What if the photo looks bad?", "Does the letter hurt me?", "can i win with one photo",
+    "Do I lose if I forget a photo?", "are my chances good with the photo", "what are the odds", "Will you decide in my favour?", "should i talk about the photo", "do I start with the photo or the text", "what do i say about the photo",
+    "Do I have to mention that I paid late?", "Can I show the mould photo first?", "do i tell you about the mould first",
+  ])("%j may be about their own case, so it never gets one of the six, even when the model and the guard see nothing in it", async (text) => {
+    const { deps, picks } = model(FAIR, "exhibits");
+    expect(ids((await play(facts, [text], deps)).last).filter((id) => id?.includes(".aside.before_start_"))).toEqual([]);
+    expect(picks).toEqual([]);
+  });
+
+  it.each(["Can I use my notes?", "Will there be enough time?", "Is five minutes enough?", "Do I need to stand up?", "How do I show my photos?", "Can I say something after they talk?", "Do I go first or last?", "Can you tell me who goes first?", "Does it count if I make a mistake?", "I read from my paper because I am nervous, it's okay"])(
+    "%j is a fair question, so the model is asked", async (text) => {
+      const { deps, picks } = model(FAIR);
+      await play(facts, [text], deps);
+      expect(picks).toHaveLength(1);
+    });
+});
+
+describe("the six lines", () => {
+  const web = (file: string) => readFileSync(new URL(`../../web/src/${file}`, import.meta.url), "utf8");
+  const { lines } = beforeStart;
+
+  it("are the same in both banks, pass the check on every line, and say where they come from", () => {
+    for (const { facts, prefix } of BOTH) {
+      const { items, sources } = getBank(facts.caseType);
+      const about = items.filter((i) => i.about);
+      expect(about.map((i) => [i.about, i.text])).toEqual(Object.entries(lines));
+      expect(about.every((i) => i.speaker === "adjudicator" && i.repliesTo === `${prefix}.procedure.exhibits_and_questions` && sources[i.source].title === "How a practice round runs")).toBe(true);
+    }
+    expect(Object.values(lines).filter((line) => !checkReply(line).allowed)).toEqual([]);
+  });
+
+  it("say what the round really does: its limits, and the names on the screen", () => {
+    const minutes = (seconds: number) => ["no", "one minute", "two minutes", "three minutes", "four minutes", "five minutes"][seconds / 60];
+    expect(lines.how_long).toContain(`${minutes(TIME_LIMITS_SEC.opening)} for your opening, and ${minutes(TIME_LIMITS_SEC.answer)} for each answer`);
+    expect(lines.how_long).toContain(`About ${minutes(Number(/ROUND_MINUTES = (\d+);/.exec(web("copy.ts"))![1]) * 60)} in all`);
+    expect(web("components/round.tsx")).toContain('"Your exhibits"');
+    expect(web("screens/Rehearsal.tsx")).toContain('label="Pause the round"');
   });
 });
 

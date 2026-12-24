@@ -1,0 +1,16 @@
+{
+  "about": "The adjudicator's answers to questions about how the round runs, asked right before it starts (SB-178). Both banks use the same six lines: src/bank.ts adds them, each with its id. The model reads the question and points at one of them, or at none (src/before-start.ts). Any other question gets the bank's own line, before_start. They say how this practice round runs and nothing else: no advice, and nothing about a real hearing.",
+  "source": {
+    "title": "How a practice round runs",
+    "publisher": "Pro Se",
+    "url": "https://github.com/mahyar-jbr/pro-se/blob/main/ARCHITECTURE.md"
+  },
+  "lines": {
+    "exhibits": "You can mention your photos and documents any time while you tell your side. Their numbers are under Your exhibits on your screen.",
+    "order": "You go first, then the other side. You can ask each other questions. In your closing, you can answer what they said.",
+    "seat": "In this round, you can stay seated and use your notes. Just talk to me.",
+    "real": "This is only practice, so nothing is decided here. You'll get a Clarity score at the end.",
+    "how_long": "About five minutes in all. You have up to three minutes for your opening, and one minute for each answer.",
+    "breaks": "You can take a break any time. Press Pause, and we'll go on when you're ready."
+  }
+}

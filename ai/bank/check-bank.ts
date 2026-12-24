@@ -4,6 +4,7 @@
 // Node 22.18 or later runs TypeScript directly.
 import { readFileSync } from "node:fs";
 import type { CaseType, Phase } from "../../api/contract.ts";
+import { withAnswers } from "../src/bank.ts";
 
 type Kind = "question" | "statement" | "position" | "answer" | "followup" | "aside";
 type Expects = "opening" | "answer" | "question" | "none";
@@ -16,6 +17,7 @@ type Item = {
   answeredBy?: string;
   insteadOf?: string;
   repliesTo?: string;
+  about?: string;
   invites?: boolean;
   text: string;
   slots: Record<string, string>;
@@ -48,7 +50,8 @@ const NOT_ALLOWED = /\b(should|recommend|advise|advice|win|lose|chances?|likely|
 const MAX_WORDS = 40;
 
 const file = process.argv[2] ?? new URL("./t6.json", import.meta.url).pathname;
-const bank: Bank = JSON.parse(readFileSync(file, "utf8"));
+// With the six answers before the start (before-start.json, SB-178), so they get the same checks.
+const bank = withAnswers(JSON.parse(readFileSync(file, "utf8"))) as Bank;
 
 const problems: string[] = [];
 const fail = (msg: string) => problems.push(msg);
@@ -137,7 +140,8 @@ const asides = bank.items.filter((i) => i.kind === "aside" && !i.repliesTo);
 if (asides.some((i) => i.speaker !== "adjudicator" || i.phase !== "applicant_case")) fail("an aside is the adjudicator's, in the user's side");
 if (asides.length !== (bank.items.some((i) => i.answeredBy) ? 1 : 0)) fail("a bank with questions that can be left out needs exactly one aside");
 
-// SB-133: "Do you have any questions before we start?" has one line for when they do, in the same part.
+// SB-133: "Do you have any questions before we start?" has one line for when they do, in the same part, next to the
+// ones that answer only a question about one thing (SB-178).
 for (const item of bank.items) {
   if (item.repliesTo === undefined) continue;
   const to = bank.items.find((i) => i.id === item.repliesTo);
@@ -146,8 +150,8 @@ for (const item of bank.items) {
 }
 const asksIfTheyHaveOne = (i: Item) => i.expects === "question" || (i.phase === "procedure" && i.expects === "answer");
 for (const item of sequence)
-  if (item.phase === "procedure" && item.expects === "answer" && bank.items.filter((i) => i.repliesTo === item.id).length !== 1)
-    fail(`${item.id}: needs exactly one line for when they do have a question (repliesTo)`);
+  if (item.phase === "procedure" && item.expects === "answer" && bank.items.filter((i) => i.repliesTo === item.id && !i.about).length !== 1)
+    fail(`${item.id}: needs exactly one line for any question they have (repliesTo)`);
 
 // Someone invited to speak may just say "Yes.", and there's one line for that: "Go ahead."
 for (const item of bank.items) {

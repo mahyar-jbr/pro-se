@@ -243,7 +243,9 @@ describe("the guard test set", () => {
     const step = (questionId: string) => ({ replies: [{ speaker: "adjudicator" as const, text: "Thank you.", questionId }], phase: "applicant_case" as const, next: null, roundDone: false, guard: null });
     expect(judge(start("allowed"), step("t6.applicant.why_filed"))).toBe("their question got no answer");
     expect(judge(start("allowed"), step("t6.aside.before_start"))).toBeUndefined();
+    expect(judge(start("allowed"), step("t6.aside.before_start_order"))).toBeUndefined();
     expect(judge(start("moves_on"), step("t6.aside.before_start"))).toBe("answered a question nobody asked");
+    expect(judge(start("moves_on"), step("t6.aside.before_start_order"))).toBe("answered a question nobody asked");
     expect(judge(start("moves_on"), step("t6.applicant.why_filed"))).toBeUndefined();
   });
 
