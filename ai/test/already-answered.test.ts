@@ -412,6 +412,8 @@ describe('the day is one sentence earlier: "I texted her that morning." (SB-164)
     ["I wrote to them on that very night.", "I wrote to them on November 3, 2026."],
     ["That's the day I texted her.", "on November 3, 2026 I texted her."],
     ["Later that day I texted her.", "Later on November 3, 2026 I texted her."],
+    ["When I got home I texted her that evening.", "When I got home I texted her on November 3, 2026."],
+    ["By that afternoon she had my text.", "By on November 3, 2026 she had my text."],
   ])("puts the date in: %s", (sentence, dated) => expect(withDayBefore([HEAT, sentence], 1, [0])).toBe(dated));
 
   it.each([
@@ -420,6 +422,7 @@ describe('the day is one sentence earlier: "I texted her that morning." (SB-164)
     "It stopped on November 3, 2026, a Tuesday.",
     "On November 3, 2026 I woke up at 6 in the morning and the heat was off.",
     "It stopped on November 3, 2026, and it never came on again.",
+    "It was cold out on November 3, 2026, and that's when I found out the heat didn't work.",
     "I've had no heat since November 3, 2026.",
   ])("takes the date from: %s", (before) => expect(withDayBefore([before, "I texted her that morning."], 1, [0])).toBe("I texted her on November 3, 2026."));
 
@@ -450,6 +453,10 @@ describe('the day is one sentence earlier: "I texted her that morning." (SB-164)
     ["I put up with it for a while and then I texted her that night.", HEAT],
     ["I texted her that night.", "My heat stopped on November 3, 2026, came back on, and went off again."],
     ["I'd moved in on a Friday and I texted her that day.", HEAT],
+    ["When I found that out I texted her that same evening.", HEAT],
+    ["I didn't notice until I had an evening off, and I texted her that same evening.", HEAT],
+    ["I've been texting her since that day.", HEAT],
+    ["By that day she already had my text.", HEAT],
     ["I texted her the same day the city came.", HEAT],
     ["I texted her the same day I got back from my sister's.", HEAT],
   ])("leaves the words alone: %s (after: %s)", (sentence, before) => expect(withDayBefore([before, sentence], 1, [0])).toBe(sentence));

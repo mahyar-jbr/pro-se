@@ -115,9 +115,9 @@ export const roughTime = (said: string[]): string | undefined => said.find((s) =
 // "that morning", "the same day", "on that very night", "That's the day I texted her".
 const THAT_DAY =
   /\b(?:on\s+)?(?:that(?:\s+(?:same|very))?|that(?:['’]?s|\s+(?:is|was))\s+the(?:\s+(?:same|very))?|(?:the\s+)?(?:very\s+)?same)\s+(?:day|morning|afternoon|evening|night)\b/i;
-// "The same day it went off" names a day of its own. "The same day I texted her" doesn't.
+// "The same day it went off" names a day of its own, "since that day" and "by that day" aren't on it. "The same day I texted her" is.
 const ITS_OWN_DAY =
-  /(?<!\bthat\s+)\bsame\s+(?:day|morning|afternoon|evening|night)\s+(?:that|as|when|it|the|this|my|our|his|her|their)\b|\b(?:i|we)\b.*\bsame\s+(?:day|morning|afternoon|evening|night)\s+(?:i|we)\b/i;
+  /\b(?:(?:since|from|until|till|before|after)\s+(?:that|the)\s+(?:same\s+|very\s+)?(?:day|morning|afternoon|evening|night)|by\s+(?:that|the)\s+(?:same\s+|very\s+)?day)\b|(?<!\bthat\s+)\bsame\s+(?:day|morning|afternoon|evening|night)\s+(?:that|as|when|it|the|this|my|our|his|her|their)\b|\b(?:i|we)\b.*\bsame\s+(?:day|morning|afternoon|evening|night)\s+(?:i|we)\b/i;
 // Dates that aren't one day: "November 2026", "the week of November 3", "around November 3", "November 3 or 4".
 const ONLY_A_MONTH = new RegExp(`^${MONTH}\\.?\\s+\\d{4}$`, "i");
 const NOT_ON = /\b(?:after|before|between|around|about|maybe|probably|weeks?\s+of|weekend\s+of|\d(?:st|nd|rd|th)?\s+(?:or|to|and))\s+(?:the\s+)?$/i;
@@ -125,7 +125,7 @@ const OR_ANOTHER = /^\s*(?:or|to|and|through|[-–])\s*(?:the\s+)?\d/i;
 // Words that can stand between the date and "that morning" without changing the day, and words that start another one.
 const SAME_DAY = new RegExp(`${THAT_DAY.source}|(?<!\\bon\\s)\\ba (?:mon|tues|wednes|thurs|fri|satur|sun)day\\b`, "gi");
 const ANOTHER_DAY =
-  /\b(?:days?|nights?|weeks?|weekends?|months?|mornings|afternoons|evenings|(?:one|another|every|each|first|last)\s+(?:\S+\s+){0,2}(?:morning|afternoon|evening)|(?:first|second|third|next|last|every|each)\s+time|(?:when|once|after|before|until|till|as soon as)\s+(?:the|it|this|that|my|our)|a while|eventually|(?<!\b(?:not|never|\w+n['’]t|(?:did|do|does|wo)nt)\s+(?:\S+\s+){0,2})again|later(?!\s*$))\b/i;
+  /\b(?:days?|nights?|weeks?|weekends?|months?|mornings|afternoons|evenings|(?:one|another|every|each|first|last)\s+(?:\S+\s+){0,2}(?:morning|afternoon|evening)|(?:first|second|third|next|last|every|each)\s+time|until|till|(?:(?<!\bthat(?:['’]?s|\s+is|\s+was)\s+)when|once|after|before|as soon as)\s+(?:the|it|this|that|my|our|(?:i|we)\s+(?!got|came|woke|walked|went|left|even))|a while|eventually|(?<!\b(?:not|never|\w+n['’]t|(?:did|do|does|wo)nt)\s+(?:\S+\s+){0,2})again|later(?!\s*$))\b/i;
 const FULL_STOP = /[.!?]["'”’)]*$/;
 const WORDS_BACK = 40;
 /**
