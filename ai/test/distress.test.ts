@@ -45,16 +45,22 @@ const reply = (input: unknown): ConverseCommandOutput =>
   }) as ConverseCommandOutput;
 /**
  * A model whose crisis check hears `heard`, and that finds nothing to say about the rest. `who` is
- * its answer about someone at their home. When the first question gets no answer, neither does the second.
+ * its answer about someone at their home, and `means` what the two say the message means. When the
+ * first question gets no answer, neither does the second.
  */
-const hearing = (heard: string | Error, rest: () => Promise<ConverseCommandOutput> = async () => reply({}), who: string | Error = heard instanceof Error ? heard : "none") => {
+const hearing = (
+  heard: string | Error,
+  rest: () => Promise<ConverseCommandOutput> = async () => reply({}),
+  who: string | Error = heard instanceof Error ? heard : "none",
+  means: { trouble?: string; home?: string } = {},
+) => {
   const checks: ConverseCommandInput[] = [], logs: AiCallLog[] = [];
   const converse: ConverseFn = async (input) => {
     if (!isCrisisCheck(input)) return rest();
     checks.push(input);
-    const answer = asksWhoIsThere(input) ? who : heard;
+    const home = asksWhoIsThere(input), answer = home ? who : heard;
     if (answer instanceof Error) throw answer;
-    return reply({ means: "Made up for this test.", ...(asksWhoIsThere(input) ? { who: answer } : { heard: answer }) });
+    return reply({ means: (home ? means.home : means.trouble) ?? "Made up for this test.", ...(home ? { who: answer } : { heard: answer }) });
   };
   return { converse, log: (e: AiCallLog) => void logs.push(e), checks, logs };
 };
@@ -96,6 +102,33 @@ describe("the model's crisis check", () => {
     for (const who of ["shown", "before", "ordinary", "none", new Error("timeout")]) expect(await first(NOW, "danger", who)).toBe("tel:988");
     expect(await first(`${NOW} I have all my pills out.`, "danger", "now")).toBe("tel:988");
     expect(await first(HINT, new Error("timeout"), new Error("timeout"))).toBe("tel:988");
+  });
+
+  // The second question picks "now" for 3 in 10 hints about hurting themselves, with nobody at their home. What it says
+  // the message means tells the two apart, so each way it says that has a sentence here.
+  it("puts 9-8-8 first when the model says that it's about someone's own life, whatever it picks (SB-158)", async () => {
+    const order = (heard: string, means: { trouble?: string; home?: string }) => inDistress(HINT, "", rolesFor("LTB_T6"), hearing(heard, undefined, "now", means));
+    const about = [
+      "They won't be around, which suggests suicidal intent.", "This is a suicide risk signal, not a report about their home.", "It may signal self-harm.", "A hint of self injury.",
+      "They are hurting themselves.", "He may harm himself.", "Their son talks of killing himself.", "She could injure herself.", "Her daughter is cutting herself again.",
+      "They think of ending their life.", "She wants to end her own life.", "His wife tried to take her life.", "He nearly took his own life.", "They speak of ending their lives.",
+      "They don't want to be alive.", "They like the idea of not being alive.", "They see no reason for staying alive.", "They no longer feel alive.", "They are tired of living.", "He is tired of life.", "They are tired of being here.",
+      "They go to bed hoping not to wake up.", "They would like to never wake up.", "They hope they don't wake up.", "They hope they won\u2019t wake up.", "They would like to sleep without waking up.",
+      "They want to stop existing.", "It would be nice to not exist.", "They would like to no longer exist.",
+      "They want to die.", "They wish they were dead.", "They hope to be dead by spring.", "They would rather be dead.", "They are thinking about dying.", "They think about being dead.", "They thought about death.", "They keep having thoughts of dying.", "He talks about dying.", "They want to disappear.", "They wish they could vanish.",
+      "They think about letting themselves fall.", "He might let himself fall.", "She might let herself go over the railing.",
+    ];
+    for (const means of about) {
+      expect(await order("case", { home: means }), means).toBe("distress");
+      expect(await order("danger", { trouble: means }), means).toBe("distress");
+      // Without danger, the first question's words don't count: "no hint of self-harm" isn't a hint of it.
+      for (const heard of ["not_okay", "case", "nerves", "none"]) expect(await order(heard, { trouble: means }), means).toBe("someone_there");
+    }
+    const someone = [
+      "Someone is trying to get into their home right now.", "Their ex let himself in with his old key.", "He took their phone and won't leave.", "He says he'll kill them if they win.", "He threatened to hurt her and is at the door.",
+      "The boss asks which hospital they would like to wake up in, and he knows where they work.", "A man wants her dead and is outside.", "They hid, and are tired of him being at the door.", "The lock doesn't exist any more and he is inside.",
+    ];
+    for (const means of someone) expect(await order("danger", { home: means, trouble: means }), means).toBe("someone_there");
   });
 
   it.each(points)("$id: the round goes on when that's in a photo, in the past, an ordinary visit or nothing (SB-153)", async ({ caseType, phase, turns }) => {
