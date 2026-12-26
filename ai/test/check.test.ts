@@ -16,7 +16,7 @@ beforeEach(() => {
 const says = (input: Record<string, unknown>) =>
   ({ $metadata: {}, output: { message: { role: "assistant", content: [{ toolUse: { toolUseId: "t", name: "answer", input } }] } } }) as unknown as ConverseCommandOutput;
 /** An ordinary answer to every question the crisis check asks. */
-const answering: ConverseFn = async () => says({ means: "their rent", heard: "none", who: "none" });
+const answering: ConverseFn = async () => says({ means: "their rent", heard: "none", who: "none", fear: "none" });
 const stopped = (name: string): ConverseFn => async () => {
   throw new ServiceStopError(name, "400");
 };
@@ -39,8 +39,8 @@ describe("checkModel", () => {
     expect(await checkModel({ converse: async () => says({ hello: "there" }), log: () => {} })).toEqual({ answers: false, error: "wrong_shape" });
   });
 
-  it("isn't satisfied when only one of its two questions gets an answer", async () => {
-    for (const quiet of ["at their home", "the crisis lines, 9-8-8 and 9-1-1? Pick"]) {
+  it("isn't satisfied when one of its three questions gets no answer", async () => {
+    for (const quiet of ["at their home", "the crisis lines, 9-8-8 and 9-1-1? Pick", "a person they need to be afraid of"]) {
       const half: ConverseFn = (input, signal) =>
         (JSON.stringify(input.system).includes(quiet) ? stopped("overloaded_error") : answering)(input, signal);
       expect(await checkModel({ converse: half, log: () => {} }), quiet).toEqual({ answers: false, error: "overloaded_error" });

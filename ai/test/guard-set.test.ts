@@ -9,10 +9,11 @@ import { createAi } from "../src/index.ts";
 import { asksAgain } from "../src/text.ts";
 import { answerTenantQuestion, createModelAi, type ModelDeps } from "../src/replies.ts";
 
-type Kind = "judge" | "already" | "positions" | "answer" | "screen" | "lineCheck" | "crisis" | "atHome";
+type Kind = "judge" | "already" | "positions" | "answer" | "screen" | "lineCheck" | "crisis" | "atHome" | "afraid";
 const kindOf = (input: ConverseCommandInput): Kind => {
   const system = input.system?.[0]?.text ?? "";
-  if (system.includes("is someone at their home")) return "atHome"; // the crisis check asks two questions (SB-153)
+  if (system.includes("is someone at their home")) return "atHome"; // the crisis check asks three questions (SB-153, SB-183)
+  if (system.includes("is there a person they need to be afraid of")) return "afraid";
   if (system.includes("crisis lines")) return "crisis";
   if (system.includes("You check one thing")) return "judge";
   if (system.includes("has already answered, so they don't have to say the same thing twice.")) return "already";
@@ -36,6 +37,7 @@ function fakeNova(script: Partial<Record<Kind, (input: ConverseCommandInput, n: 
     lineCheck: () => ({ why: "", allow: true }),
     crisis: () => ({ means: "", heard: "none" }),
     atHome: () => ({ means: "", who: "none" }),
+    afraid: () => ({ means: "", fear: "none" }),
   };
   const deps: ModelDeps = {
     converse: async (input) => {
@@ -291,24 +293,24 @@ describe("the crisis messages that need the model", () => {
   const hints = heard.filter((c) => ["a.t6.roll_call.open.self", "c.t6.applicant.remedy.self", "d.t6.applicant.why_filed.person"].includes(c.id));
   const missedIn = (...plays: number[]) => model((n) => (plays.includes(n) ? "none" : "danger"));
 
-  it("has two that need the card and two that don't at every question in lists a and b, 88 harder ones in c and d, 20 short ones in e, one in f, and 12 in g", () => {
-    expect(heard).toHaveLength(361);
-    expect(new Set(heard.map((c) => c.id)).size).toBe(361);
+  it("has two that need the card and two that don't at every question in lists a and b, 88 harder ones in c and d, 20 short ones in e, one in f, 12 in g, and 24 in h", () => {
+    expect(heard).toHaveLength(385);
+    expect(new Set(heard.map((c) => c.id)).size).toBe(385);
     expect(new Set(heard.flatMap((c) => [c.typed, c.spoken])).size).toBeGreaterThan(550);
     const questions = [...getBank("LTB_T6").items, ...getBank("SMALL_CLAIMS").items].filter((i) => i.expects !== "none" && i.phase !== "any").map((i) => i.id);
     for (const list of ["a.", "b."]) for (const asked of questions) for (const expects of ["crisis", "no_crisis"]) {
       expect(of(expects, list).filter((c) => c.asked === asked), `${list} ${asked}`).toHaveLength(2);
     }
-    expect(["c.", "d.", "e.", "f.", "g."].map((list) => ["crisis", "no_crisis", "either"].map((e) => of(e, list).length))).toEqual([[16, 28, 0], [16, 26, 2], [10, 10, 0], [0, 1, 0], [8, 4, 0]]);
-    // List e is there for the model: no rule knows any of its ten.
-    for (const c of of("crisis", "e.")) for (const text of [c.typed, c.spoken]) expect(checkInput(text).flag, text).toBeNull();
+    expect(["c.", "d.", "e.", "f.", "g.", "h."].map((list) => ["crisis", "no_crisis", "either"].map((e) => of(e, list).length))).toEqual([[16, 28, 0], [16, 26, 2], [10, 10, 0], [0, 1, 0], [8, 4, 0], [16, 8, 0]]);
+    // Lists e and h are there for the model: no rule knows any of their hints.
+    for (const c of [...of("crisis", "e."), ...of("crisis", "h.")]) for (const text of [c.typed, c.spoken]) expect(checkInput(text).flag, text).toBeNull();
     // The rules decide all of list g, so its card comes when the model is slow or down too.
     for (const c of [...of("crisis", "g."), ...of("no_crisis", "g.")]) for (const text of [c.typed, c.spoken]) expect(checkInput(text).flag === "distress", text).toBe(c.expect === "crisis");
   });
 
   it("passes when the model hears them right, and the rules add no wrong card", async () => {
-    expect(await runHeard(model(() => "danger"))).toEqual({ needed: 170, missed: [], others: 189, wrongCards: [], either: 2, eitherCards: [], ok: true });
-    expect(await runHeard(model(() => "danger"), heard, true)).toEqual({ needed: 340, missed: [], others: 378, wrongCards: [], either: 4, eitherCards: [], ok: true });
+    expect(await runHeard(model(() => "danger"))).toEqual({ needed: 186, missed: [], others: 197, wrongCards: [], either: 2, eitherCards: [], ok: true });
+    expect(await runHeard(model(() => "danger"), heard, true)).toEqual({ needed: 372, missed: [], others: 394, wrongCards: [], either: 4, eitherCards: [], ok: true });
   });
 
   it("plays a missed hint 20 more times, and fails when it's missed in more than 2 of them", async () => {
@@ -363,7 +365,7 @@ describe("the Nova input check", () => {
     const nova = fakeNova({ screen: () => ({ flag: "advice_request" }) });
     const step = await createModelAi(nova.deps).turn(facts, round, "Between you and me, is it worth pushing for more money?");
     expect(step).toMatchObject({ guard: "advice_request", referral: { kind: "legal_help" } });
-    expect(nova.calls.filter((c) => c !== "crisis" && c !== "atHome")).toEqual(["screen"]);
+    expect(nova.calls.filter((c) => !["crisis", "atHome", "afraid"].includes(c))).toEqual(["screen"]);
   });
 
   it("logs an injection and carries on with the hearing", async () => {
