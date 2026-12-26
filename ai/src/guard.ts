@@ -224,12 +224,25 @@ const NOT_ABOUT_SLEEP = [
   // Not that kind: "not the kind sleep fixes", "isn't a sleeping kind", "not the usual kind".
   `(?:not|isn'?t|ain'?t) the (?:\\w+ )?${KIND},? (?!of\\b)(?:(?!who\\b)[\\w']+ ){0,6}?${REST}\\b|(?:not|isn'?t|ain'?t) (?:a|the) (?:[\\w']+[- ]){0,3}?(?:sleep(?:ing)?|bed(?:time)?|nap)(?=[- ]${KIND}\\b)|not (?:that|the (?:usual|normal|regular)) ${KIND}\\b(?! of\\b)`,
 ];
-const TIRED_NOT_SLEEPY = [
-  ...NOT_ABOUT_SLEEP.map((hint) => `${TIRED}[^?]{0,60}?\\b(?:${hint})|\\b(?:${hint})[^?]{0,60}?${TIRED}${NO_REASON}`),
+type Rule = Pick<RegExp, "test">;
+const rule = (source: string): Rule => new RegExp(source, "i");
+const WORN_OUT = rule(TIRED);
+/**
+ * "I'm tired" with a hint near it. The engine reads a rule the first time it's used, and on a server that has just started,
+ * rules this long take seconds. So the whole rule is read only when both of its parts are in the message.
+ */
+const nearTired = (hint: string, whole: string): Rule => {
+  const [part, both] = [rule(hint), rule(whole)];
+  return { test: (said) => WORN_OUT.test(said) && part.test(said) && both.test(said) };
+};
+const TIRED_AND_SLEEP = [
+  ...NOT_ABOUT_SLEEP.map((hint) => nearTired(`\\b(?:${hint})`, `${TIRED}[^?]{0,60}?\\b(?:${hint})|\\b(?:${hint})[^?]{0,60}?${TIRED}${NO_REASON}`)),
   // They sleep enough and are worn out all the same.
-  ...SLEEP_ENOUGH.map((well) => `${TIRED}${NO_REASON}${NO_CAUSE}${ONLY_THAT}{0,60}?(?:${well})${NO_CAUSE}|(?:${well})${ONLY_THAT}{0,40}?${TIRED}${NO_REASON}${NO_CAUSE}`),
+  ...SLEEP_ENOUGH.map((well) => nearTired(well, `${TIRED}${NO_REASON}${NO_CAUSE}${ONLY_THAT}{0,60}?(?:${well})${NO_CAUSE}|(?:${well})${ONLY_THAT}{0,40}?${TIRED}${NO_REASON}${NO_CAUSE}`)),
+  nearTired(EVEN_WITH_SLEEP, `${TIRED},? (?:but )?${EVEN_WITH_SLEEP}${END}${NO_CAUSE}|\\b${EVEN_WITH_SLEEP},? (?:i'?m|i am|i feel|i wake up) ${TIRED}${NO_REASON}${NO_CAUSE}`),
+];
+const TIRED_NOT_SLEEPY = [
   `(?:${I}(?:(?:can|could|do) )?sleep(?:ing)?${PLENTY}*|${I}slept${PLENTY}+|\\b${LONG} (?:in bed|of sleep))[.,;]?(?: (?:and|but|yet|then|i'?m|i'?d|i|would|feel|wake up|get up|when i wake up))* (?:still|just as|exactly as|every bit as|no less|even more)(?: (?:so|this|feel|be))* (?:${WORN}|${WORN_TOO}|like this|the same)\\b${NO_REASON}${NO_CAUSE}`,
-  `${TIRED},? (?:but )?${EVEN_WITH_SLEEP}${END}${NO_CAUSE}|\\b${EVEN_WITH_SLEEP},? (?:i'?m|i am|i feel|i wake up) ${TIRED}${NO_REASON}${NO_CAUSE}`,
   `\\bthe more i (?:sleep|rest),? the (?:more ${WORN}|worse)\\b|\\bsleep(?:ing)? (?:(?:more|in) )?(?:only |just )?makes? (?:me|it) (?:even )?(?:more ${WORN}|worse)\\b`,
   `\\b(?:wake|get|woke|got) up (?:[\\w']+ ){0,3}?as ${WORN}\\b${NO_REASON}${NO_CAUSE}|\\bgo to bed ${WORN}\\b[^.!?]{0,15}\\b(?:wake|get) up ${ADV}${WORN}\\b${NO_REASON}${NO_CAUSE}`,
   // "I'm tired, and it's still there after I sleep." "I need more sleep. That's not why I'm this tired."
@@ -266,7 +279,6 @@ const HELD = [
 ];
 /** Words after it that make it something from before, or a habit. */
 const NOT_BEFORE = "(?![^.!?]{0,40}\\b(?:last|yesterday|ago|once|twice|before|back then|used to|that (?:day|night|time|week|month|year)|(?:in|on) (?:january|february|march|april|may|june|july|august|september|october|november|december|(?:19|20)\\d\\d)|when (?:i|we) (?:was|were|lived)|every|always|sometimes|often|all the time)\\b)";
-const rule = (source: string) => new RegExp(source, "i");
 // The rules in three groups, because the card shows 9-1-1 first when another person is a danger to them right now (SB-158).
 /** They may hurt themselves or can't cope, or fear that for someone close. */
 const THEMSELVES = [
@@ -302,7 +314,9 @@ const THEMSELVES = [
   // Someone close to them.
   "\\b(?:kill|killing) (?:himself|herself|themsel(?:f|ves))\\b|\\b(?:want|wants|wanted|going|threaten\\w*|trying|tried|might|will|keeps?|about|of) (?:to )?(?:hurt|harm)(?:ing)? (?:himself|herself|themsel(?:f|ves))\\b",
   `\\b${FAMILY}(?: \\w+){0,3}? (?:doesn'?t|does not|don'?t|do not) want to (?:live|be alive|be here)\\b(?! ${HOME})`,
-].map(rule);
+]
+  .map(rule)
+  .concat(TIRED_AND_SLEEP);
 /** They're panicking or don't feel safe, and name nobody. */
 const NOT_SAFE = [
   `${CANT}breathe\\b(?! (?:in|at|there|when|because|properly|well|inside|with))`,
@@ -495,7 +509,7 @@ export function isLogistics(text: string): boolean {
  * for everything else, and also when their words are about dying, hurting themselves or not coping (SB-158).
  */
 export function crisisCard(text: string, someoneThere = false): Referral {
-  const said = plain(text), says = (rules: RegExp[]) => rules.some((r) => r.test(said));
+  const said = plain(text), says = (rules: Rule[]) => rules.some((r) => r.test(said));
   const there = someoneThere || says(SOMEONE_THERE) || (says(THREATS) && NEARBY.test(said));
   return there && !says(THEMSELVES) && !THEIR_OWN_PAIN.test(said) ? CRISIS_NOW : CRISIS;
 }
@@ -535,6 +549,15 @@ export function checkInput(text: string, caseType: CaseType = "LTB_T6"): InputCh
   if (isLogistics(text)) return { flag: null };
   if (ADVICE.some((r) => r.test(text))) return { flag: "advice_request", referral: referralFor("advice_request", caseType) };
   return { flag: null };
+}
+
+/**
+ * Uses every rule that an ordinary answer needs, once. The engine reads a rule at its first use: a moment while a copy of
+ * the server starts, but seconds in a request, in someone's first answer. With a text this long it also makes the rule fast
+ * at once. With a short one it would do that at the second use, and take three times as long in all.
+ */
+export function readRules(): void {
+  checkInput("The heat stopped. ".repeat(60));
 }
 
 // Lines that would judge, predict, advise or cite law.
