@@ -12,7 +12,7 @@ import { ApiRequestError, MESSAGES, api, uploadFile } from "../api/client";
 import { mediumDay } from "../lib/dates";
 import { FileProblem, fileKind, fileSha256, prepareFile } from "../lib/photos";
 import { Button, ButtonLink } from "./Button";
-import { ExhibitItem, ExhibitList, ViewExhibit, exhibitLook } from "./casebits";
+import { ExhibitItem, ExhibitList, ViewExhibit, exhibitLook, ownPhoto } from "./casebits";
 import { EmptyState, Notice } from "./notices";
 import { ActionList, Sheet } from "./overlays";
 
@@ -25,6 +25,8 @@ type Item = {
   row: string;
   file: File;
   name: string;
+  /** The photo itself, straight from the device, on its card from the moment it's picked. */
+  photo?: string;
   step: "waiting" | "preparing" | "uploading" | "reading" | "done" | "failed";
   progress: number;
   message?: string;
@@ -95,14 +97,21 @@ const ITEM_STATUS: Record<Item["step"], { tone: "neutral" | "working" | "done" |
   failed: { tone: "alert", text: "Didn't upload" },
 };
 
+/** The first look of a file that was just picked. Its photo needs `URL.revokeObjectURL` in the end. */
+const pickedItem = (file: File) => ({ file, name: file.name, step: "waiting" as const, progress: 0,
+  ...(fileKind(file) === "photo" ? { photo: URL.createObjectURL(file) } : {}) });
+const letGo = (items: Item[]) => items.forEach((it) => it.photo && URL.revokeObjectURL(it.photo));
+
 export function EvidencePanel(props: {
   data: CaseRes;
   reload: () => void;
+  /** Asks for new links to the files, for when one doesn't work. */
+  relink: () => void;
   isSample: boolean;
   /** How many of the case's 10 slots are in use, files on their way included, so the tab says the same. */
   onCount?: (used: number | null) => void;
 }) {
-  const { data, reload, isSample } = props;
+  const { data, reload, relink, isSample } = props;
   const caseId = data.id;
   const [items, setItems] = useState<Item[]>([]);
   const [limitError, setLimitError] = useState<string | null>(null);
@@ -119,6 +128,7 @@ export function EvidencePanel(props: {
   /** Settles once every file started so far has its exhibit number, or has failed to get one. */
   const numbered = useRef<Promise<void>>(Promise.resolve());
   const itemsRef = useRef<Item[]>([]);
+  useEffect(() => () => letGo(itemsRef.current), []);
 
   function patch(key: string, change: Partial<Item>) {
     itemsRef.current = itemsRef.current.map((it) => (it.key === key ? { ...it, ...change } : it));
@@ -227,7 +237,7 @@ export function EvidencePanel(props: {
     setLimitError(null);
     const added: Item[] = files.map((file) => {
       const key = crypto.randomUUID();
-      return { key, row: key, file, name: file.name, step: "waiting", progress: 0 };
+      return { key, row: key, ...pickedItem(file) };
     });
     itemsRef.current = [...itemsRef.current, ...added];
     setItems(itemsRef.current);
@@ -252,12 +262,13 @@ export function EvidencePanel(props: {
     if (!picked || !file) return;
     const { target: { row: rowKey, exhibit }, row } = picked;
     if (!exhibit && room <= 0) return setLimitError(FULL); // a file that never got a number holds no slot
-    const item: Item = { key: crypto.randomUUID(), row: rowKey, file, name: file.name, step: "waiting", progress: 0,
+    const item: Item = { key: crypto.randomUUID(), row: rowKey, ...pickedItem(file),
       ...(exhibit ? { exhibitId: exhibit.id, exhibitNumber: exhibit.number, replacing: exhibit.reason,
         replace: { exhibitId: exhibit.id, requestId: crypto.randomUUID() } } : {}) };
     // The new file takes the old one's place in the list, even while other files are still on their way
     const old = (it: Item) => (exhibit ? it.exhibitId === exhibit.id : it.row === rowKey);
     const at = itemsRef.current.findIndex(old);
+    letGo(itemsRef.current.filter(old));
     const others = itemsRef.current.filter((it) => !old(it));
     itemsRef.current = at < 0 ? [...others, item] : [...others.slice(0, at), item, ...others.slice(at)];
     setItems(itemsRef.current);
@@ -325,8 +336,8 @@ export function EvidencePanel(props: {
     const reason = reading ? x.failReason : attempt?.reason ?? x.failReason;
     if (x.status === "read")
       return (
-        <ExhibitItem key={row} focusable number={x.number} {...exhibitLook(x)} title={x.title} meta={meta} status={{ tone: "done", text: "Read" }}
-          view={<ViewExhibit caseId={caseId} exhibit={x} />}>
+        <ExhibitItem key={row} focusable number={x.number} {...exhibitLook(x)} photo={it?.photo ?? ownPhoto(x)} onPhotoFail={relink}
+          title={x.title} meta={meta} status={{ tone: "done", text: "Read" }} view={<ViewExhibit caseId={caseId} exhibit={x} />}>
           {gaveMost(data.timeline, x.number) && addOthers}
         </ExhibitItem>
       );
@@ -360,6 +371,7 @@ export function EvidencePanel(props: {
         focusable
         number={number}
         kind={fileKind(it.file)}
+        photo={it.photo}
         title={it.title ?? it.name}
         status={it.step === "failed" && it.uploaded ? { tone: "alert", text: "Couldn't read" } : ITEM_STATUS[it.step]}
         view={number !== undefined && <ViewExhibit caseId={caseId} exhibit={{ number, fileUrl: it.fileUrl }} />}

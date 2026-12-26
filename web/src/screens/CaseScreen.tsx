@@ -44,7 +44,7 @@ function attentionTab(c: CaseRes, isSample: boolean): CaseTab {
 export function CaseScreen(props: { tab?: CaseTab }) {
   const { id = "" } = useParams();
   const navigate = useNavigate();
-  const { state, reload, replace } = useCase(id);
+  const { state, reload, replace, relink } = useCase(id);
   const [settings, setSettings] = useState(false);
   // The Evidence tab counts what its panel counts, files on their way included
   const [evidenceCount, setEvidenceCount] = useState<number | null>(null);
@@ -159,7 +159,7 @@ export function CaseScreen(props: { tab?: CaseTab }) {
             <div className="case-spread evidence-spread">
               <section className="case-spread__page" aria-labelledby="evidence-exhibits-title">
                 <h2 id="evidence-exhibits-title">Your exhibits</h2>
-                <EvidencePanel data={c} reload={reload} isSample={isSample} onCount={setEvidenceCount} />
+                <EvidencePanel data={c} reload={reload} relink={relink} isSample={isSample} onCount={setEvidenceCount} />
               </section>
               <TimelinePage c={c} />
               <span className="sb-rings case-spread__rings" aria-hidden="true">
@@ -169,7 +169,7 @@ export function CaseScreen(props: { tab?: CaseTab }) {
               </span>
             </div>
           ) : (
-            <EvidencePanel data={c} reload={reload} isSample={isSample} onCount={setEvidenceCount} />
+            <EvidencePanel data={c} reload={reload} relink={relink} isSample={isSample} onCount={setEvidenceCount} />
           ))}
         {tab === "timeline" && (
           <Timeline
