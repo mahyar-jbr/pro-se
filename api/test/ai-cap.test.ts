@@ -2,7 +2,7 @@
 import { GetObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 import { describe, expect, it, vi } from "vitest";
 import { inDistress } from "../../ai/src/distress.ts";
-import type { AiJob, ConverseFn } from "../../ai/src/index.ts";
+import { priceOf, type AiJob, type ConverseFn } from "../../ai/src/index.ts";
 import { rolesFor } from "../../ai/src/roles.ts";
 import { AI_DAILY_CAP, aiDailyCap, createAiCap, MAX_NETWORKS, type AiCapDeps, type AiCapLog } from "../src/ai-cap.ts";
 
@@ -388,6 +388,26 @@ describe("the AI's daily cost cap", () => {
     fake.write({ ...used(1.3), date: "2026-12-29" }, "usage/ai/2026-12-29.json");
     for (let i = 0; i < 3; i++) await ask();
     expect(logs.at(-1)).toMatchObject({ date: "2026-12-29", reason: "day" });
+  });
+
+  it("counts all three questions of the crisis check (SB-183)", async () => {
+    const fake = bucket(), { cap, ask } = server(fake), jobs: (AiJob | undefined)[] = [];
+    let each = 0;
+    // One answer that fits every question.
+    const input = { means: "their rent", heard: "none", who: "none", fear: "none" };
+    const answer = { ...(answered() as object), output: { message: { role: "assistant", content: [{ toolUse: { toolUseId: "t", name: "answer", input } }] } } };
+    const converse = cap.meter((asked, _signal, call) => {
+      jobs.push(call?.job);
+      const price = priceOf(asked.modelId!);
+      each = 1_000 * price.input + 100 * price.output;
+      return settled().then(() => answer as never);
+    });
+    await cap.during(HOME, () => inDistress("My rent is $1,500 a month.", "How much is your rent?", rolesFor("LTB_T6"), { converse, log: () => {} }));
+    expect(jobs).toEqual(["crisis", "crisis", "crisis"]);
+    await settled();
+    await ask();
+    expect(each).toBeGreaterThan(0);
+    expect(fake.day().cost).toBe(Math.round(3 * each));
   });
 
   it("leaves the crisis rules working when even the crisis check has stopped", async () => {
