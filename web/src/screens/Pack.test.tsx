@@ -106,7 +106,9 @@ it("opens on the cover, then turns to each section from its tab: checked events,
   expect(within(notes).getByText("No notes yet.")).toBeTruthy();
   expect(screen.queryByLabelText("Edit your notes")).toBeNull(); // the sample case has no notes to edit
   const help = await openSection(binder, "5 Free legal help", "Free legal help");
-  for (const h of LEGAL_HELP) expect(help.textContent).toContain(h.url);
+  expect(within(help).getAllByRole("link").map((a) => [a.textContent, a.getAttribute("href"), a.getAttribute("target")])).toEqual(
+    LEGAL_HELP.map((h) => [`${h.url} (opens in a new tab)`, h.url, "_blank"]),
+  );
   expect(within(help).getByText(FOOTER_NOTE.replaceAll("\u00A0", " "))).toBeTruthy();
 });
 
@@ -302,8 +304,8 @@ it("leaves out the LTB checklist for a Small Claims case, and gives its facts an
   ]);
   const help = await openSection(binder, "4 Free legal help", "Free legal help");
   expect(within(help).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
-    ...SMALL_CLAIMS_HELP.map((h) => `${h.name} (${h.by}): ${h.url}`),
-    "Law Society Referral Service (Law Society of Ontario): https://lso.ca/public-resources/finding-a-lawyer-or-paralegal/law-society-referral-service",
+    ...SMALL_CLAIMS_HELP.map((h) => `${h.name} (${h.by}): ${h.url} (opens in a new tab)`),
+    "Law Society Referral Service (Law Society of Ontario): https://lso.ca/public-resources/finding-a-lawyer-or-paralegal/law-society-referral-service (opens in a new tab)",
   ]);
 });
 

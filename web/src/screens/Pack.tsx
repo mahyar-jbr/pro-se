@@ -351,7 +351,11 @@ export function Pack() {
         <ul className="pack__help">
           {legalHelpFor(c.type).map((h) => (
             <li key={h.url}>
-              {h.name} ({h.by}): <span className="pack__url">{h.url}</span>
+              {h.name} ({h.by}):{" "}
+              <a className="pack__url" href={h.url} target="_blank" rel="noreferrer">
+                {h.url}
+                <span className="sb-visually-hidden"> (opens in a new tab)</span>
+              </a>
             </li>
           ))}
         </ul>

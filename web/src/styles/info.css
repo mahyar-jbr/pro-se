@@ -436,7 +436,9 @@
     font-size: 4rem;
   }
 
+  /* Its width comes from the page, not from the picture, so it has its room before the picture arrives */
   .guide__art {
+    width: 100%;
     max-width: var(--wide-max);
     aspect-ratio: 21 / 8;
     margin: -96px auto 0;

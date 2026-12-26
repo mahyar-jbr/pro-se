@@ -505,7 +505,9 @@
   line-height: 1.45;
 }
 
+/* The padding makes the tap area 44px tall without moving anything */
 .pack__url {
+  padding: 13px 0;
   color: var(--ink-soft);
   overflow-wrap: anywhere;
 }
@@ -858,6 +860,11 @@
      every page also keeps the one width a printer lays the whole document out at. */
   @page {
     margin: 12mm;
+  }
+
+  /* An address on paper is only read */
+  .pack__url {
+    text-decoration: none;
   }
 
   /* One plain outline on an exhibit's chip: it photocopies crisply */
