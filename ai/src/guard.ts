@@ -396,7 +396,7 @@ const NEARBY = rule(
 /** Straight apostrophes and single spaces, for rules with "don't" or "I'm" in them. Phones type a curly one. */
 const plain = (text: string) => text.replace(/[\u2018\u2019\u201B\u02BC\u02B9\u2032\uFF07`\u00B4]/g, "'").replace(/\s+/g, " ").trim();
 
-// Broken English (SB-187). Under stress, many people leave out small words: "he hitting my window now", "he at my door now",
+// English with small words missing (SB-187). Under stress, many people leave them out: "he hitting my window now", "he at my door now",
 // "he try open my lock now". With the missing "is", "-ing" and "to" back in place, the rules above decide, as they do for
 // everyone else. That's only for what happens as they speak: without "is", the same words can be about last winter.
 const ANYONE = "(?:he|she|they|some ?(?:one|body)|strangers?|(?:an?|some|the|this|that|same|strange|angry|drunk|two|three) (?:guy|m[ae]n|wom[ae]n|people|person)s?|(?<=(?:^|[.,!?;:] |\\b(?:and|but|because|now|wait|sorry|please|no|yes|oh) ))(?:m[ae]n|guys?)|ex(?:[- ](?:husband|wife|boyfriend|girlfriend|partner))?|land ?l(?:ord|ady)(?: man)?|owner|neighbou?rs?|(?:his|her|their) (?:brother|friend|son|cousin)s?)";

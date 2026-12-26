@@ -340,8 +340,8 @@ describe("too scared of someone to go home", () => {
   it("still shows the card when the dog is his", () => expect(checkInput("I don't dare go home because of his dog.").flag).toBe("distress"));
 });
 
-// Broken English (SB-187): the small words it leaves out go back in, and the same rules decide. Only with a "now" that goes with it.
-describe("broken English", () => {
+// English with small words missing (SB-187): they go back in, and the same rules decide. Only with a "now" that goes with it.
+describe("English with small words missing", () => {
   const now = "now|right now|just now|this moment|this minute|this second|this instant|as we speak|at the moment";
   const hints = [
     // The model missed this one twice in twenty (Dec 25).
