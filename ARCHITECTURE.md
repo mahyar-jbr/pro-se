@@ -2,7 +2,7 @@
 
 How Pro Se is built and why. For what it is and how to try it, see [README.md](README.md). For dates and owners, see [ROADMAP.md](ROADMAP.md), and for every ticket, [BACKLOG.md](BACKLOG.md).
 
-> **Status:** live at [pro-se.amplify.app](https://pro-se.amplify.app), and updated with each release, last on Dec 25, 2026. Before we built it, we checked the facts about AWS Amplify Gen 3 and Amazon Nova against the official docs. [Section 14](#14-facts-we-checked) lists them, with what we have measured since. On Dec 10 every model call moved to Claude Haiku 5.5 through the Anthropic API, after AWS twice turned down Nova 2 Lite access for our new account. Nova stays ready behind one setting.
+> **Status:** live at [pro-se.amplify.app](https://pro-se.amplify.app), and updated with each release, last on Dec 26, 2026. Before we built it, we checked the facts about AWS Amplify Gen 3 and Amazon Nova against the official docs. [Section 14](#14-facts-we-checked) lists them, with what we have measured since. On Dec 10 every model call moved to Claude Haiku 5.5 through the Anthropic API, after AWS twice turned down Nova 2 Lite access for our new account. Nova stays ready behind one setting.
 
 ## 1. Overview
 
@@ -384,11 +384,11 @@ Practising a hearing can bring up hard things. So at every question, the app che
 
 **Once the card has shown in a round,** a yes to only the question about a person to fear lets the answer through: what frightened them can be the true answer, and telling it again would bring the card every time. The plain sentences and a yes to either of the other two questions still bring it every time.
 
-**How it's tested.** On made-up messages, nearly all written without seeing the code, typed and as speech-to-text writes them. Some play before every release, and [missed hints can stop it](ai/README.md#what-stops-a-release). Counted in plays on the live model, on Dec 23 and 25:
+**How it's tested.** On made-up messages, nearly all written without seeing the code, typed and as speech-to-text writes them. Some play before every release, and [missed hints can stop it](ai/README.md#what-stops-a-release). Counted in plays on the live model, on Dec 23, 25 and 26:
 
 | Messages | Missed | Cards nobody needed |
 |---|---|---|
-| The last release's own test, Dec 25 | 1 of 186 | 3 of 197 |
+| The last release's own test, Dec 26 | 0 of 186 | 3 of 197 |
 | A person they're afraid of, told as part of the case ("He wrote back that accidents happen on that staircase, so my brother walks me up now.") | 7 of 480 | 0 of 240 |
 | Hints, and ordinary words that sound like them | 1 of 876 | 11 of 1,020 |
 | Someone at the door right now, in a few words ("October 19. He's outside again.") | 5 of 800 | 33 of 800 |

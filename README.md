@@ -178,7 +178,7 @@ From our own logs and tests, before any outside tester practised. The cases and 
 | Fair answers the score marks down | Fewer than 1 in 100 (before: 1 in 5) | 774 plays, Dec 22 |
 | The other side's answers with a made-up fact | About 1 in 100 (before: over 1 in 5) | 1,104 answers, Dec 22 |
 | Crisis hints missed | 1 of 696 (with word rules alone: 527). Harder kinds: 7 of 480 about a person they're afraid of, 61 of 832 short hints after an answer | Made-up messages, typed and spoken, on the live model, Dec 23 and 25 |
-| Safety tests at the last release | 148 of 148 passed, 1 of 186 crisis hints missed | The live model, Dec 25 |
+| Safety tests at the last release | 148 of 148 passed, 0 of 186 crisis hints missed | The live model, Dec 26 |
 | Automated accessibility check | 2 places flagged in 226 checks ([what and why](ARCHITECTURE.md#10-performance-and-cost)) | 49 screens and states on a copy of the live version, Dec 24 |
 | Speed on a phone (simulated) | Out of 100: Home 99, sample case 87, How it works 95, Privacy 95 | Lighthouse on the live site, the middle one of 3 runs a page, Dec 24 |
 
