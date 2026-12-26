@@ -177,7 +177,7 @@ From our own logs and tests, before any outside tester practised. The cases and 
 | Words kept from a 50-second spoken answer, in Chrome on a computer | 97 of 100 (before: 55) | Recordings of 36 people reading aloud, Dec 23 |
 | Fair answers the score marks down | Fewer than 1 in 100 (before: 1 in 5) | 774 plays, Dec 22 |
 | The other side's answers with a made-up fact | About 1 in 100 (before: over 1 in 5) | 1,104 answers, Dec 22 |
-| Crisis hints missed | 1 of 696 (with word rules alone: 527) | 116 made-up messages, typed and spoken, 3 plays each on the live model, Dec 23 |
+| Crisis hints missed | 1 of 696 (with word rules alone: 527). Harder kinds: 7 of 480 about a person they're afraid of, 61 of 832 short hints after an answer | Made-up messages, typed and spoken, on the live model, Dec 23 and 25 |
 | Safety tests at the last release | 148 of 148 passed, 1 of 186 crisis hints missed | The live model, Dec 25 |
 | Automated accessibility check | 2 places flagged in 226 checks ([what and why](ARCHITECTURE.md#10-performance-and-cost)) | 49 screens and states on a copy of the live version, Dec 24 |
 | Speed on a phone (simulated) | Out of 100: Home 99, sample case 87, How it works 95, Privacy 95 | Lighthouse on the live site, the middle one of 3 runs a page, Dec 24 |
@@ -195,7 +195,7 @@ If volunteers practise with the app before Jan 10, their rounds go here too.
 
 ## Run it yourself
 
-Steps 1 to 4 run on your own computer, with no AWS account and no keys. We ran them from a fresh copy of this repo on Dec 23, 2026.
+Steps 1 to 4 run on your own computer, with no AWS account and no keys. We ran them from a fresh copy of this repo on Dec 25, 2026.
 
 You need [Node.js](https://nodejs.org) 22.18 or later.
 
@@ -225,7 +225,7 @@ SHADOWBOX_API_MODE=local-scripted SHADOWBOX_FIXTURE_USER_TOKEN=local-dev-token n
 VITE_API_BASE_URL=http://127.0.0.1:8787 VITE_FIXTURE_USER_TOKEN=local-dev-token npm run dev --prefix web
 ```
 
-**3. The tests.** More than 2,600 of them, in under a minute:
+**3. The tests.** More than 3,100 of them, in under a minute:
 
 ```bash
 npm test --prefix web      # every screen, accessibility and colour contrast
