@@ -15,7 +15,7 @@ import {
   type RoundState,
   type Turn,
 } from "../../api/contract.ts";
-import { getBank, poolOf, sequenceOf, type Bank, type BankItem } from "./bank.ts";
+import { getBank, poolOf, sequenceOf, type Bank, type BankItem, type StartTopic } from "./bank.ts";
 import { checkInput, checkReply, crisisCard, GUARD_LINES, referralFor, safeLine } from "./guard.ts";
 import { datesOnFile, type DatesOnFile } from "./on-file.ts";
 import { asksAgain, asksNothing, clauses, dateCount, exhibitNumbers, holdsAnswer, saysOfExhibit, sentences, withDayBefore } from "./text.ts";
@@ -44,6 +44,8 @@ export type TurnChoices = {
   flag?: GuardFlag;
   /** What they said when they were invited to speak, when their words leave it open (SB-133). */
   said?: InvitedReply;
+  /** What their question before the start is about, when the bank has an answer to just that (SB-178). */
+  about?: StartTopic;
   /** The model heard that someone is a danger to them right now, so the crisis card shows 9-1-1 first (SB-158). */
   someoneThere?: boolean;
 };
@@ -387,9 +389,9 @@ export function asksBack(text: string): boolean | undefined {
   return hasNoQuestion(text) ? false : undefined;
 }
 
-/** The adjudicator's line for when that question is answered with one of their own, if the bank has one. */
-export const replyTo = (bank: Bank, asked?: BankItem): BankItem | undefined =>
-  asked && poolOf(bank, "aside").find((a) => a.repliesTo === asked.id);
+/** The adjudicator's line for when that question is answered with one of their own, if the bank has one: the line about what they ask, or the one for any other question (SB-178). */
+export const replyTo = (bank: Bank, asked?: BankItem, about?: StartTopic): BankItem | undefined =>
+  asked && poolOf(bank, "aside").find((a) => a.repliesTo === asked.id && a.about === about);
 
 /** What a question invites them to say, if it's one that does. */
 export function invitation(bank: Bank, asked?: BankItem): Invitation | undefined {
@@ -507,9 +509,9 @@ export function turn(facts: CaseFacts, round: RoundState, userText: string, choi
 
   const lead: Reply[] = [];
   // They have a question before the start: the adjudicator says when that comes, and the hearing starts (SB-133).
-  // After "Go ahead.", whatever they say is their question, unless it's "Never mind."
-  const reply = replyTo(bank, asked);
-  const hasOne = asksBack(userText) ?? (wentAhead(round.turns) || (choices.said ? choices.said !== "no" : ASKS.test(userText)));
+  // After "Go ahead.", whatever they say is their question, unless it's "Never mind." So is anything the bank has an answer to (SB-178).
+  const reply = replyTo(bank, asked, choices.about);
+  const hasOne = asksBack(userText) ?? (choices.about !== undefined || wentAhead(round.turns) || (choices.said ? choices.said !== "no" : ASKS.test(userText)));
   if (reply && !check.flag && hasOne) lead.push(toReply(reply, facts, turns));
 
   // The user just asked the landlord a question: the landlord answers first. "No questions" needs no answer.

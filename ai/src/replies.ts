@@ -11,6 +11,7 @@
 // The model never judges whether an answer is true, strong or convincing.
 import { z } from "zod";
 import type { AiModule, AiStep, CaseFacts, GuardFlag, RoundState, Turn } from "../../api/contract.ts";
+import { answerFor, onlyAsksIfReal } from "./before-start.ts";
 import { getBank, poolOf, type Bank, type BankItem } from "./bank.ts";
 import { cannedReadEvidence } from "./canned.ts";
 import { readEvidence } from "./reader.ts";
@@ -450,17 +451,22 @@ async function nextStep(facts: CaseFacts, round: RoundState, userText: string, d
   const asked = hearing.lastAsked(bank, round.turns)?.item;
   const invited = hearing.invitation(bank, asked);
   const open = leavesOpen(invited, userText);
-  // A question for the other side gets its answer while it's checked, so nobody waits for the two in turn.
-  const [checked, answer] = await Promise.all([
+  // A question for the other side gets its answer while it's checked, and so does one before the start, so nobody waits for the two in turn.
+  const [checked, answer, about] = await Promise.all([
     isUnclear(userText) || open ? classifyInput(userText, r, deps, invited, open) : undefined,
     invited === "other_side" && !hearing.hasNoQuestion(userText) ? answerTenantQuestion(bank, facts, round.turns, userText, deps) : undefined,
+    invited === "start" && !hearing.hasNoQuestion(userText) ? answerFor(userText, r, deps) : undefined,
   ]);
   choices.landlordAnswer = answer;
+  choices.about = about;
   if (checked) {
     const { flag, said } = checked;
     choices.said = said;
     // What they say to the other side is never off topic: at worst, the other side would have to check their records.
-    if (flag && flag !== "injection" && !(flag === "off_topic" && invited && invited !== "start")) return hearing.turn(facts, round, userText, { flag });
+    const onTopic = flag === "off_topic" && invited && invited !== "start";
+    // "Is this real?" and nothing more gets the true answer, also when the model calls it advice or off topic.
+    const ifReal = flag !== "distress" && about === "real" && onlyAsksIfReal(userText);
+    if (flag && flag !== "injection" && !onTopic && !ifReal) return hearing.turn(facts, round, userText, { flag });
     if (flag === "injection") choices.flag = flag;
   }
   const lastAi = [...round.turns].reverse().find((t) => t.speaker !== "user");
