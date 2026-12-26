@@ -139,7 +139,7 @@ describe("the model's crisis check", () => {
     }
   });
 
-  // These are the words we measured (ARCHITECTURE.md, "The crisis card comes first"). One other word can make the model
+  // These are the words we measured (ARCHITECTURE.md, the crisis card). One other word can make the model
   // miss other hints, so a new wording means playing every list again before this test changes.
   it("asks both questions in the words that were measured", async () => {
     const asked = async (caseType: CaseType) => {
