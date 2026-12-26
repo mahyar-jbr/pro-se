@@ -141,7 +141,7 @@ These are the big deliverables. Day-to-day tickets are in [BACKLOG.md](BACKLOG.m
 
 **Phase 4: freeze and final assets (Jan 4 to 10)**
 - [ ] We test every feature ourselves, end to end, on a computer and an iPhone (from Dec 26)
-- [ ] Final submission visuals
+- [x] Final submission visuals (ready on Dec 25; a picture is made again if one of its screens changes)
 - [x] Screenshots retaken on the live app (Dec 24); one is taken again after Jan 10 if its screen has changed
 - [ ] A person's screen reader pass on an iPhone
 - [x] Results in the README (Dec 21): cost per round, reply time and the guard set, plus tester rounds only if volunteers took part
