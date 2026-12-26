@@ -99,8 +99,8 @@ it("knows the kind of case from the case page, so nothing jumps while the case l
   expect(screen.getByText("September 12").closest<HTMLElement>(".sb-brief__eg")!.style.visibility).toBe("");
 });
 
-it("on the sample case, says who you're playing, and how long a round takes before every round", async () => {
-  const role = "You're playing Sam Rivera, a tenant whose apartment had no heat from November 3 to December 14.";
+it("on the sample case, says who you're playing and what you're asking for, and how long a round takes before every round", async () => {
+  const role = "You're playing Sam Rivera, a tenant whose apartment had no heat from November 3 to December 14. You're asking for some of the rent back and the extra hydro cost.";
   const { unmount } = renderBefore();
   const screenful = screen.getByRole("region", { name: "Before you start" });
   const who = within(screenful).getByText(role);

@@ -577,10 +577,11 @@
 }
 
 /* Who you're playing, on the sample case: on your own blue, like your lines in the round. The strip
-   reaches past the column (a phone, edge to edge), so its words line up with the ones around it. */
+   reaches past the column (a phone, edge to edge), so its words line up with the ones around it. A phone
+   has less room over the buttons: the strip sits closer there, so how long it takes stays in view. */
 .before__role {
-  margin: 0 calc(var(--space-4) * -1);
-  padding: 12px var(--space-4);
+  margin: -8px calc(var(--space-4) * -1) -4px;
+  padding: 8px var(--space-4);
   background: var(--you-tint);
   font-size: 1.0625rem;
   line-height: 1.625rem;
@@ -635,6 +636,8 @@
 
 @media (min-width: 600px) {
   .before__role {
+    margin-block: 0;
+    padding-block: 12px;
     border-radius: 10px;
   }
 
