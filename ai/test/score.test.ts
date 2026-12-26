@@ -22,6 +22,12 @@ function transcript(steps: [string, string, number?][]): Turn[] {
   return turns;
 }
 
+/** The same round once the person's own side is over: the adjudicator turns to the landlord's side. */
+const sideOver = (turns: Turn[]): Turn[] => {
+  const item = line("t6.respondent.handoff");
+  return [...turns, { seq: turns.length + 1, speaker: item.speaker, text: item.fallback ?? item.text, questionId: item.id }];
+};
+
 const score = (turns: Turn[], deps?: ScoreDeps) =>
   scoreRound({ caseType: "LTB_T6", transcript: turns, exhibits: [1, 2, 3].map((n) => ({ number: n, title: `E${n}` })) }, deps);
 const total = (r: ScoreResult) => r.checks.dates + r.checks.exhibits + r.checks.answers + r.checks.time;
@@ -472,7 +478,7 @@ describe("fair answers keep their points (SB-127)", () => {
     "gives %j full marks for dates and answers, whatever the model says",
     async (said) => {
       for (const deps of [undefined, fakeModel(() => 1).deps, fakeModel(() => 2).deps, fakeModel(() => 0).deps]) {
-        const r = await score(transcript([["t6.applicant.still_happening", said]]), deps);
+        const r = await score(sideOver(transcript([["t6.applicant.still_happening", said]])), deps);
         expect(r.checks.dates).toBe(25);
         expect(r.checks.answers).toBe(25);
         expect(r.highlights).toEqual([]);
@@ -663,7 +669,7 @@ describe("fair notes (SB-132)", () => {
   });
 
   it("takes no question before the opening for evidence", async () => {
-    const r = await score(transcript([["t6.procedure.exhibits_and_questions", "When do I get to show my photos?"]]), fakeModel(() => 0).deps);
+    const r = await score(sideOver(transcript([["t6.procedure.exhibits_and_questions", "When do I get to show my photos?"]])), fakeModel(() => 0).deps);
     expect(r).toEqual({ checks: { dates: 25, exhibits: 25, answers: 25, time: 25 }, highlights: [] });
   });
 
@@ -718,5 +724,93 @@ describe("dates in words, and honest answers (SB-132)", () => {
   it("knows when \"I don't know\" is all they said", () => {
     for (const said of ["I don't know.", "I don’t remember the exact date.", "I don't know who made it.", "I'm not sure, sorry.", "um I can't remember Your Honour", "No idea."]) expect(onlyDoesntKnow(said), said).toBe(true);
     for (const said of ["I don't know, the city maybe.", "I don't remember, early November.", "I'm not sure what to say.", "I can't remember the last time we slept.", "They didn't know."]) expect(onlyDoesntKnow(said), said).toBe(false);
+  });
+});
+
+// SB-179: saying only a name used to score 100, because dates and exhibits that never came up counted as full marks.
+describe("a round that ends before the person's own side is over (SB-179)", () => {
+  const ROUNDS = [
+    {
+      caseType: "LTB_T6" as const, start: "t6.roll_call.open", questions: "t6.procedure.exhibits_and_questions", opening: "t6.applicant.why_filed",
+      next: "t6.respondent.handoff", closing: "t6.closing.tenant", followups: ["t6.followup.which_exhibit", "t6.followup.exact_date", "t6.followup.answer_first"],
+      name: "Good morning. I'm Sam Rivera, the tenant.", plain: "There was no heat in my apartment and the landlord took forever to fix it.",
+      clear: "I had no heat from November 3 to December 14, 2026. Exhibit 1 is my text to the landlord.",
+    },
+    {
+      caseType: "SMALL_CLAIMS" as const, start: "sc.roll_call.open", questions: "sc.procedure.exhibits_and_questions", opening: "sc.applicant.opening",
+      next: "sc.questions.defendant_asks", closing: "sc.closing.plaintiff", followups: ["sc.followup.which_exhibit", "sc.followup.exact_date", "sc.followup.answer_first"],
+      name: "Good morning, Your Honour. I'm Sam Rivera, the plaintiff.", plain: "I paid the defendant to redo my kitchen and they never finished it.",
+      clear: "I paid the defendant $4,200 on June 2, 2026 to redo my kitchen, and they never finished it. Exhibit 1 is the receipt.",
+    },
+  ];
+  const PAUSED: Turn[] = [{ seq: 0, speaker: "user", text: "I'm not okay." }, { seq: 0, speaker: "adjudicator", text: PAUSE_LINE }];
+
+  describe.each(ROUNDS)("$caseType", ({ caseType, start, questions, opening, next, closing, followups, name, plain, clear }) => {
+    const items = getBank(caseType).items;
+    const says = (id: string): Turn => {
+      const item = items.find((i) => i.id === id)!;
+      return { seq: 0, speaker: item.speaker, text: item.fallback ?? item.text, questionId: id };
+    };
+    /** A question's ID, then what the person said to it. A last ID on its own is a line nobody answered. */
+    const round = (...steps: (string | Turn)[]) => steps.map((s): Turn => (typeof s !== "string" ? s : items.some((i) => i.id === s) ? says(s) : { seq: 0, speaker: "user", text: s })).map((t, i) => ({ ...t, seq: i + 1 }));
+    const scored = (turns: Turn[], exhibits = [1, 2, 3], deps?: ScoreDeps) => scoreRound({ caseType, transcript: turns, exhibits: exhibits.map((number) => ({ number, title: `E${number}` })) }, deps);
+    const points = async (...steps: (string | Turn)[]) => (await scored(round(...steps))).checks;
+    const FULL = { dates: 25, exhibits: 25, answers: 25, time: 25 };
+    const NEVER_CAME_UP = { ...FULL, dates: 0, exhibits: 0 };
+
+    it("gives 50 for only a name, with no note", async () => {
+      expect(await scored(round(start, name))).toEqual({ checks: NEVER_CAME_UP, highlights: [] });
+    });
+
+    it("gives 50 for a name and an opening with no date and no exhibit, with no note", async () => {
+      expect(await scored(round(start, name, questions, "No, thank you.", opening, plain))).toEqual({ checks: NEVER_CAME_UP, highlights: [] });
+    });
+
+    it("gives 100 for an opening with a date and an exhibit number", async () => {
+      expect(await points(start, name, questions, "No, thank you.", opening, clear)).toEqual(FULL);
+    });
+
+    it("counts each of the two on its own", async () => {
+      expect(await points(opening, clear.replace(/ Exhibit 1 .*/, ""))).toEqual({ ...FULL, exhibits: 0 });
+      expect(await points(opening, `${plain} Exhibit 1 shows it.`)).toEqual({ ...FULL, dates: 0 });
+    });
+
+    it("gives what it always gave once the person's own side is over", async () => {
+      expect(await points(start, name, questions, "No, thank you.", opening, plain, next)).toEqual(FULL);
+    });
+
+    it("gives what it always gave when the round starts at a later part", async () => {
+      expect(await points(closing, "Thank you for hearing me.")).toEqual(FULL);
+    });
+
+    it("shows no zeros right after the crisis card, but does when the person went on", async () => {
+      expect(await points(start, name, questions, ...PAUSED)).toEqual(FULL);
+      expect(await points(start, name, questions, ...PAUSED, "No, thank you.")).toEqual(NEVER_CAME_UP);
+    });
+
+    it("takes nothing for exhibits when the case has none", async () => {
+      expect((await scored(round(start, name), [])).checks).toEqual({ ...FULL, dates: 0 });
+    });
+
+    // Answers have a 25 of their own for a round where nothing is judged. Every line someone can stop at in their own side is.
+    it("judges an answer to every question up to then, so none gets its points for nothing", async () => {
+      const asked = items.filter((i) => ["roll_call", "procedure", "applicant_case"].includes(i.phase) && i.expects !== "none" && i.id !== questions).map((i) => i.id);
+      expect(asked.length).toBeGreaterThan(6);
+      const no = fakeModel(() => 0).deps;
+      for (const id of asked) expect((await scored(round(id, "The building is old."), [], no)).checks.answers, id).toBe(0);
+      for (const id of followups) expect((await scored(round(asked[1], "The building is old.", id, "The building is old."), [], no)).checks.answers, id).toBe(0);
+    });
+  });
+
+  it("gives nothing for dates and exhibits in the first four answers of a real round without them", async () => {
+    // Typed on a phone on Dec 24. "Early November" has no day in it.
+    const r = await score(transcript([
+      ["t6.roll_call.open", "Hi, I'm Sam Rivera, I'm the tenant."],
+      ["t6.procedure.exhibits_and_questions", "No, no questions."],
+      ["t6.applicant.why_filed", "The heat in my apartment was off for weeks and the landlord took forever to fix it."],
+      ["t6.applicant.started", "Sometime in early November."],
+    ]));
+    expect(r.checks).toMatchObject({ dates: 0, exhibits: 0, time: 25 });
+    expect(r.highlights.map((h) => h.quote)).toEqual(["Sometime in early November."]);
   });
 });
