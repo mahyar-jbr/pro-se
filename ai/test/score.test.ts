@@ -92,6 +92,45 @@ describe("dates", () => {
   });
 });
 
+// A round on dev, Dec 24: the day was one answer earlier, and the card still said to start with the date.
+describe('"that same morning", right after the day the problem started (SB-175)', () => {
+  const TOLD = "I texted the property manager that same morning.";
+  const round = (start: string, told = TOLD) => sideOver(transcript([["t6.applicant.started", start], ["t6.applicant.told_landlord", told]]));
+
+  it.each([
+    ["November 3.", TOLD],
+    ["It started on November 3, 2026. It was freezing.", TOLD],
+    ["november 3rd", "i texted the property manager that same morning"],
+  ])("is a date after %j, with no note", async (start, told) => {
+    expect(await score(round(start, told))).toEqual({ checks: { dates: 25, exhibits: 25, answers: 25, time: 25 }, highlights: [] });
+  });
+
+  it("counts after the exact date was asked for", async () => {
+    const r = await score(sideOver(transcript([["t6.applicant.started", "Sometime in early November."], ["t6.followup.exact_date", "November 3."], ["t6.applicant.told_landlord", TOLD]])));
+    expect(r.highlights.map((h) => h.quote)).not.toContain(TOLD);
+  });
+
+  it.each([
+    ["Sometime in early November."],
+    ["November 3 or 4."],
+    ["It started on November 3. The next day it got worse."],
+    ["I don't remember the exact date."],
+  ])("still gets the note after %j", async (start) => {
+    expect((await score(round(start))).highlights).toContainEqual({ quote: TOLD, note: DATE_NOTE });
+  });
+
+  it("still counts when the opening gave the day, so nobody asked, and later answers name other days", async () => {
+    const r = await score(sideOver(transcript([["t6.applicant.why_filed", "My heat stopped working on November 3, 2026."], ["t6.applicant.told_landlord", TOLD],
+      ["t6.applicant.landlord_response", "On November 10 they said someone would come."], ["t6.applicant.still_happening", "No, it stopped on December 14."]])));
+    expect(r).toEqual({ checks: { dates: 25, exhibits: 25, answers: 25, time: 25 }, highlights: [] });
+  });
+
+  it("keeps the note on another vague time in the same answer", async () => {
+    const r = await score(round("November 3.", `${TOLD} We waited for a long time.`));
+    expect(r.highlights).toEqual([{ quote: "for a long time", note: DATE_NOTE }]);
+  });
+});
+
 describe("exhibits", () => {
   it("skips exhibit numbers for files the person can't see: no credit and no penalty", async () => {
     const exhibits = [{ number: 1, title: "Readable" }];
@@ -160,7 +199,7 @@ describe("time", () => {
 const ANSWER_NOTE = "Your first sentence didn't answer the question. Lead with the answer, then add the rest.";
 const WHEN_NOTE = "You were asked when. Start with the date.";
 const DATE_NOTE = "Give the date instead, for example the day and the month.";
-const EXHIBIT_NOTE = 'Name it by its exhibit number, for example "Exhibit 3".';
+const EXHIBIT_NOTE = "Name it by its exhibit number.";
 
 /** A fake model. It's asked about one answer at a time, and `reply` says which sentence answers: 1, 2... or 0. */
 function fakeModel(reply: (text: string) => unknown) {

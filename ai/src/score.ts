@@ -17,8 +17,8 @@ import {
   type ScoreResult,
   type Turn,
 } from "../../api/contract.ts";
-import { getBank, type BankItem } from "./bank.ts";
-import { countLeftOut, isGoAhead, stopped } from "./hearing.ts";
+import { getBank, type Bank, type BankItem } from "./bank.ts";
+import { countLeftOut, datedAnswer, isGoAhead, stopped } from "./hearing.ts";
 import { rolesFor, type Roles } from "./roles.ts";
 import { checkReply, isPause } from "./guard.ts";
 import { callModelJson, type ConverseFn } from "./model.ts";
@@ -91,9 +91,10 @@ function quote(text: string, about?: RegExp, max = 12): string {
  * Each user turn with the line just before it (`asked`) and the question it answers
  * (`question`): the same line, except after "Let me ask that again", when it's the question
  * being asked again. `exhibits` are the ones the question is about; a followup such as "What was
- * the exact date?" is about the same ones as the question before it.
+ * the exact date?" is about the same ones as the question before it. `given` is the answer, with the
+ * day put in when the question asks for a date and they said "that morning" right after the day (SB-175).
  */
-type Pair = { index: number; asked?: Turn; askedItem?: BankItem; question?: Turn; questionItem?: BankItem; exhibits: number[]; answer: Turn };
+type Pair = { index: number; asked?: Turn; askedItem?: BankItem; question?: Turn; questionItem?: BankItem; exhibits: number[]; answer: Turn; given: string };
 
 const isQuestionItem = (item?: BankItem) => item?.kind === "question" || item?.kind === "followup";
 /** An adjudicator followup that asks nothing itself repeats the question before it. */
@@ -105,7 +106,7 @@ const repeatsQuestion = (line: Turn, item?: BankItem) =>
  * it's never scored or quoted, and neither "Can you say that again?" nor the "Yes." before "Go ahead." is an answer.
  * After the crisis card, the next answer goes with the question from before it (SB-140).
  */
-function pairs(transcript: Turn[], items: Map<string, BankItem>): Pair[] {
+function pairs(bank: Bank, transcript: Turn[], items: Map<string, BankItem>): Pair[] {
   const itemOf = (t?: Turn) => (t?.questionId ? items.get(t.questionId) : undefined);
   const out: Pair[] = [];
   transcript.forEach((t, index) => {
@@ -132,7 +133,8 @@ function pairs(transcript: Turn[], items: Map<string, BankItem>): Pair[] {
       const before = transcript.slice(0, transcript.indexOf(question!)).findLast((line) => itemOf(line)?.kind === "question");
       exhibits = exhibitNumbers(before?.text ?? "");
     }
-    out.push({ index, asked, askedItem, question, questionItem, exhibits, answer: t });
+    const given = question && stillWants(question.text, t.text) === "date" ? datedAnswer(bank, transcript, index) : t.text;
+    out.push({ index, asked, askedItem, question, questionItem, exhibits, answer: t, given });
   });
   return out;
 }
@@ -158,7 +160,7 @@ function datesCheck(ps: Pair[], found: Candidate[], early: boolean): number {
   let dated = 0;
   let undated = 0;
   for (const p of ps) {
-    const text = p.answer.text;
+    const text = p.given;
     const said = clauses(text);
     const vague = said.filter((_, i) => !hasDate(said, i)).flatMap((s) => s.match(VAGUE_TIME) ?? []);
     const owesDate = p.question ? stillWants(p.question.text, text) === "date" : false;
@@ -197,7 +199,7 @@ function exhibitsCheck(ps: Pair[], found: Candidate[], exhibits: ScoreInput["exh
     if (p.exhibits.length) continue;
     unnumbered += without.length;
     for (const s of without) {
-      found.push({ kind: "exhibit", turn: p.index, quote: quote(s, DOCUMENT_WORD), note: 'Name it by its exhibit number, for example "Exhibit 3".' });
+      found.push({ kind: "exhibit", turn: p.index, quote: quote(s, DOCUMENT_WORD), note: "Name it by its exhibit number." });
     }
   }
   if (numbered + unnumbered === 0) return early ? 0 : 25;
@@ -365,7 +367,7 @@ async function answersCheck(
       const nothingSaid = said.length === 0 || onlyDoesntKnow(p.answer.text);
       const fromModel = nothingSaid ? "no" : deps && (await judge(question, said, opening, caseType, deps, signal));
       const topic = opening ? (OPENING_TOPIC[caseType] ?? OPENING_TOPIC.LTB_T6) : undefined;
-      return { p, said, opening, answered: fromModel ?? ruleVerdict(question, said, topic), sure: fromModel !== undefined };
+      return { p, said, opening, answered: fromModel ?? ruleVerdict(question, answerSentences(p.given), topic), sure: fromModel !== undefined };
     }),
   );
 
@@ -412,7 +414,7 @@ function pickHighlights(found: Candidate[]): Highlight[] {
 export async function scoreRound(input: ScoreInput, deps?: ScoreDeps): Promise<ScoreResult> {
   const bank = getBank(input.caseType);
   const items = new Map(bank.items.map((i) => [i.id, i]));
-  const ps = pairs(input.transcript, items);
+  const ps = pairs(bank, input.transcript, items);
   if (!ps.length) return { checks: { dates: 0, exhibits: 0, answers: 0, time: 0 }, highlights: [] };
 
   const found: Candidate[] = [];

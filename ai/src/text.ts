@@ -106,27 +106,44 @@ export const onlyDoesntKnow = (text: string): boolean =>
 
 // Time words that fall short of a date: "the same day", "in November", "two weeks later", "on the 3rd".
 const ROUGH_TIME = new RegExp(
-  `\\b(?:(?:same|next|following|that) (?:day|night|morning|evening|week|month)|right away|immediately|today|yesterday|(?:days?|weeks?|months?|years?) (?:ago|later|earlier|before|after)|(?:mon|tues|wednes|thurs|fri|satur|sun)day|the \\d{1,2}(?:st|nd|rd|th)|(?:in|since|by|around|early|late|last) (?:${MONTH}|\\d{4}))\\b|^\\W*${MONTH}\\W*$`,
+  `\\b(?:(?:same|next|following|that) (?:day|night|morning|evening|week|month)|right away|immediately|today|yesterday|(?:days?|weeks?|months?|years?) (?:ago|later|earlier|before|after)|(?:mon|tues|wednes|thurs|fri|satur|sun)day|the \\d{1,2}(?:st|nd|rd|th)(?! floor)|(?:in|since|by|around|early|late|last) (?:${MONTH}|\\d{4}))\\b|^\\W*${MONTH}\\W*$`,
   "i",
 );
 /** The first sentence that says when without giving a date. */
 export const roughTime = (said: string[]): string | undefined => said.find((s) => ROUGH_TIME.test(s) && !dateCount(s));
 
-// "that morning", "the same day", "on that very night", "That's the day I texted her".
-const THAT_DAY =
-  /\b(?:on\s+)?(?:that(?:\s+(?:same|very))?|that(?:['’]?s|\s+(?:is|was))\s+the(?:\s+(?:same|very))?|(?:the\s+)?(?:very\s+)?same)\s+(?:day|morning|afternoon|evening|night)\b/i;
+// "that morning", "the same day", "on that very night", "That's the day I texted her", "the day it happened".
+const IT_STARTED = "(?:that\\s+)?it\\s+(?:happened|broke|(?:started|began)(?!\\s+(?:\\w+ing|to)\\b))\\b(?!\\s+(?:\\w+\\s+)?again\\b)";
+const THAT_DAY = new RegExp(
+  `\\b(?:on\\s+)?(?:(?:the\\s+)?(?:(?:very|same)\\s+){0,2}day\\s+${IT_STARTED}|(?:that(?:\\s+(?:same|very)){0,2}|that(?:['’]?s|\\s+(?:is|was))\\s+the(?:\\s+(?:same|very))?|(?:the\\s+)?(?:very\\s+)?same)\\s+(?:day|morning|afternoon|evening|night)\\b)`,
+  "i",
+);
 // "The same day it went off" names a day of its own, "since that day" and "by that day" aren't on it. "The same day I texted her" is.
-const ITS_OWN_DAY =
-  /\b(?:(?:since|from|until|till|before|after)\s+(?:that|the)\s+(?:same\s+|very\s+)?(?:day|morning|afternoon|evening|night)|by\s+(?:that|the)\s+(?:same\s+|very\s+)?day)\b|(?<!\bthat\s+)\bsame\s+(?:day|morning|afternoon|evening|night)\s+(?:that|as|when|it|the|this|my|our|his|her|their)\b|\b(?:i|we)\b.*\bsame\s+(?:day|morning|afternoon|evening|night)\s+(?:i|we)\b/i;
+const ITS_OWN_DAY = new RegExp(
+  "\\b(?:(?:since|from|until|till|before|after)\\s+(?:that|the)\\s+(?:same\\s+|very\\s+)?(?:day|morning|afternoon|evening|night)|by\\s+(?:that|the)\\s+(?:same\\s+|very\\s+)?day)\\b|" +
+    `(?<!\\bthat\\s+)\\bsame\\s+(?:day|morning|afternoon|evening|night)\\s+(?!${IT_STARTED})(?:that|as|when|it|the|this|my|our|his|her|their)\\b|` +
+    "\\b(?:i|we)\\b.*\\bsame\\s+(?:day|morning|afternoon|evening|night)\\s+(?:i|we)\\b",
+  "i",
+);
 // Dates that aren't one day: "November 2026", "the week of November 3", "around November 3", "November 3 or 4".
 const ONLY_A_MONTH = new RegExp(`^${MONTH}\\.?\\s+\\d{4}$`, "i");
 const NOT_ON = /\b(?:after|before|between|around|about|maybe|probably|weeks?\s+of|weekend\s+of|\d(?:st|nd|rd|th)?\s+(?:or|to|and))\s+(?:the\s+)?$/i;
 const OR_ANOTHER = /^\s*(?:or|to|and|through|[-–])\s*(?:the\s+)?\d/i;
 // Words that can stand between the date and "that morning" without changing the day, and words that start another one.
-const SAME_DAY = new RegExp(`${THAT_DAY.source}|(?<!\\bon\\s)\\ba (?:mon|tues|wednes|thurs|fri|satur|sun)day\\b`, "gi");
+const SAME_DAY = new RegExp(`${THAT_DAY.source}|\\b(?:right away|immediately)\\b|(?<!\\bon\\s)\\ba (?:mon|tues|wednes|thurs|fri|satur|sun)day\\b`, "gi");
 const ANOTHER_DAY =
-  /\b(?:days?|nights?|weeks?|weekends?|months?|mornings|afternoons|evenings|(?:one|another|every|each|first|last)\s+(?:\S+\s+){0,2}(?:morning|afternoon|evening)|(?:first|second|third|next|last|every|each)\s+time|until|till|(?:(?<!\bthat(?:['’]?s|\s+is|\s+was)\s+)when|once|after|before|as soon as)\s+(?:the|it|this|that|my|our|(?:i|we)\s+(?!got|came|woke|walked|went|left|even))|a while|eventually|(?<!\b(?:not|never|\w+n['’]t|(?:did|do|does|wo)nt)\s+(?:\S+\s+){0,2})again|later(?!\s*$))\b/i;
+  /\b(?:days?|nights?|weeks?|weekends?|months?|mornings|afternoons|evenings|(?:one|another|every|each|first|last)\s+(?:\S+\s+){0,2}(?:morning|afternoon|evening)|(?:first|second|third|next|last|every|each)\s+time|until|till|(?:(?<!\bthat(?:['’]?s|\s+is|\s+was)\s+)when|once|after|before|as soon as)\s+(?:the|it|this|that|my|our|you|(?:i|we)\s+(?!got\s+(?:home|up|back|in|off|out|there|to)\b|came|woke|walked|went|left|even))|a while|eventually|(?<!\b(?:not|never|\w+n['’]t|(?:did|do|does|wo)nt)\s+(?:\S+\s+){0,2})again|later(?!\s*$))\b/i;
 const FULL_STOP = /[.!?]["'”’)]*$/;
+// All that a new answer may say before "that morning": who told them, and how. "So I called her", "By phone,", "It was".
+const TELLS =
+  "(?:tell|told|call|phon|r[ai]ng|text|messag|e-?mail|wr[io]te|sen[dt]|sp[eo]ke?|talk|report|complain|notif|inform|mention|show|ask|contact|reach|went|go(?!t)|ran|walk|drove|knock|put|fill|submit|ma[dk]e|g[ai]ve|hand|dropp?|slid|post|mail|caught|tri(?:ed|es)|try|le(?:ft|t\\b)|got\\s+(?:a\\s*)?(?:hold|through|in\\s+touch))\\w*";
+const HOW_TOLD = new RegExp(
+  "^\\W*(?:(?:so|well|yes|yeah|yep|oh|ok(?:ay)?|u[hm]+|and|but|like|actually|honestly|first|then|later|also|in|on|an?|right away|immediately|(?:it|that)(?:\\s+was|['’]s))\\b\\W*)*" +
+    "(?:(?:by|in|on|over|through|with|from|at|via)\\s+(?:(?!(?:i|we|he|she|they|it)\\b)\\S+\\s+){1,4}?)?" +
+    "(?:(?:(?:i|we)\\b\\S*\\s+|(?:my|our)\\s+\\S+\\s+(?:and\\s+i\\s+)?|(?!(?:my|our|he|she|they|it|there|the|his|her|their|some\\w*|one|this|that|no\\w*|when|after|once)\\b)\\S+\\s+)?" +
+    `(?:(?:just|also|then|even|had|have|has|did|to|first|finally|actually|already|immediately)\\s+){0,2}${TELLS}(?:(?!\\b(?:i|we|he|she|they|me|us)\\b).)*)?$`,
+  "i",
+);
 const WORDS_BACK = 40;
 /**
  * said[i] with the day put in where it only points back to it: "I texted her that morning.", right after "The heat
@@ -135,18 +152,28 @@ const WORDS_BACK = 40;
  * "that morning" or the one before, with nothing in between that starts another day. A sentence may be cut into
  * clauses, and speech often has no full stops, so only so many words back. When in doubt the words stay as they are,
  * and the question is asked (SB-164).
+ *
+ * The day can also be in the answer before (SB-175): "November 3." "When did you first tell the landlord?" "I texted
+ * her that morning." Then "that morning" has to be in the first sentence of the new answer, after nothing but who told
+ * them and how: in "I got the lab results and gave her a copy that very day", the day is another one. The date has to be
+ * in one of the last two sentences of the answer before. asked[n] is the question that said[n] starts to answer. It's in
+ * between too, so "What did the landlord do after you told them?" starts another day.
  */
-export function withDayBefore(said: string[], i: number, startedAt: number[]): string {
+export function withDayBefore(said: string[], i: number, startedAt: number[], asked: (string | undefined)[] = []): string {
   const sentence = said[i], day = THAT_DAY.exec(sentence);
   if (!day || dateCount(sentence) || ITS_OWN_DAY.test(sentence)) return sentence;
-  let between = sentence.slice(0, day.index), stops = 0;
+  let between = sentence.slice(0, day.index), stops = 0, question: string | undefined;
   for (let n = i - 1; n >= 0 && between.split(/\s+/).length <= WORDS_BACK; n--) {
-    if (FULL_STOP.test(said[n]) && ++stops > 1) break;
+    if (asked[n + 1]) {
+      // The answer before starts here, and only that one counts.
+      if (question || stops || !HOW_TOLD.test(between)) break;
+      question = asked[n + 1];
+    } else if (FULL_STOP.test(said[n]) && ++stops > 1) break;
     const [date, another] = dateSpans(said[n]);
     // "It was November 3 when the heat stopped": that "when" is the date itself.
     between = `${said[n].slice(date?.end).replace(/^,?\s+(?:(?:was|is)\s+)?when\b/i, "")} ${between}`;
     if (!date) continue;
-    const on = said[n].slice(date.start, date.end), rest = between.replace(SAME_DAY, " ");
+    const on = said[n].slice(date.start, date.end), rest = `${question ?? ""} ${between}`.replace(SAME_DAY, " ");
     const oneDay = !another && !ONLY_A_MONTH.test(on) && !NOT_ON.test(said[n].slice(0, date.start)) && !OR_ANOTHER.test(said[n].slice(date.end));
     return startedAt.includes(n) && oneDay && !ROUGH_TIME.test(rest) && !ANOTHER_DAY.test(rest) ? sentence.replace(THAT_DAY, `on ${on}`) : sentence;
   }
