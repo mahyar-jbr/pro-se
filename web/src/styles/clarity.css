@@ -31,8 +31,11 @@
   pointer-events: none;
 }
 
-.between__note {
-  margin: 0;
+/* What a round that ended early didn't get to, on the score's own sheet */
+.between__short {
+  margin: 14px 0 0;
+  font-size: 1rem;
+  line-height: 1.45;
   color: var(--ink-soft);
 }
 

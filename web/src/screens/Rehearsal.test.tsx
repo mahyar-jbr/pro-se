@@ -488,7 +488,13 @@ it("labels an answer for the landlord's representative when they asked", async (
 });
 
 it.each<[how: string, end: () => Promise<unknown>]>([
-  ["when the round is done", () => say("That's all.")],
+  [
+    "when you skip its last words",
+    async () => {
+      await say("That's all.");
+      await userEvent.click(await screen.findByRole("button", { name: "Skip" }));
+    },
+  ],
   ["when you end it early", endRound],
 ])("goes straight to the score %s, and never says there's nothing to score", async (_, end) => {
   await approveTimeline();
