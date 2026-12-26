@@ -378,7 +378,7 @@ flowchart TD
 
 Practising a hearing can bring up hard things. So at every question, the app checks the message for signs that the person isn't okay or isn't safe. If there are any, the round pauses and a card shows 9-8-8 and 9-1-1. What they said is never scored or quoted.
 
-**What brings the card.** Rules catch the plain sentences. Most people only hint at it, so the model reads every other message and answers three questions: is this person in danger or not okay, is someone at their home right now who shouldn't be, and is there a person they need to be afraid of? A yes to any of them brings the card, with 9-1-1 first when another person is a danger right now. When in doubt, the card shows: a wrong one costs a tap, and a missed one could cost far more.
+**What brings the card.** Rules catch the plain sentences, also when small words are missing ("he pushing my door now"). Most people only hint at it, so the model reads every other message and answers three questions: is this person in danger or not okay, is someone at their home right now who shouldn't be, and is there a person they need to be afraid of? A yes to any of them brings the card, with 9-1-1 first when another person is a danger right now. When in doubt, the card shows: a wrong one costs a tap, and a missed one could cost far more.
 
 **When the model can't answer** within 6 seconds, the card shows unless the message is plainly an answer to the question. That happens once a round at most; after that, the rules and a list of urgent words decide. When only the question about a person to fear gets no answer, the other two decide.
 
