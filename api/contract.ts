@@ -268,6 +268,7 @@ export type ReadRes = { exhibit: Exhibit; summary: string; events: TimelineEvent
 /**
  * Fails with invalid_input ("Check your timeline first") when the case has no approved events,
  * and with not_found once the case is being deleted, like one that's gone.
+ * The same start, sent again within 2 minutes and before an answer, gets the same round and first lines (SB-180).
  */
 export type StartRoundReq = { caseId: string; mode: "voice" | "typed"; phase?: Phase };
 

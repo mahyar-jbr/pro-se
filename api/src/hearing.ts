@@ -112,16 +112,15 @@ function numberedStep(step: AiStep, firstSeq: number, atLimit = false): Step {
   };
 }
 
-export async function openHearing(store: HearingStore, ai: HearingAI, body: unknown, guest: boolean): Promise<Result> {
+export async function openHearing(store: HearingStore, ai: HearingAI, body: unknown): Promise<Result> {
   const request = openingRequest(body);
   if (!request) return invalid();
   try {
     const snapshot = await store.readCase(request.caseId);
     if (!snapshot) return missing();
-    const facts = caseFacts(snapshot);
-    if (guest && snapshot.rounds.length >= LIMITS.roundsPerGuestToken) return limited();
-    const step = numberedStep(await ai.openRound(facts, { startPhase: request.phase }), 1);
-    // The database also says whether the timeline is checked. A case that's being deleted is gone first of all.
+    const step = numberedStep(await ai.openRound(caseFacts(snapshot), { startPhase: request.phase }), 1);
+    // The database also says whether the timeline is checked and any rounds are left: a start that's sent again gets
+    // the round it already opened, also a guest's last one (SB-180). A case that's being deleted is gone first of all.
     const result = await store.open(request, step);
     if (!result) return missing();
     if (result.status === "guest_limit" || result.status === "daily_limit") return limited();

@@ -59,9 +59,12 @@ const answerStep = (seq, roundDone = false) => ({
   ...opening, roundDone, ...(roundDone ? { next: null } : {}),
   replies: [{ seq, speaker: "other_side", questionId: "fixture.bank.reply", text: "Fictional reply." }],
 });
-const start = (caller, caseId, step = opening) => rpc(caller,
+/** Another start: no two of these say the same, so none is taken for one that's sent again (SB-180). */
+let openings = 0;
+const another = () => ({ ...opening, replies: [{ ...opening.replies[0], text: `Fictional opening ${++openings}.` }] });
+const start = (caller, caseId, step = opening, mode = "typed") => rpc(caller,
   "select public.start_hearing_round($1, $2, $3, token_digest => $4, p_proof => $5, guest_ip_key => $6) as value",
-  [caseId, "typed", JSON.stringify(step), caller.digest ?? null, caller.proof ?? null, caller.ipKey ?? null]);
+  [caseId, mode, JSON.stringify(step), caller.digest ?? null, caller.proof ?? null, caller.ipKey ?? null]);
 const context = (caller, roundId, clientId) => rpc(caller, "select public.hearing_turn_context($1,$2,$3) as value",
   [roundId, clientId, caller.digest ?? null]);
 const save = (caller, roundId, clientId, expected, step) => rpc(caller,
@@ -133,7 +136,7 @@ test("guest opens count atomically under concurrency and unapproved cases cannot
   const caseId = await makeCase(owner, false);
   assert.equal((await start(owner, caseId)).status, "unapproved");
   await pool.query("update public.events set approved = true where case_id = $1", [caseId]);
-  const attempts = await Promise.all(Array.from({ length: 9 }, () => start(owner, caseId)));
+  const attempts = await Promise.all(Array.from({ length: 9 }, () => start(owner, caseId, another())));
   assert.equal(attempts.filter((result) => result.status === "saved").length, LIMITS.roundsPerGuestToken);
   assert.equal(attempts.filter((result) => result.status === "guest_limit").length, 4);
   assert.equal(await start(guest(), caseId), null);
@@ -164,18 +167,222 @@ test("a case waiting to be deleted opens no round and uses none of the day's rou
     try {
       await deleting.query("begin");
       await deleting.query("update public.cases set deletion_requested_at = clock_timestamp() where id = $1", [caseId]);
-      waiting = start(owner, caseId);
+      waiting = start(owner, caseId, another());
       await untilBlocked(pool, "start_hearing_round");
       await deleting.query("commit");
     } finally {
       deleting.release();
     }
     assert.equal(await waiting, null);
-    assert.equal(await start(owner, caseId), null);
+    assert.equal(await start(owner, caseId, another()), null);
     assert.deepEqual(await quotas(), before);
     const { rows: [{ count }] } = await pool.query("select count(*)::integer from public.rounds where case_id = $1", [caseId]);
     assert.equal(count, 1);
   }
+});
+
+/** Each on their own network or account, so that one test's rounds don't count in another's. */
+const people = [
+  ["a guest", () => guest(hash(randomUUID()))],
+  ["a signed-in person", () => ({ ...alice, userId: `fictional-${randomUUID()}` })],
+];
+const roundIds = async (caseId) => (await pool.query(
+  "select id from public.rounds where case_id = $1 order by started_at", [caseId])).rows.map(({ id }) => id);
+
+for (const [who, person] of people) {
+  test(`${who} whose start is sent again gets the round it opened, and it counts once`, async () => {
+    const owner = person(), caseId = await makeCase(owner);
+    const first = await start(owner, caseId), counted = await quotas(), { roundId } = first.response;
+    assert.equal(first.status, "saved");
+    await pool.query("update public.rounds set started_at = started_at - interval '110 seconds' where id = $1", [roundId]);
+    for (let i = 0; i < 3; i++) assert.deepEqual(await start(owner, caseId), first);
+    assert.deepEqual(await roundIds(caseId), [roundId]);
+    assert.deepEqual(await quotas(), counted);
+    assert.deepEqual((await context(owner, roundId, randomUUID())).turns, opening.replies);
+    assert.equal((await save(owner, roundId, randomUUID(), 1, answerStep(3))).status, "saved");
+  });
+
+  test(`${who} whose two starts arrive at the same moment opens one round, and it counts once`, async () => {
+    const owner = person(), caseId = await makeCase(owner);
+    const used = async () => (await quotas()).reduce((sum, row) => sum + row.used, 0), before = await used();
+    // Another writer has the case, so both starts are waiting for it when it's free.
+    const writer = await pool.connect();
+    let starts;
+    try {
+      await writer.query("begin");
+      await writer.query("select id from public.cases where id = $1 for no key update", [caseId]);
+      starts = [start(owner, caseId), start(owner, caseId)];
+      await untilBlocked(pool, "start_hearing_round", 2);
+      await writer.query("commit");
+    } finally {
+      writer.release();
+    }
+    const [one, other] = await Promise.all(starts);
+    assert.equal(one.status, "saved");
+    assert.deepEqual(other, one);
+    assert.deepEqual(await roundIds(caseId), [one.response.roundId]);
+    // A guest's round counts for the network and for the day.
+    assert.equal(await used() - before, owner.ipKey ? 2 : 1);
+  });
+
+  test(`${who} never gets back a round with an answer in it, one that's over, or one from two minutes ago`, async () => {
+    const changes = {
+      "an answer": (owner, roundId) => save(owner, roundId, randomUUID(), 1, answerStep(3)),
+      "its end": (_, roundId) => pool.query("update public.rounds set closed_at = statement_timestamp() where id = $1", [roundId]),
+      "two minutes": (_, roundId) => pool.query("update public.rounds set started_at = started_at - interval '2 minutes' where id = $1", [roundId]),
+    };
+    for (const [what, change] of Object.entries(changes)) {
+      const owner = person(), caseId = await makeCase(owner);
+      const { response: { roundId } } = await start(owner, caseId);
+      await change(owner, roundId);
+      const next = await start(owner, caseId);
+      assert.equal(next.status, "saved", what);
+      assert.deepEqual((await roundIds(caseId)).sort(), [roundId, next.response.roundId].sort(), what);
+      // The new one is the round that a start sent again gets.
+      assert.deepEqual(await start(owner, caseId), next, what);
+    }
+  });
+
+  test(`${who} opens a new round with any other start`, async () => {
+    const [line] = opening.replies, says = (...replies) => ({ ...opening, replies });
+    const others = {
+      "the other mode": [opening, "voice"],
+      "another part of the hearing": [{ ...opening, phase: "applicant_case" }],
+      "other words": [says({ ...line, text: "Other fictional words." })],
+      "another question": [says({ ...line, questionId: "fixture.other" })],
+      "another speaker": [says({ ...line, speaker: "other_side" })],
+      "a line without an ID": [says({ seq: 1, speaker: line.speaker, text: line.text })],
+      "one line more": [says(line, { ...line, seq: 2, text: "Fictional second line." })],
+    };
+    for (const [what, other] of Object.entries(others)) {
+      const owner = person(), caseId = await makeCase(owner);
+      const first = await start(owner, caseId), next = await start(owner, caseId, ...other);
+      assert.equal(next.status, "saved", what);
+      assert.deepEqual(await roundIds(caseId), [first.response.roundId, next.response.roundId], what);
+      // Sent again, each start still gets its own round.
+      assert.deepEqual(await start(owner, caseId), first, what);
+      assert.deepEqual(await start(owner, caseId, ...other), next, what);
+    }
+  });
+}
+
+test("the last round a limit allows comes back when its start is sent again, and one more round is still refused", async () => {
+  for (const [[, person], limit, refused] of [
+    [people[0], LIMITS.roundsPerGuestToken, "guest_limit"], [people[1], LIMITS.roundsPerUserPerDay, "daily_limit"],
+  ]) {
+    const owner = person(), caseId = await makeCase(owner);
+    for (let n = 1; n < limit; n++) assert.equal((await start(owner, caseId, another())).status, "saved");
+    const last = await start(owner, caseId), counted = await quotas();
+    assert.equal(last.status, "saved");
+    assert.deepEqual(await start(owner, caseId), last);
+    assert.equal((await start(owner, caseId, another())).status, refused);
+    assert.deepEqual(await start(owner, caseId), last);
+    assert.equal((await roundIds(caseId)).length, limit);
+    assert.deepEqual(await quotas(), counted);
+    // With an answer in it, that round isn't given back: this would be one more.
+    assert.equal((await save(owner, last.response.roundId, randomUUID(), 1, answerStep(3))).status, "saved");
+    assert.equal((await start(owner, caseId)).status, refused);
+  }
+});
+
+test("a round that was just started is given back only to its owner, and only while they could start one", async () => {
+  const [[, visitor], [, member]] = people;
+  for (const [owner, strangers] of [[visitor(), [visitor(), member()]], [member(), [visitor(), member()]]]) {
+    const caseId = await makeCase(owner), first = await start(owner, caseId);
+    for (const stranger of strangers) assert.equal(await start(stranger, caseId), null);
+    await assert.rejects(start({ role: "anon" }, caseId), { code: "42501" });
+    if (owner.userId) for (const wrong of [undefined, randomBytes(32).toString("hex")]) {
+      await assert.rejects(start({ ...owner, proof: wrong }, caseId), { code: "42501" });
+    }
+    await pool.query("update public.events set approved = false where case_id = $1", [caseId]);
+    assert.equal((await start(owner, caseId)).status, "unapproved");
+    await pool.query("update public.events set approved = true where case_id = $1", [caseId]);
+    assert.deepEqual(await start(owner, caseId), first);
+    // A signed-in person's case is being deleted, and a guest's is a day old. The table's own trigger never moves that deadline.
+    await pool.query(owner.userId ? `update public.cases set deletion_requested_at = clock_timestamp() where id = '${caseId}'`
+      : `begin; set local session_replication_role = replica;
+        update public.cases set created_at = created_at - interval '1 day', delete_after = delete_after - interval '1 day' where id = '${caseId}'; commit`);
+    assert.equal(await start(owner, caseId), null);
+    assert.deepEqual(await roundIds(caseId), [first.response.roundId]);
+  }
+});
+
+/** The same two people on the API's own routes, each with a case that's ready to practise. */
+async function onRoutes() {
+  const { guestRoutes, signedInRoutes } = await import("../../api/test/fixtures/sb106-native-routes.mjs");
+  const call = async (role, sql, params, userId) => (await as(role, sql, params, userId))[0].result;
+  const token = randomBytes(32).toString("base64url"), subject = `fictional-${randomUUID()}`;
+  return [
+    { ...guestRoutes({ rpc: call, token, proof }), caseId: await makeCase({ ...guest(), digest: hash(token) }) },
+    { ...await signedInRoutes({ rpc: call, subject, proof }), caseId: await makeCase({ ...alice, userId: subject }) },
+  ];
+}
+const answer = (send, roundId, text = "I'm Sam Rivera, the tenant.") =>
+  send("POST", "/turn", { roundId, clientTurnId: randomUUID(), text });
+
+test("trying again after a slow start gives the round that was saved, on the API's routes", async () => {
+  for (const { send, caseId } of await onRoutes()) {
+    const open = () => send("POST", "/rounds", { caseId, mode: "voice" });
+    const first = await open();
+    // The browser had stopped waiting by then, so nobody saw this round. They try again.
+    assert.deepEqual(await open(), first);
+    assert.deepEqual((await send("GET", `/cases/${caseId}`)).rounds.map(({ id }) => id), [first.roundId]);
+    await answer(send, first.roundId);
+    const second = await open();
+    assert.notEqual(second.roundId, first.roundId);
+    assert.deepEqual(second.replies, first.replies);
+  }
+});
+
+test("a guest's fifth start sent again gives the fifth round, and a sixth is refused in the same words", async () => {
+  const [{ send, caseId }] = await onRoutes();
+  const open = (status) => send("POST", "/rounds", { caseId, mode: "typed" }, status);
+  let round = await open();
+  for (let n = 1; n < LIMITS.roundsPerGuestToken; n++) {
+    await answer(send, round.roundId);
+    round = await open();
+  }
+  assert.equal((await roundIds(caseId)).length, LIMITS.roundsPerGuestToken);
+  assert.deepEqual(await open(), round);
+  await answer(send, round.roundId);
+  assert.deepEqual(await open(429), { error: { code: "rate_limited", message: "You've practised a lot today. Come back tomorrow." } });
+});
+
+test("a start after an edit of the case is a new round if a first line changed, and any round reads the case as it is now", async () => {
+  const [, { send }] = await onRoutes();
+  const { id: caseId } = await send("POST", "/cases", { type: "LTB_T6", title: "Fictional heat", consent: true, details: {
+    fileNumber: "LTB-T-000123-26", unitAddress: "12 Fictional Lane", tenantName: "Sam Rivera", landlordName: "Example Rentals" } });
+  const told = (date) => send("PUT", `/cases/${caseId}/timeline`, { events: [
+    { date: "2026-10-01", what: "The heat stopped working.", source: "user", approved: true },
+    { date, what: "Told the landlord about the heat by text.", source: "user", approved: true },
+  ] });
+  const open = (phase) => send("POST", "/rounds", { caseId, mode: "typed", phase });
+  const names = (lines, day) => lines.some(({ text }) => text.includes(day));
+  await told("2026-10-03");
+  const start = await open(), landlord = await open("respondent_case");
+  assert(names(landlord.replies, "October 3, 2026"));
+
+  // The landlord's first lines name the day they were told, so this part starts a new round.
+  await told("2026-10-05");
+  const changed = await open("respondent_case");
+  assert.notEqual(changed.roundId, landlord.roundId);
+  assert(names(changed.replies, "October 5, 2026"));
+
+  // Nothing at roll call comes from the timeline, so the round with nothing said in it is still right.
+  assert.deepEqual(await open(), start);
+  const lines = [];
+  for (let step = start; !step.roundDone;) {
+    step = await answer(send, start.roundId, step.next.turn === "question" ? "When did you read my text?" : "It stopped working on October 1, 2026.");
+    lines.push(...step.replies);
+  }
+  assert(names(lines, "October 5, 2026"));
+  assert(!names(lines, "October 3, 2026"));
+
+  const { roundId } = await open();
+  await send("PATCH", `/cases/${caseId}`, { details: { fileNumber: "LTB-T-000456-26", unitAddress: "12 Fictional Lane" } });
+  const renamed = await open();
+  assert.notEqual(renamed.roundId, roundId);
+  assert(names(renamed.replies, "LTB-T-000456-26"));
 });
 
 test("signed-in reads and writes are owner scoped and missing or incorrect proofs fail", async () => {
@@ -247,7 +454,7 @@ test("the database closes at the contract turn limit even if an incoming AI step
 test("the verified owner gets 15 concurrent openings across cases, even after deleting a case", async () => {
   const owner = { ...alice, userId: "fictional-user-limit" };
   const ids = await Promise.all([makeCase(owner), makeCase(owner)]);
-  const attempts = await Promise.all(Array.from({ length: 18 }, (_, i) => start(owner, ids[i % ids.length])));
+  const attempts = await Promise.all(Array.from({ length: 18 }, (_, i) => start(owner, ids[i % ids.length], another())));
   assert.equal(attempts.filter(({ status }) => status === "saved").length, LIMITS.roundsPerUserPerDay);
   assert.equal(attempts.filter(({ status }) => status === "daily_limit").length, 3);
   await pool.query("delete from public.cases where id = any($1::uuid[])", [ids]);
@@ -270,7 +477,7 @@ test("guest IP and global quotas serialize across tokens and survive case deleti
   }
   async function openFive(group) {
     return Promise.all(group.flatMap(({ caller, caseId }) =>
-      Array.from({ length: LIMITS.roundsPerGuestToken }, () => start(caller, caseId))));
+      Array.from({ length: LIMITS.roundsPerGuestToken }, () => start(caller, caseId, another()))));
   }
 
   const ipGroup = await guestsOn("fictional-shared-ip", 11);
