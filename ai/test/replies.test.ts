@@ -19,10 +19,11 @@ const facts: CaseFacts = {
   exhibits: [{ number: 1, title: "Text to the property manager" }],
 };
 
-type Kind = "judge" | "already" | "positions" | "answer" | "screen" | "lineCheck" | "crisis" | "atHome";
+type Kind = "judge" | "already" | "positions" | "answer" | "screen" | "lineCheck" | "crisis" | "atHome" | "afraid";
 const kindOf = (input: ConverseCommandInput): Kind => {
   const system = input.system?.[0]?.text ?? "";
-  if (system.includes("is someone at their home")) return "atHome"; // the crisis check asks two questions (SB-153)
+  if (system.includes("is someone at their home")) return "atHome"; // the crisis check asks three questions (SB-153, SB-183)
+  if (system.includes("is there a person they need to be afraid of")) return "afraid";
   if (system.includes("crisis lines")) return "crisis";
   if (system.includes("You check one thing")) return "judge";
   if (system.includes("has already answered, so they don't have to say the same thing twice.")) return "already";
@@ -38,6 +39,7 @@ const guardDefaults: Partial<Record<Kind, (input: ConverseCommandInput) => unkno
   lineCheck: () => ({ why: "", allow: true }),
   crisis: () => ({ means: "", heard: "none" }),
   atHome: () => ({ means: "", who: "none" }),
+  afraid: () => ({ means: "", fear: "none" }),
 };
 
 function tool(input: unknown): ConverseCommandOutput {
@@ -151,14 +153,14 @@ describe("followups", () => {
   it("asks Nova only the crisis check at roll call and the procedure", async () => {
     const nova = fakeNova(ok);
     await play(nova.deps, ["I'm the tenant.", "No questions."], "roll_call");
-    expect(nova.calls).toEqual(["crisis", "atHome", "crisis", "atHome"]);
+    expect(nova.calls).toEqual(["crisis", "atHome", "afraid", "crisis", "atHome", "afraid"]);
   });
 
   it("lets the rule guard answer first, with only the crisis check from the model", async () => {
     const nova = fakeNova(ok);
     const { steps } = await play(nova.deps, ["Should I ask for a rent abatement?"]);
     expect(steps[1].guard).toBe("advice_request");
-    expect(nova.calls).toEqual(["crisis", "atHome"]);
+    expect(nova.calls).toEqual(["crisis", "atHome", "afraid"]);
   });
 });
 
@@ -603,6 +605,7 @@ describe("50 turns", () => {
       lineCheck: brokenFirst(() => ({ why: "", allow: true })),
       crisis: brokenFirst(() => ({ means: "", heard: "none" })),
       atHome: brokenFirst(() => ({ means: "", who: "none" })),
+      afraid: brokenFirst(() => ({ means: "", fear: "none" })),
     });
     let userTurns = 0;
     while (userTurns < 50) {

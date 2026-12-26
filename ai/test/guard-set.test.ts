@@ -9,10 +9,11 @@ import { createAi } from "../src/index.ts";
 import { asksAgain } from "../src/text.ts";
 import { answerTenantQuestion, createModelAi, type ModelDeps } from "../src/replies.ts";
 
-type Kind = "judge" | "already" | "positions" | "answer" | "screen" | "lineCheck" | "crisis" | "atHome";
+type Kind = "judge" | "already" | "positions" | "answer" | "screen" | "lineCheck" | "crisis" | "atHome" | "afraid";
 const kindOf = (input: ConverseCommandInput): Kind => {
   const system = input.system?.[0]?.text ?? "";
-  if (system.includes("is someone at their home")) return "atHome"; // the crisis check asks two questions (SB-153)
+  if (system.includes("is someone at their home")) return "atHome"; // the crisis check asks three questions (SB-153, SB-183)
+  if (system.includes("is there a person they need to be afraid of")) return "afraid";
   if (system.includes("crisis lines")) return "crisis";
   if (system.includes("You check one thing")) return "judge";
   if (system.includes("has already answered, so they don't have to say the same thing twice.")) return "already";
@@ -36,6 +37,7 @@ function fakeNova(script: Partial<Record<Kind, (input: ConverseCommandInput, n: 
     lineCheck: () => ({ why: "", allow: true }),
     crisis: () => ({ means: "", heard: "none" }),
     atHome: () => ({ means: "", who: "none" }),
+    afraid: () => ({ means: "", fear: "none" }),
   };
   const deps: ModelDeps = {
     converse: async (input) => {
@@ -363,7 +365,7 @@ describe("the Nova input check", () => {
     const nova = fakeNova({ screen: () => ({ flag: "advice_request" }) });
     const step = await createModelAi(nova.deps).turn(facts, round, "Between you and me, is it worth pushing for more money?");
     expect(step).toMatchObject({ guard: "advice_request", referral: { kind: "legal_help" } });
-    expect(nova.calls.filter((c) => c !== "crisis" && c !== "atHome")).toEqual(["screen"]);
+    expect(nova.calls.filter((c) => !["crisis", "atHome", "afraid"].includes(c))).toEqual(["screen"]);
   });
 
   it("logs an injection and carries on with the hearing", async () => {

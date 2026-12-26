@@ -49,7 +49,7 @@ describe("what the check finds", () => {
   const cap = { stoppedAt: "2026-12-28T15:01:00.000Z", full: true };
   /** A model that answers both of the crisis check's questions with "none". */
   const answers: ConverseFn = async () =>
-    ({ output: { message: { role: "assistant", content: [{ toolUse: { toolUseId: "t", name: "answer", input: { means: "fixture", heard: "none", who: "none" } } }] } } }) as never;
+    ({ output: { message: { role: "assistant", content: [{ toolUse: { toolUseId: "t", name: "answer", input: { means: "fixture", heard: "none", who: "none", fear: "none" } } }] } } }) as never;
 
   it("is whether the model answers, and a cap that was reached", async () => {
     expect(await createAiCheck(answers)()).toEqual({ answers: true });
