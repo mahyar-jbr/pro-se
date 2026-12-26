@@ -44,11 +44,11 @@ The browser and Hono both use the user's JWT, which the Data API maps to `authen
 | `rounds` | Start and close validation, approved-timeline checks, round limits and the transcript used for scoring. |
 | `turns` | Masking, hearing guards, saved reply integrity and replay protection. Deleting a user row also frees its retry ID. |
 
-### D77 write proof
+### Write proof
 
-The D77 migration restores only the column grants required for case edits, exhibit processing, timeline replacement, round lifecycle and turn persistence. Update and delete policies hide unauthorized rows. Insert policies reject unauthorized rows. Each mutation policy requires the transaction-local `shadowbox.via_api` marker and an owned, unexpired case, directly or through its parent. The authenticated role cannot change ownership, write raw score fields, or read `rounds.metrics_id`.
+The write proof's migration restores only the column grants required for case edits, exhibit processing, timeline replacement, round lifecycle and turn persistence. Update and delete policies hide unauthorized rows. Insert policies reject unauthorized rows. Each mutation policy requires the transaction-local `shadowbox.via_api` marker and an owned, unexpired case, directly or through its parent. The authenticated role cannot change ownership, write raw score fields, or read `rounds.metrics_id`.
 
-Store the SHA-256 digest of each backend's proof in `private.write_proof` using the server-side setup agreed in [PR #59](https://github.com/mahyar-jbr/shadowbox/pull/59). The table has RLS and no grants to runtime roles. `private.proof_ok` reads it under a fixed search path. A route's narrow `SECURITY INVOKER` function should call `private.authorize_write(p_proof)` first and use the caller's JWT for all ownership checks and writes. This helper throws a generic authorization error on a missing or incorrect proof and sets the marker only for the current transaction. SB-28 adds the private helpers. The route tickets add the mutation RPCs that use them.
+Store the SHA-256 digest of each backend's proof in `private.write_proof` using the server-side setup agreed in [PR #59](https://github.com/mahyar-jbr/pro-se/pull/59). The table has RLS and no grants to runtime roles. `private.proof_ok` reads it under a fixed search path. A route's narrow `SECURITY INVOKER` function should call `private.authorize_write(p_proof)` first and use the caller's JWT for all ownership checks and writes. This helper throws a generic authorization error on a missing or incorrect proof and sets the marker only for the current transaction. SB-28 adds the private helpers. The route tickets add the mutation RPCs that use them.
 
 The Data API exposes RPCs in `public`. Keep arbitrary SQL and configuration setters out of that schema. Pass the proof as a bound RPC argument from Hono, and keep that argument out of responses, logs and committed files. Guest and purge operations keep their existing service-role grants and explicit authorization.
 
@@ -75,7 +75,7 @@ The database and API deploy jobs have independent prerequisites and use separate
 4. After the approved merge, let the production Amplify CI job apply the migrations to `shadowbox` / `production`. Mahyar verifies that the production ledger has all nine migrations applied, initializes the production proof hash, and checks that the production Data API health RPC returns JSON `true`. Keep API promotion paused if any check fails.
 5. Mahyar re-enables API deployment after those checks. The API workflow promotes dev first and then production. Confirm that both Lambda health endpoints return `db: "ok"` and identify the expected build. If a check fails, verify the prior live alias is serving before retrying.
 
-### Initialize the D77 proof hash
+### Initialize the write proof's hash
 
 Run this after the migrations and the approved Lambda proof configuration are present. Use the same AWS account and credentials that administer the target stack and database. Each environment has its own proof.
 

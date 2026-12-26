@@ -20,7 +20,7 @@ Expired guest credentials fail authorization immediately. Physical cleanup is tr
 
 ### Deploy the guest route
 
-1. Confirm the SB-28 schema and database-backed API health on dev and production. [SB-28 rollout](https://github.com/mahyar-jbr/shadowbox/actions/runs/48208418811)
+1. Confirm the SB-28 schema and database-backed API health on dev and production. [SB-28 rollout](https://github.com/mahyar-jbr/pro-se/actions/runs/48208418811)
 2. Before merging, have Mahyar set `DEPLOY_API=off` and confirm any earlier API promotion has finished. Keep `DEPLOY_PRODUCTION=on`. Confirm the API role on each stack has `amplifygen3:Connect` scoped to its own `BackendBranchArn`.
 3. Apply `20261208203001_create_sample_guest_functions.sql` on `shadowbox-dev` / `preview` through the approved preview deploy. After the approved merge, let production CI apply it on `shadowbox` / `production`. Verify both migration ledgers list the guest migration as applied before either Lambda is promoted.
 4. Have Mahyar re-enable API deployment and run the API workflow for the approved code. Verify the reported build and database health, then run the hosted guest smoke test on both API Function URLs. If the guest smoke fails, have Mahyar stop the rollout or restore the previous live alias.

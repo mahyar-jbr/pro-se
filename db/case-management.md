@@ -1,6 +1,6 @@
 # Case management (SB-40)
 
-`POST /cases`, `GET /cases` and `PATCH /cases/:id` require a verified D79 Bearer token. Hono forwards the original JWT, so PostgreSQL's RLS and `auth.uid()` enforce ownership and expiry. The three new Data API functions run as `SECURITY INVOKER` and grant execute only to `authenticated`. Creation and editing require the existing D77 write proof. Creation records consent at the server and uses the existing 30-day retention trigger.
+`POST /cases`, `GET /cases` and `PATCH /cases/:id` require a verified access token in the `Authorization` header. Hono forwards the original JWT, so PostgreSQL's RLS and `auth.uid()` enforce ownership and expiry. The three new Data API functions run as `SECURITY INVOKER` and grant execute only to `authenticated`. Creation and editing require the existing write proof. Creation records consent at the server and uses the existing 30-day retention trigger.
 
 The list includes every round in `roundCount` and sets `lastClarity` from the most recent scored round in hearing order. A score of zero is returned. A case without a score omits that field. Summaries contain the same fields as `CaseSummary` and omit internal ownership, consent and metrics fields.
 
