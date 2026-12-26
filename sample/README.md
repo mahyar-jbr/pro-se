@@ -1,6 +1,6 @@
 # The sample case
 
-Everything here is fictional: tenant Sam Rivera, Unit 4 at 88 Example Avenue, Toronto, with no heat from Nov 3 to Dec 14, 2026, and a T6 hearing on Jan 20, 2027.
+Everything here is fictional: tenant Sam Rivera, Unit 4 at 88 Example Avenue, Toronto, with no heat from Nov 3 to Dec 14, 2026, and a T6 hearing on Mar 10, 2027.
 
 - `seed.json` is the hand-checked sample case in the contract's `SampleSeed` shape (`api/contract.ts`). Guest mode copies its rows for each guest, with every event not yet approved, so each run includes the "Looks right" step. The evidence reader is tested against the same six files, but its output never replaces this seed.
 - `check-seed.ts` checks the seed: exhibit numbering, file paths, dates in order, summaries under 40 words, events under 25 words, stored text under the limit, no unmasked long numbers. Run it from the repo root with `node sample/check-seed.ts`.

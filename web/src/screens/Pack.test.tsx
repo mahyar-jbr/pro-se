@@ -80,7 +80,7 @@ it("opens on the cover, then turns to each section from its tab: checked events,
   expect(within(binder).getByText("Pro Se hearing pack")).toBeTruthy();
   const facts = Array.from(binder.querySelectorAll(".pack-page__facts > div")).map((d) => [d.querySelector("dt")?.textContent, d.querySelector("dd")?.textContent]);
   expect(facts).toEqual([
-    ["Hearing", "January 20, 2027"],
+    ["Hearing", "March 10, 2027"],
     ["Application", "LTB Form T6, repairs"],
     ["Tenant", "Sam Rivera"],
     ["Landlord", "Example Property Management Ltd."],

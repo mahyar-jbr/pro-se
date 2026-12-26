@@ -61,7 +61,7 @@ export async function signIn(page: Page, site: string, folder: string): Promise<
 export async function newCase(page: Page) {
   await page.getByRole("link", { name: "Start a new case" }).first().click();
   await page.getByLabel("Short title").fill("No heat, Nov 3 to Dec 14");
-  await page.getByLabel(/^Hearing date/).fill("2027-01-20");
+  await page.getByLabel(/^Hearing date/).fill("2027-03-10");
   await page.getByRole("checkbox", { name: "I understand" }).check({ force: true });
   await page.getByRole("button", { name: "Create my case" }).click();
   await page.getByText("No files yet").waitFor();

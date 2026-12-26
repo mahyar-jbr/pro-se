@@ -324,7 +324,7 @@ export function createMockFetch({ delayMs = 400, deleteWaitMs = 6 * 60_000 }: Mo
     id: SAMPLE_ID,
     type: "LTB_T6",
     title: "No heat, Nov 3 to Dec 14 (sample)",
-    hearingDate: "2027-01-20",
+    hearingDate: "2027-03-10",
     details: {
       fileNumber: "TST-00000-26",
       unitAddress: "Unit 4, 88 Example Avenue, Toronto",

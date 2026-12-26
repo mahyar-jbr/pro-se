@@ -242,7 +242,7 @@ describe("hearing pack PDF", () => {
     for (const value of [snapshot.title, snapshot.notes!, HEARING_DAY_TITLE, ...HEARING_DAY_CHECKLIST, SCORE_CAPTION, "Your rounds", "Clarity 78 out of 100"]) {
       expect(text).toContain(flat(value));
     }
-    expect(text).toContain("Hearing January 20, 2027 Application LTB Form T6, repairs Tenant Sam Rivera " +
+    expect(text).toContain("Hearing March 10, 2027 Application LTB Form T6, repairs Tenant Sam Rivera " +
       "Landlord Example Property Management Ltd. Address Unit 4, 88 Example Avenue, Toronto File number SAMPLE-T6-0001 Practice so far 1 round");
     for (const { url, name, by } of LEGAL_HELP) {
       expect(text).toContain(`${name} (${by})`);

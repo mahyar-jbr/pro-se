@@ -48,7 +48,7 @@ LTB T6 came first. Small Claims Court trials, for the person who sued, came next
 
 The sample case is fictional and needs no account.
 
-- **The story:** tenant Sam Rivera rents Unit 4 at 88 Example Avenue, Toronto. There was no heat from Nov 3 to Dec 14, 2026, and the T6 hearing is on Jan 20, 2027. All of it is made up.
+- **The story:** tenant Sam Rivera rents Unit 4 at 88 Example Avenue, Toronto. There was no heat from Nov 3 to Dec 14, 2026, and the T6 hearing is on Mar 10, 2027. All of it is made up.
 - **The evidence:** six exhibits are ready: a text to the property manager, the reply, a photo of the thermostat, a follow-up email, a city inspection notice and a hydro bill.
 - **What to tap:** open the live app, tap **Try the sample case**, look over the timeline, then start a round. Speak, or type if you have no microphone. You can end the round after a few answers to see your Clarity score. Voice works in Chrome, Edge and Safari, and in Firefox 160 or later on a computer; anywhere else, type your answers. The first reply can take a few seconds while the app wakes up.
 
