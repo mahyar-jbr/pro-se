@@ -5,7 +5,7 @@
  * `Authorization: Bearer`; Gen 3's client mints a fresh one when it runs out.
  */
 import type { AuthClientApi } from "@aws-amplifygen3/backend-client-js";
-import { MESSAGES } from "../api/client";
+import { ApiRequestError, MESSAGES } from "../api/client";
 
 export type User = { id: string; email: string };
 
@@ -14,7 +14,7 @@ export type AuthClient = {
   signUp: (email: string, password: string) => Promise<User>;
   signIn: (email: string, password: string) => Promise<User>;
   signOut: () => Promise<void>;
-  /** A token for the API, or null when signed out. */
+  /** A token for the API, or null when signed out. Throws when the backend can't say, for example while it wakes. */
   getToken: () => Promise<string | null>;
   /**
    * Emails a link to choose a new password, pointing at `redirectTo`. It answers the same whether or
@@ -150,7 +150,10 @@ export function authClientOver(auth: Gen3Auth): AuthClient {
       // Gen 3's client answers from this tab's own session, so a guest's calls make no request. Don't ask
       // its likelySignedIn flag first: when Sign in is pressed before the client has loaded, the flag
       // still says false just after the sign-in, and the first call would go out with no token.
-      const { data } = await auth.getSession();
+      const { data, error } = await auth.getSession();
+      // An error never means signed out: the token ran out, and the backend couldn't give a new one, for example
+      // while it wakes. Without a token the call would only hear "Sign in", so it fails as one to make again.
+      if (error) throw error.status ? new ApiRequestError("server_error", MESSAGES.server, error.status) : new ApiRequestError("network", MESSAGES.network, null);
       return data.session?.access_token ?? null;
     },
     async requestReset(email, redirectTo) {

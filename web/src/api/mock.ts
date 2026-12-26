@@ -83,6 +83,9 @@ const seedEvents: Omit<TimelineEvent, "id">[] = [
 type MockRound = {
   caseId: string;
   caseType: CaseType;
+  mode: StartRoundReq["mode"];
+  /** The answer to its start. */
+  opening?: RoundStepRes;
   userTurns: number;
   seq: number;
   done: boolean;
@@ -363,19 +366,6 @@ export function createMockFetch({ delayMs = 400, deleteWaitMs = 6 * 60_000 }: Mo
     if (req.caseId !== SAMPLE_ID && !own) return fail(404, "not_found", "We couldn't find that case.");
     if (!(own?.timeline ?? timeline).some((e) => e.approved)) return fail(400, "invalid_input", "Check your timeline first");
     const caseType = own?.type ?? "LTB_T6";
-    const roundId = crypto.randomUUID();
-    const round: MockRound = {
-      caseId: req.caseId,
-      caseType,
-      userTurns: 0,
-      seq: 0,
-      done: false,
-      byClientTurnId: new Map(),
-      startedAt: new Date().toISOString(),
-      texts: [],
-    };
-    rounds.set(roundId, round);
-    own?.rounds.push({ id: roundId, startedAt: round.startedAt });
     const d = own?.details ?? {};
     // No second period after a name or address that already ends in one, as in the real bank (SB-17)
     const ended = (s: string) => (/[.!?]$/.test(s) ? s : `${s}.`);
@@ -391,7 +381,27 @@ export function createMockFetch({ delayMs = 400, deleteWaitMs = 6 * 60_000 }: Mo
             text: `This is file ${d.fileNumber ?? "TST-00000-26"}, for ${ended(d.unitAddress ?? "Unit 4, 88 Example Avenue, Toronto")} Who is here for the tenant?`,
             questionId: "t6.roll_call.tenant",
           };
-    return json(200, step(round, [first], { phase: "roll_call" }, roundId));
+    // The same start, sent again within two minutes and before an answer, gets the round it already opened (SB-180)
+    const again = [...rounds.values()].find(
+      (r) => r.caseId === req.caseId && r.mode === req.mode && r.opening?.replies[0]?.text === first.text && !r.userTurns && !r.done && Date.now() - Date.parse(r.startedAt) < 120_000,
+    );
+    if (again) return json(200, again.opening);
+    const roundId = crypto.randomUUID();
+    const round: MockRound = {
+      caseId: req.caseId,
+      caseType,
+      mode: req.mode,
+      userTurns: 0,
+      seq: 0,
+      done: false,
+      byClientTurnId: new Map(),
+      startedAt: new Date().toISOString(),
+      texts: [],
+    };
+    rounds.set(roundId, round);
+    own?.rounds.push({ id: roundId, startedAt: round.startedAt });
+    round.opening = step(round, [first], { phase: "roll_call" }, roundId);
+    return json(200, round.opening);
   }
 
   /** A short Small Claims trial in docs/small-claims.md's order: your side, the defendant's questions, their side, then closings. */

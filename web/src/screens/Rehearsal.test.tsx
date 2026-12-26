@@ -103,6 +103,36 @@ it("starts as it opens, with the adjudicator at roll call", async () => {
   await vi.waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Your answer to the adjudicator")));
 });
 
+it("asks for one round when the screen's effects run twice, as they do while we develop", async () => {
+  await approveTimeline();
+  let starts = 0;
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  configureApi({
+    fetch: async (input, init) => {
+      if (String(input).endsWith("/rounds")) {
+        starts++;
+        await held;
+      }
+      return mock(input, init);
+    },
+  });
+  render(
+    <MemoryRouter initialEntries={[`/cases/${caseId}/rehearse`]}>
+      <Routes>
+        <Route path="cases/:id/rehearse" element={<Rehearsal />} />
+      </Routes>
+    </MemoryRouter>,
+    { reactStrictMode: true },
+  );
+  await vi.waitFor(() => expect(starts).toBe(1));
+  expect(screen.getByText("Starting the round…")).toBeTruthy(); // the first run stopped without a word
+  expect(screen.queryByRole("alert")).toBeNull();
+  answer();
+  expect(await screen.findByText(/Who is here for the tenant\?/)).toBeTruthy();
+  expect(starts).toBe(1);
+});
+
 it("on a laptop, puts the hearing room and the parts at the top of the right page, and the case beside the record", async () => {
   vi.stubGlobal("matchMedia", (query: string) => ({ matches: true, media: query, addEventListener() {}, removeEventListener() {} }));
   try {
@@ -795,6 +825,32 @@ it("shows the bar whole from the first frame: the round, the case's name, and Pa
   await screen.findByText(/Who is here for the tenant\?/);
   expect((screen.getByRole("button", { name: "Pause the round" }) as HTMLButtonElement).disabled).toBe(false);
   expect((screen.getByRole("button", { name: "More" }) as HTMLButtonElement).disabled).toBe(false);
+});
+
+it("keeps the screen on from the start, and asks again once the round is live, since a look at another page ends it", async () => {
+  const locks: { on: boolean }[] = [];
+  const request = async () => {
+    const lock = { on: true };
+    locks.push(lock);
+    return { release: async () => void (lock.on = false) };
+  };
+  Object.defineProperty(navigator, "wakeLock", { value: { request }, configurable: true });
+  try {
+    await approveTimeline();
+    const page = renderRehearsal();
+    await vi.waitFor(() => expect(locks).toEqual([{ on: true }]));
+    expect(screen.getByText("Starting the round…")).toBeTruthy();
+    await screen.findByRole("log");
+    await vi.waitFor(() => expect(locks).toEqual([{ on: false }, { on: true }]));
+    await userEvent.click(screen.getByRole("button", { name: "Pause the round" }));
+    expect(locks.some((lock) => lock.on)).toBe(false);
+    await userEvent.click(screen.getByRole("button", { name: "Keep practising" }));
+    await vi.waitFor(() => expect(locks.at(-1)).toEqual({ on: true }));
+    page.unmount();
+    expect(locks.some((lock) => lock.on)).toBe(false);
+  } finally {
+    Reflect.deleteProperty(navigator, "wakeLock");
+  }
 });
 
 describe("a Small Claims round", () => {

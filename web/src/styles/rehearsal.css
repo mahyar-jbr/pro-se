@@ -96,7 +96,7 @@
   padding: var(--space-4) 0 var(--space-6);
 }
 
-.round__page > .loading,
+.round__page > .sb-loading,
 .round__page > .sb-notice,
 .round__page > .rehearsal__end {
   margin-inline: max(var(--space-4), env(safe-area-inset-left));

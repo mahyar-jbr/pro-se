@@ -455,14 +455,10 @@ it("says plainly when your case can't load, and tries again", async () => {
   configureApi({ getAuthToken: async () => "a-token" });
   const own = await api("POST /cases", { body: { type: "LTB_T6", title: "No heat", consent: true } });
   let fail = true;
-  configureApi({
-    fetch: async (input, init) => {
-      if (fail) throw new TypeError("Failed to fetch");
-      return mock(input, init);
-    },
-  });
+  const gone = { error: { code: "not_found", message: "We couldn't find that case." } };
+  configureApi({ fetch: async (input, init) => (fail ? Response.json(gone, { status: 404 }) : mock(input, init)) });
   renderCase(`/cases/${own.id}`);
-  expect((await screen.findByRole("alert")).textContent).toContain("Check your connection");
+  expect((await screen.findByRole("alert")).textContent).toContain(gone.error.message);
   fail = false;
   await userEvent.click(screen.getByRole("button", { name: "Try again" }));
   expect(await screen.findByRole("heading", { level: 1 })).toBeTruthy();

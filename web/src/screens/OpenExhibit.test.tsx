@@ -18,7 +18,9 @@ let auth: ReturnType<typeof createMockAuth>;
 let caseId: string;
 /** How many times the API has signed the case's links. */
 let signed: number;
-let down: boolean;
+/** The API turns the call down: an error on our side would be tried again for a while. */
+let refused: boolean;
+const GONE = { code: "not_found", message: "We couldn't find that case." };
 
 async function addFile(fileName: string) {
   const { exhibitId, upload } = await api("POST /evidence/upload-url", {
@@ -33,7 +35,7 @@ beforeEach(async () => {
   sessionStorage.clear();
   vi.mocked(openHere).mockClear();
   signed = 0;
-  down = false;
+  refused = false;
   mock = createMockFetch({ delayMs: 0 });
   auth = createMockAuth();
   await auth.signUp(WHO.email, WHO.password);
@@ -42,7 +44,7 @@ beforeEach(async () => {
     upload: mock.upload,
     getAuthToken: () => auth.getToken(),
     fetch: async (input, init) => {
-      if (down) return Response.json({ error: { code: "server_error", message: MESSAGES.server } }, { status: 500 });
+      if (refused) return Response.json({ error: GONE }, { status: 404 });
       const response = await mock(input, init);
       if (init?.method !== "GET") return response;
       // Like the API, it signs each file's link again every time it sends the case
@@ -85,12 +87,12 @@ it("opens the file with a link signed just now, each time", async () => {
 });
 
 it("says so when the link can't be had, and tries again", async () => {
-  down = true;
+  refused = true;
   openTab(1);
-  expect((await screen.findByRole("alert")).textContent).toContain(MESSAGES.server);
+  expect((await screen.findByRole("alert")).textContent).toContain(GONE.message);
   expect(openHere).not.toHaveBeenCalled();
 
-  down = false;
+  refused = false;
   await userEvent.click(screen.getByRole("button", { name: "Try again" }));
   await vi.waitFor(() => expect(opened()).toEqual(["signed=1"]));
   expect(screen.queryByRole("alert")).toBeNull();

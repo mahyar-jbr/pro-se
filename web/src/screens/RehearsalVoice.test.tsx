@@ -918,6 +918,21 @@ describe("from Stop to the reply", () => {
     expect(micIsOff()).toBe(true);
   });
 
+  it("waits, paused, when the round starts while you're away, and reads the opening once you keep practising", async () => {
+    page("hidden");
+    const speech = await setup({ manualSpeech: true });
+    await startRound();
+    expect(paused()).toBe(true);
+    expect(pausedSheet()).toBeTruthy();
+    expect(speech.isSpeaking()).toBe(false);
+    page("visible");
+    expect(paused()).toBe(true);
+    await userEvent.click(screen.getByRole("button", { name: "Keep practising" }));
+    await vi.waitFor(() => expect(speech.isSpeaking()).toBe(true));
+    expect(speech.spoken.at(-1)!.text).toMatch(/Who is here for the tenant\?/);
+    expect(paused()).toBe(false);
+  });
+
   it("keeps your words in the record when they don't send, and Try again sends them once", async () => {
     let offline = true;
     await setup({

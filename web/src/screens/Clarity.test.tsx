@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { URL as NodeURL, fileURLToPath } from "node:url";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, Route, Routes, useNavigate } from "react-router";
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router";
 import { SCORE_CAPTION } from "../../../api/contract";
 import { api, configureApi, ensureGuest } from "../api/client";
 import { createMockFetch, mockScore } from "../api/mock";
@@ -190,6 +190,45 @@ it("compares round 1 with the latest round", async () => {
   const card = await screen.findByRole("region", { name: "Clarity" });
   const latest = card.querySelector(".sb-clarity__num")?.textContent;
   expect(await within(card).findByText(`Round 1: ${first}. This round: ${latest}.`)).toBeTruthy();
+});
+
+it("gives the next round its number and the case's name, for its bar until the case has loaded there", async () => {
+  renderAt(`/cases/${caseId}/rehearse`);
+  await playRound(["I'm the tenant."]);
+  await endRound();
+  await screen.findByRole("region", { name: "Clarity" });
+  configureApi({ fetch: () => new Promise(() => {}) }); // nothing answers for now
+  await userEvent.click(screen.getByRole("button", { name: "Start round 2" }));
+  const bar = within(document.querySelector(".sb-appbar") as HTMLElement);
+  expect(bar.getByText("Round 2")).toBeTruthy();
+  expect(bar.getByText("No heat, Nov 3 to Dec 14 (sample)")).toBeTruthy();
+});
+
+/** Where Start round 2 leads, and the way it asked for. */
+function NextRound() {
+  return <p>{`Round: ${(useLocation().state as { mode: string }).mode}`}</p>;
+}
+
+it.each([
+  { saved: "voice", picture: "mic", other: "keyboard", starts: "voice" },
+  { saved: "typed", picture: "keyboard", other: "mic", starts: "typed" },
+  { saved: null, picture: "mic", other: "keyboard", starts: "voice" }, // storage is off, or was cleared
+])("shows on Start round 2 how it will be answered, and starts it that way: $saved", async ({ saved, picture, other, starts }) => {
+  const round = await api("POST /rounds", { body: { caseId, mode: "typed" } });
+  if (saved) localStorage.setItem("shadowbox.answerMode", saved);
+  render(
+    <MemoryRouter initialEntries={[`/cases/${caseId}/rounds/${round.roundId}`]}>
+      <Routes>
+        <Route path="cases/:id/rounds/:roundId" element={<ScoreScreen />} />
+        <Route path="cases/:id/rehearse" element={<NextRound />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+  const next = await screen.findByRole("button", { name: "Start round 2" });
+  expect(next.querySelector(`.lucide-${picture}`)).toBeTruthy();
+  expect(next.querySelector(`.lucide-${other}`)).toBeNull();
+  await userEvent.click(next);
+  expect(screen.getByText(`Round: ${starts}`)).toBeTruthy();
 });
 
 it("on a laptop, opens the binder: the card and your rounds on the left page, what's next before the tester questions on the right", async () => {
