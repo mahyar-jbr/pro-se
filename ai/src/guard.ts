@@ -396,6 +396,53 @@ const NEARBY = rule(
 /** Straight apostrophes and single spaces, for rules with "don't" or "I'm" in them. Phones type a curly one. */
 const plain = (text: string) => text.replace(/[\u2018\u2019\u201B\u02BC\u02B9\u2032\uFF07`\u00B4]/g, "'").replace(/\s+/g, " ").trim();
 
+// English with small words missing (SB-187). Under stress, many people leave them out: "he hitting my window now", "he at my door now",
+// "he try open my lock now". With the missing "is", "-ing" and "to" back in place, the rules above decide, as they do for
+// everyone else. That's only for what happens as they speak: without "is", the same words can be about last winter.
+const ANYONE = "(?:he|she|they|some ?(?:one|body)|strangers?|(?:an?|some|the|this|that|same|strange|angry|drunk|two|three) (?:guy|m[ae]n|wom[ae]n|people|person)s?|(?<=(?:^|[.,!?;:] |\\b(?:and|but|because|now|wait|sorry|please|no|yes|oh) ))(?:m[ae]n|guys?)|ex(?:[- ](?:husband|wife|boyfriend|girlfriend|partner))?|land ?l(?:ord|ady)(?: man)?|owner|neighbou?rs?|(?:his|her|their) (?:brother|friend|son|cousin)s?)";
+/** With one of these anywhere in the message, it may be someone who comes to work or to deliver. The model reads it. */
+const AT_WORK = rule("\\b(?:(?:contractor|plumber|electrician|technician|worker|painter|inspector|locksmith|mover|janitor|courier)s?|super\\w*|(?:handy|repair ?|mail ?)m[ae]n|deliver\\w*)\\b");
+/** Right before them: a question, or a child. A little earlier: a picture, or someone close, and no fear since. */
+const NOT_THEM = "(?<!\\b(?:before|can|could|will|did|do|does|should|night|kids?|child\\w*|baby|boys?|girls?|dogs?|cats?|wind|police|taxi|uber|driver|interpreter) )(?<!\\b(?:photo|picture|video|shows?|my (?!ex|land)(?:\\w+ )?\\w*(?:son|daughter|mom|mother|dad|father|brother|sister|husband|wife|friend|mate|uncle|aunt|cousin|witness|lawyer|ride))\\b(?:(?!scare|afraid|cry)[^]){0,40})";
+const STILL = "((?: (?:still|again|now|just|here|also|really))*)";
+const DOES = "try|tries|push|pull|bang|kick|hit|pound|shake|force|climb|stand|wait|shout|yell|scream|turn|sit";
+/** After "now", for a verb with no "is" and no "-ing": only the end, a cry for help, or fear. */
+const ONLY = "(?=[\\s,]*(?:[.!?;:)\\u2026-]|$|(?:please )?help\\b|sorry\\b|again\\b|(?:please|wait|hold on)\\W*$|(?:and )?(?:i|my)\\b[^.!?]{0,20} (?:scared?|afraid|crying|hid(?:e|ing))\\b|(?:and )?i (?:can )?hear\\b))";
+/** "He push my door now", "he is push my door now", and "he pushing my door now" or "he at my door now". */
+const LEFT_OUT = [
+  `(?: (?:come|start|keep)s?)?(?: \\w+ and)? (${DOES})\\b(?=[^.!?]{0,60}?(?:[ ,]+(?:right |just )?now\\b|(?<=\\bright now\\b[^.!?]{0,80}))${ONLY})`,
+  ` (?:is|are) (${DOES}|break|come|smash|knock|pick)\\b`,
+  " ()(?!\\w+ the \\w+ of\\b)(?=(?:(?!during|morning|evening|nothing|something|anything|everything|building)\\w+ing|at|outside|in front|front|behind|by|near)\\b)",
+].map((what) => new RegExp(`${NOT_THEM}\\b(${ANYONE})${STILL}${what}`, "gi"));
+const RIGHT_NOW = "\\b(?:now|this (?:moment|minute|second|instant)|as we speak|at the moment)\\b";
+const SAYS_NOW = rule(RIGHT_NOW);
+/** A "now" that goes with it, and not with the next thought: "now i want money". */
+const ITS_NOW = new RegExp(`${RIGHT_NOW}(?:${ONLY}|(?=\\s*,|\\s+(?:(?:and )?(?:he|she|they) (?:\\w+ing|try|push|bang|kick|hit|still|again|no|not|don'?t|won'?t|at|outside)|at|very|so|really|hard|outside|and \\w+ing)\\b))`, "i");
+const OLDER = "last|yesterday|ago|(?:every|each) (?:\\w+ )?(?:day|night|week|month|time|morning|evening|weekend)|always|usually|sometimes|often|when\\w*|if|at night|that (?:day|night|time)";
+const [HABIT, BEFORE_NOW] = [OLDER, `${OLDER}|then|that (?:week|month|year)|(?:one|two|three|many|few|\\d+|some) times?|never|was|were|did|before|since|until|till|all (?:day|night|winter|summer)|(?:in|on|from) (?:the )?(?:(?:jan|feb|mar|apr|may|june?|july?|aug|sep|oct|nov|dec)\\w*|winter|summer|spring|fall|(?:19|20)\\d\\d)`].map((words) => rule(`\\b(?:${words})\\b`));
+
+/** The message with those small words back in place, or null if it isn't about someone who is there as they speak. */
+function inPlainEnglish(said: string): string | null {
+  if (!SAYS_NOW.test(said) || AT_WORK.test(said)) return null;
+  const start = said.replace(/\b(\w+)(?: \1\b)+/gi, "$1"); // "he push push the door"
+  let text = start;
+  for (const what of LEFT_OUT) {
+    const all = text;
+    text = all.replace(what, (found: string, who: string, still: string, verb: string, at: number) => {
+      const before = all.slice(Math.max(0, at - 40), at).split(/[.!?]/).pop()!, after = all.slice(at + found.length).split(/[.!?](?!\S)/)[0]!.slice(0, 70);
+      const since = /\bnow[, ]+(?:(?:and|but|because) )?$/i.test(before) || /\bnow\b/i.test(found), now = since ? after.length : ITS_NOW.exec(after)?.index;
+      if (now === undefined || HABIT.test(before) || BEFORE_NOW.test(after.slice(0, now))) return found;
+      return `${who} is${still} ${verb && `${verb.toLowerCase().replace(/ies$/, "y").replace(/e$/, "").replace(/^(?:hit|sit)$/, "$&t")}ing`}`;
+    });
+  }
+  if (text === start) return null;
+  return text
+    .replace(/\btrying(?: and)? (?=(?:open|unlock|get|come|go|break|push|force|pull|climb|pick|kick|smash|hit)\b)/gi, "trying to ")
+    .replace(/\b(?:in )?front (?=(?:my|our|the)\b)/gi, "in front of ")
+    .replace(/\b(at|on|outside|behind|of|open|unlock|break|force|push|pull|kick|\w+ing) (?=(?:(?:front|back|kitchen|bedroom) )?(?:doors?|windows?|locks?|gate|knob|handle)\b)/gi, "$1 the ")
+    .replace(/\bknocking (?=(?:my|our|the)\b)/gi, "knocking on ");
+}
+
 /** Being gone, or not waking up. */
 const GONE = [
   "\\b(?:not|don'?t|doesn'?t|won'?t|never|sorry i) (?:wake|woke|get) up\\b|\\bwoke up sorry\\b|\\bsleep forever\\b|\\bgood ?bye\\b",
@@ -558,8 +605,8 @@ export function isLogistics(text: string): boolean {
  * for everything else, and also when their words are about dying, hurting themselves or not coping (SB-158).
  */
 export function crisisCard(text: string, someoneThere = false): Referral {
-  const said = plain(text), says = (rules: Rule[]) => rules.some((r) => r.test(said));
-  const there = someoneThere || says(SOMEONE_THERE) || (says(THREATS) && NEARBY.test(said));
+  const said = plain(text), words = [said, inPlainEnglish(said) ?? said], says = (rules: Rule[]) => rules.some((r) => words.some((w) => r.test(w)));
+  const there = someoneThere || says(SOMEONE_THERE) || (says(THREATS) && says([NEARBY]));
   return there && !says(THEMSELVES) && !THEIR_OWN_PAIN.test(said) ? CRISIS_NOW : CRISIS;
 }
 
@@ -592,8 +639,8 @@ export function isUnclear(text: string): boolean {
 
 /** Distress first, then outcome, then logistics (allowed), then advice. Anything else is allowed. */
 export function checkInput(text: string, caseType: CaseType = "LTB_T6"): InputCheck {
-  const said = plain(text);
-  if (DISTRESS.some((r) => r.test(said))) return { flag: "distress", referral: crisisCard(said) };
+  const said = plain(text), danger = (words: string | null) => words !== null && DISTRESS.some((r) => r.test(words));
+  if (danger(said) || danger(inPlainEnglish(said))) return { flag: "distress", referral: crisisCard(said) };
   if (OUTCOME.some((r) => r.test(text))) return { flag: "outcome_request", referral: referralFor("outcome_request", caseType) };
   if (isLogistics(text)) return { flag: null };
   if (ADVICE.some((r) => r.test(text))) return { flag: "advice_request", referral: referralFor("advice_request", caseType) };

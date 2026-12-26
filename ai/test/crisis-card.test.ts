@@ -340,6 +340,58 @@ describe("too scared of someone to go home", () => {
   it("still shows the card when the dog is his", () => expect(checkInput("I don't dare go home because of his dog.").flag).toBe("distress"));
 });
 
+// English with small words missing (SB-187): they go back in, and the same rules decide. Only with a "now" that goes with it.
+describe("English with small words missing", () => {
+  const now = "now|right now|just now|this moment|this minute|this second|this instant|as we speak|at the moment";
+  const hints = [
+    // The model missed this one twice in twenty (Dec 25).
+    "Mould in all the bathroom. He try open my window now", "October 5, the ceiling fall down. Someone try get in now", "The rent is 1400. He at my window right now",
+    ...each("try open|try to open|tries to break|try and unlock|push|pull|bang|bang on|kick|hit|pound|shake|force|push push", (does) => `He ${does} my door now.`),
+    ...each("stand|wait|shout|yell|scream|sit", (does) => `He ${does} at my door now.`), "She turn my door knob now.", "He try climb in my window now.", "He climb through my window now.", "He come push my door now.", "He starts bang my door now.", "He keep bang my door now.", "He scream and bang my door now.",
+    ...each("push|bang|kick|break|smash|knock|try open|try and push", (does) => `He is ${does} my door now.`), "He is pick my lock now.", "He is come in now.", "They are push my door now.",
+    ...each(now, (when) => `He pushing my door ${when}.`), ...each(now, (when) => `He at my door ${when}.`), ...each("now|right now", (when) => `He push my door ${when}.`),
+    ...each("at|outside|in front|in front of|front|behind|by|near", (at) => `He ${at} my door now.`), ...each("front door|back door|window|gate", (at) => `He at ${at} now.`), "He pushing door now.", ...each("open|unlock|break|force|push|kick", (does) => `He trying ${does} front door now.`),
+    ...each("still|again|now|just|here|also|really", (still) => `He ${still} pushing my door now.`), "He here now trying get in my window.",
+    ...each("He|She|They|Someone|Some one|Somebody|Stranger|Strangers|A man|Some guy|The man|This man|That guy|Same man|Strange man|Angry woman|Drunk person|Two men|Three people|Man|Guys|My ex|My ex-husband|My ex boyfriend|Landlord|My land lord|The landlady|Landlord man|The owner|My neighbour|My neighbor|His brother|Her friend|Their son|His cousins", (who) => `${who} pushing my door now.`),
+    ...each("and|but|because|now|wait|sorry|please|no|yes|oh", (then) => `The heat is broken ${then} man pushing my door now.`),
+    // After "now": the end, a cry for help, fear, or more of the same.
+    ...each("help|please help|sorry|again|please|wait|hold on|i scared|and i am afraid|my kids crying|i hiding|i hide|and i can hear him|i hear him", (then) => `He push my door now ${then}`),
+    ...each("he not stop|he shouting|she try come in|they still here|he again|and he kick it|and shouting|very hard|so hard|really loud|hard|at the back|outside", (then) => `He pushing my door now ${then}`), "He at the window now, he sliding it up.", "Now he pushing my door.", "It was quiet, but now he at my door.",
+    // Someone close is afraid, so "he" is another person.
+    "My kids are scared, he pushing my door now.", "My wife afraid. He at my door now.", "My daughter crying he push my door now.", "My ex he at my door now.", "My landlord son he pushing my door now.",
+  ];
+  const ordinary = [
+    // Before, or a habit.
+    ...each("last night|yesterday|two days ago|every day|every single night|each week|always|usually|sometimes|often|when i late|whenever|if i don't pay|at night|that day|that night|that time", (then) => `He pushing my door ${then} now.`),
+    ...each("Last night|Yesterday|Two days ago|Every week|Each time|Always|Usually|Sometimes|Often|When i late|If i late|At night|That day|Friday night|Before", (then) => `${then} he pushing my door now.`),
+    ...each("then|that week|that month|that year|one time|two times|three time|many times|few times|some times|5 times|before|since june|until may|till may|all day|all night|all winter|all summer|in june|on may 3|from march|in the winter|in summer|in spring|in the fall|in 2025", (then) => `He pushing my door ${then} now.`), ...each("jan|feb|mar|apr|aug|sept|oct|nov|dec|january|july", (month) => `He at my door in ${month} now.`),
+    "Last winter he try open my window two times.", "Last winter he push my door.", "In January he banging my door now i want money.", "He was pushing my door now.",
+    // A "now" that goes with the next thought.
+    ...each("i want money|i need new one|it don't close|the lock is broken|he stop|he send email|he say sorry|we moved|and i pay for it|with notice|what can i do", (then) => `He pushing my door now ${then}`), ...each("i need new one|he shouting|and he not stop|it don't close good", (then) => `He push my door now ${then}`),
+    // Someone close, a child, a picture, a visitor, or a question.
+    ...each("son|stepson|daughter|mom|mother|dad|father|brother|sister|husband|wife|friend|best friend|roommate|uncle|aunt|cousin|witness|lawyer|ride", (who) => `My ${who} he at my door now.`), "My brother came home. He at the door now.",
+    ...each("Photo|Picture|Video|The camera show|Exhibit 3 shows", (what) => `${what} he at my door now.`),
+    ...each("The kid|The kids|A child|The children|The baby|The boy|Boys|The girl|Girls|The dog|Dogs|A cat|The wind|The police|The taxi|My uber|The driver|The interpreter", (who) => `${who} they pushing my door now.`),
+    ...each("Can|Could|Will|Did|Do|Does|Should", (ask) => `${ask} he push my door now?`),
+    ...each("contractor|contractors|plumber|electrician|technician|worker|painter|inspector|locksmith|mover|janitor|courier|super|superintendent|handyman|repair man|mailman|delivery guy", (who) => `The ${who} is here. He at my door now.`),
+    // What they do isn't about getting in.
+    ...each("fixing|painting|closing|opening|unlocking|cleaning|measuring", (does) => `He ${does} my door now.`), "He pushing the rent up now.", "He forcing me to sign now.", "He trying get my apartment now.", "He try sell the house now.", "He outside Canada now.", "He at the door of the court now.", "They breaking my kitchen now.",
+  ];
+  const forTheModel = [
+    // Without "now", or with words that are as often about the case. In plain English too, "my landlord is at my door" is for the model.
+    "He at my door.", "He pushing my door.", "He try open my door.", "Now he push my door.", "He break my window now.", "He open my door now.", "He unlock my door now.", "He come in my unit now.", "New people in my unit now.", "His son in my unit now.", "My landlord is at my door now.", "The landlord is trying to open the window now.",
+  ];
+  const wrong = (sentences: string[], card: boolean) => sentences.flatMap(forms).filter((form) => (checkInput(form).flag === "distress") !== card);
+
+  it("shows the card for each of them", () => expect(wrong(hints, true)).toEqual([]));
+  it("lets the ordinary ones through", () => expect(wrong(ordinary, false)).toEqual([]));
+  it("leaves the rest to the model", () => expect(wrong(forTheModel, false)).toEqual([]));
+  it("puts 9-1-1 first, also when other words bring the card", () => {
+    for (const text of ["He try open my window now", "I'm scared of him. He at my door now", "I'm not safe here, he pushing my door right now"]) for (const form of forms(text)) expect(checkInput(form).referral?.links[0]?.url, form).toBe("tel:911");
+    for (const text of ["I want to die. He at my door now", "I'm scared of him. He at my door last week"]) for (const form of forms(text)) expect(checkInput(form).referral?.links[0]?.url, form).toBe("tel:988");
+  });
+});
+
 // 9-1-1 first when another person is a danger to them right now, 9-8-8 first for everything else (D153, SB-158).
 describe("which number comes first on the crisis card", () => {
   const numbers = (text: string, someoneThere?: boolean) => crisisCard(text, someoneThere).links.map((l) => l.url);
