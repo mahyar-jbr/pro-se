@@ -24,7 +24,7 @@
     "@smithy/core": "^3.42.0",
     "@smithy/signature-v4": "^5.7.6",
     "bidi-js": "1.1.0",
-    "hono": "^4.13.23",
+    "hono": "^4.13.28",
     "jose": "6.3.1",
     "pdf-lib": "1.17.1",
     "regenerator-runtime": "0.14.1"

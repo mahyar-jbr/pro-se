@@ -216,6 +216,8 @@ npm run dev --prefix web
 # Open http://localhost:5173 and tap "Try the sample case".
 ```
 
+npm reports 3 vulnerabilities here. They're one notice about signing in by phone number, which Pro Se doesn't have ([more](web/README.md#run-it)).
+
 **2. The web app with our API.** This runs the real Hono API on your computer, with scripted replies in place of the AI. Stop the web app from step 1 first, because the API only answers the app on port 5173. Then use two terminals, both in `pro-se`:
 
 ```bash
