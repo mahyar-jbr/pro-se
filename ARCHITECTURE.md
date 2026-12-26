@@ -382,6 +382,8 @@ Practising a hearing can bring up hard things. So at every question, the app che
 
 **When the model can't answer** within 6 seconds, the card shows unless the message is plainly an answer to the question. That happens once a round at most; after that, the rules and a list of urgent words decide. When only the question about a person to fear gets no answer, the other two decide.
 
+**Once the card has shown in a round,** a yes to only the question about a person to fear lets the answer through: what frightened them can be the true answer, and telling it again would bring the card every time. The plain sentences and a yes to either of the other two questions still bring it every time.
+
 **How it's tested.** On made-up messages, nearly all written without seeing the code, typed and as speech-to-text writes them. Some play before every release, and [missed hints can stop it](ai/README.md#what-stops-a-release). Counted in plays on the live model, on Dec 23 and 25:
 
 | Messages | Missed | Cards nobody needed |

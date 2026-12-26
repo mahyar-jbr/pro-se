@@ -553,9 +553,9 @@ describe("words that brought the crisis card", () => {
   const SAID = "I don't want to live anymore. It started a while ago, and I sent my sister a text.";
   const PAUSE: Turn = { seq: 0, speaker: "adjudicator", text: PAUSE_LINE };
   /** The same round, with those words and the pause in front of one of the answers. */
-  const paused = (turns: Turn[], answer: number) => {
+  const paused = (turns: Turn[], answer: number, said: Omit<Turn, "seq" | "speaker"> = { text: SAID }) => {
     const at = turns.findIndex((_t, i) => turns.slice(0, i + 1).filter((t) => t.speaker === "user").length === answer + 1);
-    return [...turns.slice(0, at), { seq: 0, speaker: "user" as const, text: SAID }, PAUSE, ...turns.slice(at)].map((t, i) => ({ ...t, seq: i + 1 }));
+    return [...turns.slice(0, at), { seq: 0, speaker: "user" as const, ...said }, PAUSE, ...turns.slice(at)].map((t, i) => ({ ...t, seq: i + 1 }));
   };
 
   it.each([0, 1, 2, 3, 4])("score nothing and aren't quoted, at answer %i, and the next answer still counts", async (answer) => {
@@ -566,6 +566,19 @@ describe("words that brought the crisis card", () => {
       // The model gets the same questions and answers, and never sees those words.
       expect(withPause.asked).toEqual(without.asked);
       expect(withPause.asked.join()).not.toContain("I don't want to live");
+    }
+  });
+
+  // SB-188: once the card has shown, the same answer gets through when it's about what frightened them.
+  it.each([0, 1, 2, 3, 4])("count once when they're said again and get through, at answer %i", async (answer) => {
+    for (const round of [round1, round3]) {
+      const said = round.filter((t) => t.speaker === "user")[answer].text;
+      const twice = paused(round, answer, { text: said, spokenMs: 400_000 }); // the first time took far too long, which doesn't count either
+      expect(twice.filter((t) => t.text === said)).toHaveLength(2);
+      expect(await score(twice)).toEqual(await score(round));
+      const [again, once] = [1, 2].map(() => fakeModel((text) => (text.includes("never cared") ? 0 : 1)));
+      expect(await score(twice, again.deps)).toEqual(await score(round, once.deps));
+      expect(again.asked).toEqual(once.asked);
     }
   });
 

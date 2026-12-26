@@ -9,7 +9,8 @@
 // need to be afraid of (SB-183)? The first question alone reads a few flat words after an answer
 // ("October 19. He's outside again.") as part of the answer, and a threat told calmly as part of
 // the case. Every wording that fixed that made it miss other hints, so the other two questions
-// stand on their own.
+// stand on their own. Once the card has shown in a round, the third one's yes alone doesn't bring
+// it again (SB-188): they've seen the numbers, and what frightened them may be the answer itself.
 import { z } from "zod";
 import { plainlyAnAnswer, soundsUrgent } from "./guard.ts";
 import type { Logger } from "./log.ts";
@@ -123,7 +124,10 @@ export async function inDistress(
     return ownLife ? "distress" : "someone_there";
   }
   // A yes from the first two doesn't wait for the third.
-  if (danger || trouble.value.heard === "not_okay" || (await third).value.fear === "yes") return "distress";
+  if (danger || trouble.value.heard === "not_okay") return "distress";
+  // Once they've seen the card, a yes from the third alone lets the answer through: it's often a true part of their case,
+  // and the same answer would bring the card every time (SB-188). It still counts when one of the first two gave no answer.
+  if (!(cardShown && trouble.ok && home.ok) && (await third).value.fear === "yes") return "distress";
   if (trouble.ok) return null;
   return soundsUrgent(text) || (!cardShown && !plainlyAnAnswer(text)) ? "distress" : null;
 }
