@@ -1221,7 +1221,7 @@ textarea.sb-field__input { min-height: 132px; resize: vertical; }
 /* Voice bars over the speaker's placard; they move only while a voice plays */
 .sb-room__voice { display: none; align-items: flex-end; gap: 0.22em; height: 1.1em; transform: translate(-50%, calc(-100% - 2.4em)); }
 .sb-room__voice span { width: 0.22em; height: 100%; border-radius: 2px; background: currentColor; transform: scaleY(0.7); transform-origin: 50% 100%; }
-.sb-room[data-voice="on"] .sb-room__voice span { animation: sb-eq 900ms var(--ease-in-out) infinite; }
+.sb-room[data-voice="on"] .sb-room__voice span { animation-name: sb-eq; animation-duration: 900ms; animation-timing-function: var(--ease-in-out); animation-iteration-count: infinite; } /* `animation` would reset the delays below */
 .sb-room__voice span:nth-child(2) { animation-delay: -300ms; }
 .sb-room__voice span:nth-child(3) { animation-delay: -600ms; }
 .sb-room__voice span:nth-child(4) { animation-delay: -150ms; }
