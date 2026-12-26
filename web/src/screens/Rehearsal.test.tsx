@@ -175,7 +175,7 @@ it("opens your own files from a round too, each through the app's own address", 
   });
   await startRound();
   await userEvent.click(screen.getByRole("button", { name: "More" }));
-  await userEvent.click(await screen.findByRole("button", { name: /^Exhibits \(1\)/ }));
+  await userEvent.click(await screen.findByRole("button", { name: /^Your exhibits \(1\)/ }));
   const view = within(await screen.findByRole("dialog", { name: "Your exhibits" })).getByRole("link", { name: "View exhibit 1 (opens in a new tab)" });
   expect(view.getAttribute("href")).toBe(`/cases/${caseId}/exhibits/1`);
 });
@@ -677,7 +677,7 @@ describe("extras", () => {
     await startRound();
     const more = screen.getByRole("button", { name: "More" });
     await userEvent.click(more);
-    await userEvent.click(await screen.findByRole("button", { name: /^Exhibits \(6\)/ }));
+    await userEvent.click(await screen.findByRole("button", { name: /^Your exhibits \(6\)/ }));
     const sheet = await screen.findByRole("dialog", { name: "Your exhibits" });
     expect(sheet.getAttribute("aria-modal")).toBe("true");
     expect(sheet.contains(document.activeElement)).toBe(true);
