@@ -541,10 +541,12 @@ export function Transcript({ children, ref }: { children: ReactNode; ref?: Ref<H
   );
 }
 
-type DockState = "ready" | "listening" | "waiting" | "speaking";
+type DockState = "ready" | "opening" | "listening" | "waiting" | "speaking";
 
 const MIC: Record<DockState, { label: string; icon: ReactNode }> = {
   ready: { label: "Start answering", icon: <Mic className="sb-icon" /> },
+  // Tapped, but the browser doesn't listen yet: a blink in most, a second or two in Firefox
+  opening: { label: "Start answering", icon: <Mic className="sb-icon" /> },
   listening: { label: "Stop and send your answer", icon: <Square className="sb-icon" /> },
   waiting: { label: "Waiting for the reply", icon: <Spinner /> },
   speaking: { label: "The mic is off while the reply plays", icon: <MicOff className="sb-icon" /> },
@@ -552,6 +554,7 @@ const MIC: Record<DockState, { label: string; icon: ReactNode }> = {
 
 const HINTS: Record<DockState, string> = {
   ready: "Tap the mic and answer out loud.",
+  opening: "",
   listening: "Listening. Tap again when you're done.",
   waiting: "Getting the reply…",
   speaking: "The mic is off while they speak.",
@@ -676,6 +679,7 @@ export function AnswerDock(props: {
           data-state={state}
           aria-label={mic.label}
           aria-pressed={state === "listening"}
+          aria-busy={state === "opening" || undefined}
           aria-disabled={micOff || undefined}
           onClick={micOff ? undefined : props.onMic}
         >

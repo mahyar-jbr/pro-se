@@ -2,7 +2,7 @@
 // web app can mark the same ones, so each date has to come back once, with all of its words.
 import { describe, expect, it } from "vitest";
 import { DATE, dateSpans } from "../../api/dates.ts";
-import { dateCount } from "../src/text.ts";
+import { dateCount, withDayBefore } from "../src/text.ts";
 
 const dates = (text: string) => dateSpans(text).map(({ start, end }) => text.slice(start, end));
 
@@ -36,6 +36,45 @@ describe("a date in someone's own words", () => {
     "The heat has to be on 24/7.", "We split the bill 50/50.", "I paid 1/2 of the rent.", "It worked 9/10 times.",
     "Exhibit 3 may be hard to read.", "Exhibits 3 and 4 may show it.", "Unit 5 may have had the same problem.", "The tenant may first want to look.",
   ])("isn't in %j", (said) => expect(dates(said)).toEqual([]));
+
+  // Firefox writes every number as a word, the day too, and these are its own words and spellings (SB-185).
+  it.each([
+    ["i called them on november twelve", ["november twelve"]],
+    ["november twelve", ["november twelve"]],
+    ["it was november one and then december thirty one", ["november one", "december thirty one"]],
+    ["on january twelve the heat stopped", ["january twelve"]],
+    ["on may eight the heat stopped i called them on december eight", ["may eight", "december eight"]],
+    ["november twelve i texted her and by december fourteen it was fixed", ["november twelve", "december fourteen"]],
+    ["on wednesday november eighteen people came to look", ["november eighteen"]],
+    ["from november three to december fourteen", ["november three", "december fourteen"]],
+    ["november twelve exhibit two shows it", ["november twelve"]],
+    ["May three, I wrote to him. March two is when he answered.", ["May three", "March two"]],
+    ["on may eightth and again on april the twelveth", ["may eightth", "april the twelveth"]],
+    ["it stopped on november third twenty twenty six", ["november third twenty twenty six"]],
+    ["the letter is dated june second two thousand and twenty six", ["june second two thousand and twenty six"]],
+    ["june thirteen twenty twenty six", ["june thirteen twenty twenty six"]],
+    ["the third of november twenty twenty six", ["third of november twenty twenty six"]],
+    ["On November Twelve, Twenty Twenty-Six, I wrote.", ["November Twelve, Twenty Twenty-Six"]],
+    ["it started in november twenty twenty six", ["november twenty twenty six"]],
+    ["november twenty twenty twenty six then november twenty six", ["november twenty twenty twenty six", "november twenty six"]],
+    ["november two two thousand twenty six then november two thousand twenty six", ["november two two thousand twenty six", "november two thousand twenty six"]],
+  ])("is found with the day or the year in words, in %j", (heard, found) => {
+    expect(dates(heard)).toEqual(found);
+    expect(dateCount(heard)).toBe(found.length);
+  });
+
+  it.each([
+    "you may one day need it", "may i", "march two blocks", "we had to march two and a half blocks", "they may one by one leave", "they may one and all come to look",
+    "the landlord may one day fix it", "i may two or three times a week", "it may ten times out of ten",
+    "in november two heaters broke", "in november two of the heaters broke", "in november two or three heaters broke", "in november one was fixed",
+    "since november two heaters have been broken", "in may two men came", "by march twenty people had left", "in november thirty two people came",
+  ])("isn't in %j, where the number counts something else", (heard) => expect(dates(heard)).toEqual([]));
+
+  it("knows a month and its year in words from a day", () => {
+    const told = (when: string) => withDayBefore([`the heat stopped ${when}`, "i texted her that morning"], 1, [0]);
+    expect(told("in november twenty twenty six")).toBe("i texted her that morning");
+    expect(told("on november twelve twenty twenty six")).toBe("i texted her on november twelve twenty twenty six");
+  });
 
   // The web app reads this file too, and an older iPhone can't load a page with a lookbehind in a pattern.
   it("needs no lookbehind", () => expect(DATE).not.toContain("(?<"));

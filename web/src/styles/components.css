@@ -1216,6 +1216,7 @@ textarea.sb-field__input { min-height: 132px; resize: vertical; }
 .sb-room[data-speaking="adjudicator"] .sb-room__voice { display: flex; left: 50%; top: 49%; color: var(--ink); }
 .sb-room[data-speaking="other"] .sb-room__voice { display: flex; left: 19.3%; top: 60.6%; color: var(--ink-soft); }
 .sb-room[data-speaking="you"] .sb-room__voice { display: flex; left: 45.6%; top: 86%; color: var(--you); }
+.sb-room[data-speaking="you"][data-voice="off"]:not(.sb-room--mini) .sb-room__voice { display: none; } /* the mic isn't open yet */
 
 
 /* In morning light: the painted room behind the drawings, the seats warmed to it and set a little
@@ -1785,6 +1786,16 @@ textarea.sb-field__input { min-height: 132px; resize: vertical; }
   animation: sb-breathe 1.8s var(--ease-in-out, ease-in-out) infinite;
 }
 @keyframes sb-breathe { 0%, 100% { transform: scale(1); opacity: 0.6; } 50% { transform: scale(1.07); opacity: 0.2; } }
+/* Tapped, but the browser isn't listening yet: a ring that turns. Most are ready before it shows */
+.sb-mic[data-state="opening"]::after {
+  content: "";
+  position: absolute;
+  inset: -8px;
+  border-radius: inherit;
+  border: var(--border-strong) solid var(--action);
+  border-right-color: transparent;
+  animation: sb-fade 150ms ease 300ms backwards, sb-spin 900ms linear infinite;
+}
 .sb-mic[aria-disabled="true"] { background-color: var(--shade); background-image: none; color: var(--ink-soft); box-shadow: 0 0 0 7px var(--shade), 0 0 0 8px var(--rule); cursor: default; }
 
 
@@ -1846,7 +1857,7 @@ textarea.sb-field__input { min-height: 132px; resize: vertical; }
 .sb-micscene__bars i { display: block; width: 1.1cqw; height: calc(var(--h) * 2%); min-height: 4%; border-radius: 99px; background: var(--you); opacity: 0.9; transform: scaleY(0.12); transform-origin: 50% 50%; transition: transform 80ms linear, background-color 300ms var(--ease-out); }
 .sb-micscene--listen .sb-micscene__ring { animation: sb-ping 1.6s var(--ease-out) infinite; }
 .sb-micscene--listen .sb-micscene__bars i,
-.sb-micscene--heard .sb-micscene__bars i { animation: sb-breathe 1.4s ease-in-out var(--d) infinite alternate both; }
+.sb-micscene--heard .sb-micscene__bars i { animation: sb-bars-rest 1.4s ease-in-out var(--d) infinite alternate both; }
 .sb-micscene--heard .sb-micscene__ring { opacity: 0.5; transform: scale(1.15); }
 .sb-micscene--voice .sb-micscene__bars i { animation: none; transform: scaleY(0.45); }
 .sb-micscene--voice .sb-micscene__bars[data-beat="a"] i { animation: sb-beat-a var(--duration-mid) var(--ease-move) var(--db) both; }
@@ -1854,7 +1865,7 @@ textarea.sb-field__input { min-height: 132px; resize: vertical; }
 .sb-micscene--off .sb-micscene__art { filter: saturate(0.35) brightness(0.78); }
 .sb-micscene--off .sb-micscene__bars i { background: var(--mic-off); transform: scaleY(0.1); }
 @keyframes sb-ping { 0% { opacity: 0.75; transform: scale(0.7); } 100% { opacity: 0; transform: scale(1.7); } }
-@keyframes sb-breathe { from { transform: scaleY(0.1); } to { transform: scaleY(0.28); } }
+@keyframes sb-bars-rest { from { transform: scaleY(0.1); } to { transform: scaleY(0.28); } }
 @keyframes sb-beat-a { 0% { transform: scaleY(0.45); } 35% { transform: scaleY(1); } 100% { transform: scaleY(0.45); } }
 @keyframes sb-beat-b { 0% { transform: scaleY(0.45); } 35% { transform: scaleY(1); } 100% { transform: scaleY(0.45); } }
 .sb-masthead .sb-micscene { margin-top: var(--space-1); }
@@ -2093,6 +2104,7 @@ textarea.sb-field__input { min-height: 132px; resize: vertical; }
   .sb-btn__label--swap, .sb-dock__body, .sb-tabpanel, .sb-tabpanel[data-from], .sb-file--fresh, .sb-file--fresh .sb-file__sticker, .sb-notice--fresh { animation: sb-fade var(--duration-fast) ease both; }
   .sb-btn:active:not(:disabled), .sb-mic:active:not([aria-disabled="true"]), .sb-dock__tool:active:not(:disabled), .sb-tab:active, .sb-action:active, .sb-icon-btn:active:not(:disabled) { transform: none; }
   .sb-mic[data-state="listening"]::after { animation: none; opacity: 0.45; }
+  .sb-mic[data-state="opening"]::after { animation: sb-fade 150ms ease 300ms backwards; }
   .sb-eq span, .sb-room[data-voice="on"] .sb-room__voice span { animation: none; transform: scaleY(0.7); }
   .sb-room__seat, .sb-room__light, .sb-room__placard { transition-duration: var(--duration-fast); }
   .sb-turn__caret { animation: none; }
