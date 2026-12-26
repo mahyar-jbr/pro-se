@@ -199,6 +199,8 @@ export function Rehearsal() {
   const [micBlocked, setMicBlocked] = useState(false);
   const [typing, setTyping] = useState(() => (chosen ?? savedMode()) === "typed");
   const [listening, setListening] = useState(false);
+  // Whether the browser really listens yet. It only says "Listening" once it does, so no first words are lost unseen
+  const [micOpen, setMicOpen] = useState(false);
   // Your line in the record until the reply saves it: its key, and when you began it
   const [line, setLine] = useState({ key: "", since: 0 });
   // The whole answer as the mic hears it, until the browser has settled the last words. Then it's the draft.
@@ -396,9 +398,11 @@ export function Rehearsal() {
     setVoiceProblem(null);
     setProblem(null);
     const before = draft.whole || !draft.text.trim() ? NO_ANSWER : draft;
+    setMicOpen(false);
     const listener = new Listener({
       onDevice: onDevice === "available",
       before,
+      onOpen: () => setMicOpen(true),
       onText: (settled, guessing) => {
         // The browser may still settle the last words after the round has ended: they go nowhere
         if (submissionRef.current?.roundId === roundId) setCaption({ settled, guessing });
@@ -969,7 +973,7 @@ export function Rehearsal() {
   }, [playsThroughSilent]);
   const speakingTurn = items.find((it) => it.key === speakingKey);
   const lit = crisis ? null : listening ? "user" : speakingTurn && "turn" in speakingTurn ? speakingTurn.turn.speaker : null;
-  const dockState = status === "sending" ? "waiting" : listening ? "listening" : speakingKey ? "speaking" : "ready";
+  const dockState = status === "sending" ? "waiting" : listening ? (micOpen ? "listening" : "opening") : speakingKey ? "speaking" : "ready";
   // Your line is in the record with the mic off: it goes on from there, unless that answer is whole
   const goesOn = dockState === "ready" && yourLine !== null && !draft.whole;
   // How the round feels, which the room shows in its light. An advice reply stays serious until the next question.
@@ -1015,8 +1019,8 @@ export function Rehearsal() {
     <>
       <HearingRoom
         speaking={lit}
-        listening={listening}
-        voice={lit !== null}
+        listening={dockState === "listening"}
+        voice={lit !== null && dockState !== "opening"}
         lit
         mood={mood}
         moment={underway ? part.moment : undefined}
@@ -1136,7 +1140,7 @@ export function Rehearsal() {
                         text={turn.text}
                         interim={item === yourLine ? yourWords.guessing : undefined}
                         role={item.key === firstAdjudicatorKey ? deciderRole(caseType) : undefined}
-                        status={speakingKey === item.key ? "speaking" : item === yourLine && listening ? "listening" : undefined}
+                        status={speakingKey === item.key ? "speaking" : item === yourLine && dockState === "listening" ? "listening" : undefined}
                         fresh={item === yourLine || item === lastUserItem}
                         caseType={caseType}
                         exhibits={exhibitNumbers}

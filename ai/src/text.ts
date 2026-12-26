@@ -3,7 +3,7 @@
 // the score share these, so what counts on the score card is never asked for again (SB-127), and
 // a question is left out only when the person's own words hold its answer (SB-126).
 import type { CaseType } from "../../api/contract.ts";
-import { DATE, dateSpans, MONTH } from "../../api/dates.ts";
+import { DATE, dateSpans, MONTH, YEAR_WORDS } from "../../api/dates.ts";
 import { exhibitSpans } from "../../api/exhibits.ts";
 
 const WHEN_QUESTION = /\b(when|what date|which date|exact date|what is the date|how long)\b/i;
@@ -126,7 +126,7 @@ const ITS_OWN_DAY = new RegExp(
   "i",
 );
 // Dates that aren't one day: "November 2026", "the week of November 3", "around November 3", "November 3 or 4".
-const ONLY_A_MONTH = new RegExp(`^${MONTH}\\.?\\s+\\d{4}$`, "i");
+const ONLY_A_MONTH = new RegExp(`^${MONTH}\\.?\\s+(?:\\d{4}|${YEAR_WORDS})$`, "i");
 const NOT_ON = /\b(?:after|before|between|around|about|maybe|probably|weeks?\s+of|weekend\s+of|\d(?:st|nd|rd|th)?\s+(?:or|to|and))\s+(?:the\s+)?$/i;
 const OR_ANOTHER = /^\s*(?:or|to|and|through|[-–])\s*(?:the\s+)?\d/i;
 // Words that can stand between the date and "that morning" without changing the day, and words that start another one.

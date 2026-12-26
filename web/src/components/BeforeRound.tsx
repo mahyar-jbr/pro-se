@@ -168,7 +168,7 @@ export function MicCheck(props: { back: { label: string; to: string }; onDone: (
   /** The browser could fetch on-device speech when the check opened, so the person has a choice. */
   const [offered, setOffered] = useState(false);
   const [keep, setKeep] = useState(true);
-  /** The mic is open now. */
+  /** The browser listens now, and not just since the tap: Firefox may ask, or fetch speech, first. */
   const [listening, setListening] = useState(false);
   /** Sound or speech is under way, or words just came: the bars rise. */
   const [voice, setVoice] = useState(false);
@@ -194,12 +194,12 @@ export function MicCheck(props: { back: { label: string; to: string }; onDone: (
     };
   }, []);
 
-  // After 8 seconds with nothing heard, the words change. The check never fails loudly.
+  // After 8 seconds of listening with nothing heard, the words change. The check never fails loudly.
   useEffect(() => {
-    if (state !== "check") return;
+    if (state !== "check" || !listening) return;
     const timer = setTimeout(() => setState((s) => (s === "check" && !heardAny.current ? "silent" : s)), 8000);
     return () => clearTimeout(timer);
-  }, [state]);
+  }, [state, listening]);
 
   // The button that led here may be gone, so focus goes to what's happening now
   useEffect(() => {
@@ -244,6 +244,7 @@ export function MicCheck(props: { back: { label: string; to: string }; onDone: (
         stopListening();
         setState((s) => (s === "heard" ? s : found.blocksMic ? "denied" : "silent"));
       },
+      onOpen: () => setListening(true),
       onSound: (event) => {
         if (event === "start") setVoice(true);
         if (event === "end") {
@@ -259,7 +260,6 @@ export function MicCheck(props: { back: { label: string; to: string }; onDone: (
       return;
     }
     listener.current = l;
-    setListening(true);
     setState("check");
   }
 
@@ -384,7 +384,8 @@ export function MicCheck(props: { back: { label: string; to: string }; onDone: (
           )}
         </div>
       )}
-      {listening && (state === "check" || state === "heard") && <p className="sb-miccheck__fine">Listening… Nothing from this check is saved.</p>}
+      {/* Its line is kept free until it's true, so nothing moves under a finger */}
+      {(state === "check" || state === "heard") && <p className="sb-miccheck__fine">{listening ? "Listening… Nothing from this check is saved." : "\u00a0"}</p>}
       <div className="sb-miccheck__actions">
         {state === "check" && typeInstead("quiet")}
         {state === "silent" && (

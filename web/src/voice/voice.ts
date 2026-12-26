@@ -27,7 +27,8 @@ export interface RecognitionLike {
   onresult: ((e: RecognitionEventLike) => void) | null;
   onerror: ((e: RecognitionErrorLike) => void) | null;
   onend: (() => void) | null;
-  /** The mic opened, or closed; sound or speech began; it stopped. Not every browser sends all of them. */
+  /** It began to listen; the mic opened, or closed; sound or speech began; it stopped. Not every browser sends all of them. */
+  onstart?: (() => void) | null;
   onaudiostart?: (() => void) | null;
   onaudioend?: (() => void) | null;
   onsoundstart?: (() => void) | null;
@@ -159,10 +160,15 @@ type ListenOptions = {
   onText: (settled: string, guessing: string) => void;
   onProblem: (code: string) => void;
   /**
-   * What the recognizer says about the sound itself, for the mic check's bars: the mic is open,
-   * sound or speech started, or it stopped. Words, not loudness: there's no second mic stream.
+   * The browser really listens now. That can be long after the tap: Firefox first asks, and fetches speech, the first
+   * time, and then takes a second or two to start it up. Anything said before this is lost (SB-185).
    */
-  onSound?: (event: "open" | "start" | "end") => void;
+  onOpen?: () => void;
+  /**
+   * What the recognizer says about the sound itself, for the mic check's bars: sound or speech
+   * started, or it stopped. Words, not loudness: there's no second mic stream.
+   */
+  onSound?: (event: "start" | "end") => void;
 };
 
 /**
@@ -186,6 +192,8 @@ let saysWhenDone: boolean | null = null;
 const HAND_OVER_FROM = 5000;
 const HAND_OVER_BY = 10_000;
 const pauseNeeded = (age: number) => Math.max(0, (HAND_OVER_BY - age) * 0.06);
+/** A browser that says it started, but not that the mic is open, listens by then. */
+const OPEN_BY = 1000;
 /** When the page opens its own mic, to know the room and the voice by the first hand-over. */
 const OPEN_MIC_AFTER = 2000;
 
@@ -197,12 +205,13 @@ type Session = { rec: RecognitionLike; lent: boolean; since: number; pieces: Pie
 /**
  * One answer, or the rest of one that was interrupted (`before`). Browsers end a session after a
  * pause, or after about a minute on Safari, so while the user hasn't tapped stop we quietly start a
- * new one. `openMs` is how long the mic was open, from the tap to talk to the tap to stop.
+ * new one. `openMs` is how long the mic was open, from when the browser listens to the tap to stop.
  */
 export class Listener {
   private sessions: Session[] = [];
   private listening = false;
   private startedAt = 0;
+  private open = false;
   private stoppedAt: number | null = null;
   private mic: Mic | null = null;
   private opening: ReturnType<typeof setTimeout> | undefined;
@@ -214,7 +223,7 @@ export class Listener {
   /** How long the mic has been open for this answer, up to the tap to stop. */
   get openMs(): number {
     const now = this.stoppedAt ?? getEnv().now();
-    return (this.opts.before?.openMs ?? 0) + Math.max(0, Math.round(now - this.startedAt));
+    return (this.opts.before?.openMs ?? 0) + (this.open ? Math.max(0, Math.round(now - this.startedAt)) : 0);
   }
 
   /** The whole answer so far, as the record shows it, or null while nothing new has been heard. */
@@ -248,6 +257,14 @@ export class Listener {
     else mic?.close();
   }
 
+  /** The browser says that it listens, or gives words without having said so: then it has listened since the tap. */
+  private opened(since = getEnv().now()) {
+    if (this.open) return;
+    this.open = true;
+    this.startedAt = since;
+    this.opts.onOpen?.();
+  }
+
   private get pieces(): Piece[] {
     return this.sessions.flatMap((s) => s.pieces);
   }
@@ -270,7 +287,10 @@ export class Listener {
     rec.interimResults = true;
     rec.maxAlternatives = 10; // its other guesses often have an exhibit's number
     if (this.opts.onDevice) rec.processLocally = true;
+    rec.onaudiostart = () => this.opened();
+    rec.onstart = () => void setTimeout(() => this.listening && this.opened(), OPEN_BY);
     rec.onresult = (e) => {
+      this.opened(this.startedAt);
       const pieces = Array.from(e.results, (r) => ({ guesses: Array.from(r, (guess) => guess.transcript), settled: r.isFinal }));
       session.pieces = pieces.filter((piece, i) => piece.settled || i >= e.resultIndex);
       this.tell();
@@ -278,7 +298,6 @@ export class Listener {
     };
     const sound = this.opts.onSound;
     if (sound) {
-      rec.onaudiostart = () => sound("open");
       rec.onsoundstart = rec.onspeechstart = () => sound("start");
       rec.onspeechend = rec.onsoundend = () => sound("end");
     }
@@ -354,7 +373,7 @@ export class Listener {
     clearTimeout(this.opening);
     this.closeMic();
     for (const { rec } of this.sessions) {
-      rec.onresult = rec.onerror = rec.onaudioend = rec.onend = null;
+      rec.onstart = rec.onaudiostart = rec.onresult = rec.onerror = rec.onaudioend = rec.onend = null;
       rec.abort();
     }
   }

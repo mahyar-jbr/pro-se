@@ -178,6 +178,28 @@ it("says only what's true about on-device speech", async () => {
   expect(screen.getByText("Pro Se keeps only the words, never a recording.")).toBeTruthy();
 });
 
+it("starts its 8 seconds only once the browser listens, and says it listens only then", async () => {
+  FakeRecognition.ready = false; // Firefox asks first, and fetches speech
+  vi.useFakeTimers();
+  try {
+    renderCheck();
+    act(() => screen.getByRole("button", { name: "Turn on the microphone" }).click());
+    const rec = FakeRecognition.latest;
+    act(() => vi.advanceTimersByTime(60_000));
+    expect(status().textContent).toContain("Waiting to hear you");
+    expect(screen.queryByText(/^Listening/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Type my answers instead" })).toBeTruthy();
+    act(() => rec.sound("audiostart"));
+    expect(screen.getByText("Listening… Nothing from this check is saved.")).toBeTruthy();
+    act(() => vi.advanceTimersByTime(7_900));
+    expect(status().textContent).toContain("Waiting to hear you");
+    act(() => vi.advanceTimersByTime(100));
+    expect(status().textContent).toBe("Still nothing. Check the mic isn't muted, or type instead.");
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it("when nothing comes through, offers the microphone again or typing", async () => {
   const done: AnswerMode[] = [];
   renderCheck((m) => done.push(m));

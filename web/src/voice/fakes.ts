@@ -9,6 +9,8 @@ export class FakeRecognition implements RecognitionLike {
   static instances: FakeRecognition[] = [];
   static availability: "available" | "downloadable" | "downloading" | "unavailable" = "downloadable";
   static installs = 0;
+  /** Off for a browser that isn't ready at the tap, like Firefox: the test then says when it listens, with `sound("audiostart")`. */
+  static ready = true;
   static available = async () => FakeRecognition.availability;
   static install = async () => {
     FakeRecognition.installs++;
@@ -24,6 +26,7 @@ export class FakeRecognition implements RecognitionLike {
   onresult: RecognitionLike["onresult"] = null;
   onerror: RecognitionLike["onerror"] = null;
   onend: RecognitionLike["onend"] = null;
+  onstart: RecognitionLike["onstart"] = null;
   onaudiostart: RecognitionLike["onaudiostart"] = null;
   onaudioend: RecognitionLike["onaudioend"] = null;
   onsoundstart: RecognitionLike["onsoundstart"] = null;
@@ -41,6 +44,7 @@ export class FakeRecognition implements RecognitionLike {
   start(track?: MediaStreamTrack) {
     this.started = true;
     this.track = track;
+    if (FakeRecognition.ready) this.onaudiostart?.();
   }
   stop() {
     queueMicrotask(() => this.onend?.());
@@ -78,6 +82,7 @@ export class FakeRecognition implements RecognitionLike {
     FakeRecognition.instances = [];
     FakeRecognition.availability = "downloadable";
     FakeRecognition.installs = 0;
+    FakeRecognition.ready = true;
   }
   static get latest() {
     return FakeRecognition.instances.at(-1)!;

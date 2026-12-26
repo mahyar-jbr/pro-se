@@ -121,6 +121,66 @@ describe("Listener", () => {
     expect(await stopped).toEqual({ text: "The heat stopped on November 3. I texted the manager.", openMs: 6_000 });
   });
 
+  it("says when the browser really listens, and times the mic from there", async () => {
+    vi.useFakeTimers();
+    try {
+      FakeRecognition.ready = false; // Firefox asks, or starts up, first
+      const onOpen = vi.fn();
+      const listener = new Listener({ onDevice: false, onText: () => {}, onProblem: () => {}, onOpen });
+      listener.start();
+      now += 2_000;
+      expect(onOpen).not.toHaveBeenCalled();
+      expect(listener.openMs).toBe(0);
+      const rec = FakeRecognition.latest;
+      rec.sound("audiostart");
+      expect(onOpen).toHaveBeenCalledTimes(1);
+      now += 3_000;
+      rec.hear("I'm Sam Rivera.");
+      rec.endByItself(); // the next session is the same answer
+      FakeRecognition.latest.sound("audiostart");
+      expect(onOpen).toHaveBeenCalledTimes(1);
+      now += 1_000;
+      const stopped = listener.stop();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(await stopped).toEqual({ text: "I'm Sam Rivera.", openMs: 4_000 });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("listens a second after a browser says only that it started, unless the person stopped", () => {
+    vi.useFakeTimers();
+    try {
+      FakeRecognition.ready = false;
+      const opened = [vi.fn(), vi.fn()];
+      const [first, second] = opened.map((onOpen) => new Listener({ onDevice: false, onText: () => {}, onProblem: () => {}, onOpen }));
+      first!.start();
+      FakeRecognition.latest.onstart?.();
+      vi.advanceTimersByTime(900);
+      expect(opened[0]).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(100);
+      expect(opened[0]).toHaveBeenCalledTimes(1);
+      second!.start();
+      FakeRecognition.latest.onstart?.();
+      second!.abort();
+      vi.advanceTimersByTime(5_000);
+      expect(opened[1]).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("takes words as a sign too, and then counts from the tap", () => {
+    FakeRecognition.ready = false;
+    const onOpen = vi.fn();
+    const listener = new Listener({ onDevice: false, onText: () => {}, onProblem: () => {}, onOpen });
+    listener.start();
+    now += 1_500;
+    FakeRecognition.latest.hear("", "I'm");
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    expect(listener.openMs).toBe(1_500);
+  });
+
   it("writes an exhibit's number as a number, in the record as it's heard and in the answer that's sent", async () => {
     const heard: string[] = [];
     const listener = new Listener({ onDevice: false, onText: (s, g) => heard.push(`${s}|${g}`), onProblem: () => {} });

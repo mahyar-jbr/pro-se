@@ -740,6 +740,11 @@ async function speakUp(...heard: [settled?: string, guessing?: string]) {
   return rec;
 }
 const tapStop = () => tap("Stop and send your answer");
+async function speakUpAndStop(heard: string) {
+  const rec = await speakUp(heard);
+  await tapStop();
+  return rec;
+}
 const settle = (rec: FakeRecognition) => act(async () => rec.endByItself());
 async function leaveAndEnd() {
   await tap("End the round");
@@ -763,6 +768,32 @@ it("closes the mic and keeps the words when you open an exhibit's file, though t
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+it("says it's listening only once the browser listens, and the time starts there", async () => {
+  await setup();
+  await startRound();
+  await settle(await speakUpAndStop("Good morning."));
+  FakeRecognition.ready = false; // Firefox lets its speech engine go between answers, and takes a second or two to start it again
+  const rec = await speakUp();
+  now += 2_000;
+  expect(mic().getAttribute("aria-label")).toBe("Start answering");
+  expect(mic().getAttribute("aria-busy")).toBe("true");
+  expect(screen.queryByText(/Listening|Tap the mic/)).toBeNull();
+  expect(document.querySelector(".sb-turn--listening")).toBeNull();
+  expect(document.querySelector<HTMLElement>(".sb-room")!.dataset.voice).not.toBe("on");
+  act(() => rec.sound("audiostart"));
+  expect(document.querySelector<HTMLElement>(".sb-room")!.dataset.voice).toBe("on");
+  expect(mic().getAttribute("aria-label")).toBe("Stop and send your answer");
+  expect(mic().getAttribute("aria-busy")).toBeNull();
+  expect(screen.getByText("Listening")).toBeTruthy();
+  expect(screen.getByText("Listening. Tap again when you're done.")).toBeTruthy();
+  now += 3_000;
+  act(() => rec.hear("I'm the tenant."));
+  await tapStop();
+  await settle(rec);
+  await vi.waitFor(() => expect(turns).toHaveLength(2));
+  expect(turns[1]).toMatchObject({ text: "I'm the tenant.", spokenMs: 3_000 });
 });
 
 it("sends an answer even when the mic was left on for longer than the server counts", async () => {
