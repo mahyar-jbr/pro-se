@@ -2,7 +2,7 @@
 
 What happens when, who owns it, and whether we're on track. For what Pro Se is, see [README.md](README.md). For how it's built, see [ARCHITECTURE.md](ARCHITECTURE.md).
 
-> **Status (Dec 24, 2026): on track.** Phases 1 and 2 are live at pro-se.amplify.app: the sample case, sign-in and uploads, a hearing with two voices, the Clarity score, the hearing pack PDF, Delete my case and a nightly purge. So are the night theme and Small Claims, a week early. **Gate 1 passed on Dec 9,** five days early. **Gate 2 has one check left:** a signed-in round on production, due Jan 5. Every day, a check plays the whole sample case on the live app. Since Dec 10 the AI runs on Claude Haiku 5.5 through the Anthropic API, after AWS turned down our Nova requests twice. **New this week:** a practice round is shorter, about 5 minutes, listens better and scores more fairly. A long spoken answer keeps its last words in Chrome on a computer. The AI reads every message for signs of distress and for someone at the door right now, so the crisis card reaches more of the people who need it. Long files are read, every exhibit opens where you check your files, events on the same day keep their order, and the AI has a daily spending cap. The sample case opens sooner on a phone and keeps trying when the app is slow to wake, and on weekdays during judging the app will stay awake in the daytime. **Next:** a last set of small fixes from our own walks, then the demo video, the screenshots and the article, with the freeze on Jan 10. Testers are optional: two people offered to try Pro Se, and no gate depends on tester numbers.
+> **Status (Dec 25, 2026): on track.** Every feature is built and live at pro-se.amplify.app, two weeks before the freeze: the sample case, sign-in and uploads, a hearing with two voices for the LTB and for Small Claims Court, the Clarity score, the hearing pack PDF, the night theme, Delete my case and a nightly purge. **Gate 1 passed on Dec 9,** five days early. **Gate 2 has one check left:** a signed-in round on production, due Jan 5. Every day, a check plays the whole sample case on the live app. Since Dec 10 the AI runs on Claude Haiku 5.5 through the Anthropic API, after AWS turned down our Nova requests twice. **New this week:** a practice round is shorter, about 5 minutes, listens better, scores more fairly and ends properly. Questions before the start get real answers. The AI reads every message for signs of distress, for someone at the door right now and for fear of a person, so the crisis card reaches more of the people who need it. Long files are read, your own photos show on their cards, and events on the same day keep their order. A long spoken answer keeps its last words in Chrome on a computer, and speaking works as well in Firefox there. The first answer is as quick as the rest, the app keeps trying when it's slow to wake, and on weekdays during judging it will stay awake in the daytime. The AI has a daily spending cap. **Next:** we test every feature ourselves, end to end, and fix what we find. Then come the demo video and the article, with the freeze on Jan 10. Testers are optional: two people offered to try Pro Se, and no gate depends on tester numbers.
 
 Everything we build holds to three rules: practice, never advice; clarity, not case strength; private by default. A milestone that breaks one of them isn't done.
 
@@ -48,7 +48,7 @@ gantt
     Clarity card, voice, pack view :fe3, 2026-12-14, 2026-12-17
     Night theme                    :fe4, 2026-12-18, 2026-12-20
     Small Claims screens           :fe5, 2026-12-24, 2026-12-30
-    Last small fixes               :fe7, 2026-12-24, 2027-01-08
+    Last small fixes               :fe7, 2026-12-24, 2026-12-26
     Final visuals, screenshots     :fe6, 2027-01-04, 2027-01-09
     section AI and hosting
     Account, app, API, budgets     :ai1, 2026-12-07, 2026-12-11
@@ -66,6 +66,7 @@ gantt
     section Testers (optional)
     Two volunteers                 :t1, 2026-12-21, 2026-12-28
     section Submission
+    Our own full test              :s0, 2026-12-26, 2027-01-09
     Article draft                  :s1, 2026-12-28, 2027-01-04
     Demo video                     :s2, 2027-01-08, 2027-01-13
     README final, submit           :s3, 2027-01-11, 2027-01-15
@@ -135,10 +136,11 @@ These are the big deliverables. Day-to-day tickets are in [BACKLOG.md](BACKLOG.m
 - [x] A nightly live check of the sample case that runs until Feb 28 (Dec 17)
 - [x] Real token counts replace the cost estimates (Dec 21)
 - [x] A schedule that keeps the app awake on weekdays during judging (Dec 24)
-- [ ] The last small fixes from our own walks
+- [x] The last small fixes from our own walks (Dec 25)
 - [ ] The article's first draft
 
 **Phase 4: freeze and final assets (Jan 4 to 10)**
+- [ ] We test every feature ourselves, end to end, on a computer and an iPhone (from Dec 26)
 - [ ] Final submission visuals
 - [x] Screenshots retaken on the live app (Dec 24); one is taken again after Jan 10 if its screen has changed
 - [ ] A person's screen reader pass on an iPhone
@@ -183,10 +185,10 @@ These are the big deliverables. Day-to-day tickets are in [BACKLOG.md](BACKLOG.m
 | The move to the Pro Se address breaks something | Low | Medium | Done before the freeze, while nobody relies on the app; the old address stays up as the fallback | Mahyar |
 | The guard lets advice through | Medium | High | Rules on both sides from the first build; the model check and the test set (148 prompts now) in CI before any tester; a new test for every failure; we ask every tester | Mahyar |
 | Mahyar carries front end, AI, hosting and every review | High | High | Code runs the hearing and a hand-checked seed shortens the gate path. If behind, cut in this order: two voices to one, the pack's preview to download only, round history to round 1 vs latest | Mahyar |
-| A judge meets a sleeping backend | Medium | Low | The landing page wakes it as it loads, the sample case keeps trying for about 45 seconds, and on weekdays during judging it's kept awake in the daytime (SB-169) | Mahyar |
+| A judge meets a sleeping backend | Medium | Low | The landing page wakes it as it loads, and the first touch after a quiet spell wakes it again; the sample case and the start of a round keep trying for about 45 seconds; on weekdays during judging it's kept awake in the daytime (SB-169, SB-181) | Mahyar |
 | Costs spike | Low | Medium | Budget alerts at $25, $50 and $100, plus an anomaly alert; a daily cap on the AI's cost and on the voices; limits per user, per guest and in total; our API answers at most 50 requests at once; token logs | Mahyar |
 | The holiday slowdown | High | Medium | No gate during the holidays; Small Claims and polish are the parts we can cut | Both |
-| Voice support varies by browser | High | Low | Typed mode always works; captions on every line; test Chrome and Safari on phones | Mahyar |
+| Voice support varies by browser | High | Low | Typed mode always works; captions on every line; test Chrome and Safari on phones, and Firefox on a computer | Mahyar |
 | Backend routes land late | Medium | Medium | Contract first; the front end builds against scripted stubs; wiring to the real routes on Dec 13, a day before the gate | Kasra |
 | Kasra not yet on the Builder Center team | Medium | Medium | Retry after launch; must be done well before Jan 14 | Mahyar |
 
