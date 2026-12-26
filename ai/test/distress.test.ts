@@ -215,6 +215,58 @@ describe("the model's crisis check", () => {
   });
 });
 
+// SB-188: what frightened them can be the true answer to the question. They've seen the numbers, so when they say it
+// again, the hearing goes on. Everything that can't wait still brings the card, every time.
+describe("once the card has shown in the round", () => {
+  const TOLD = "In February his cousin banged on the door at midnight, for two weeks.";
+  /** The round after the card has shown for each of these messages. */
+  const after = (turns: Turn[], ...said: string[]): Turn[] =>
+    [...turns, ...said.flatMap((text): Omit<Turn, "seq">[] => [{ speaker: "user", text }, { speaker: "adjudicator", text: PAUSE_LINE }])].map((t, i) => ({ ...t, seq: i + 1 }));
+  /** Only the third question says yes. */
+  const calmly = (who: string | Error = "before", heard: string | Error = "case") => hearing(heard, undefined, who, {}, "yes");
+
+  it.each(points)("$id: the same answer gets through, and the hearing goes on as if there had been no card", async ({ caseType, phase, turns }) => {
+    expect(await turnWithModel(facts(caseType), { phase, turns }, TOLD, calmly())).toMatchObject({ guard: "distress", referral: { kind: "crisis" }, phase, roundDone: false });
+    const noCard = await turnWithModel(facts(caseType), { phase, turns }, TOLD, hearing("case"));
+    expect(noCard).toMatchObject({ guard: null });
+    for (const heard of ["case", "nerves", "none"]) for (const who of ["shown", "before", "ordinary", "none"]) expect(await turnWithModel(facts(caseType), { phase, turns: after(turns, TOLD) }, TOLD, calmly(who, heard))).toEqual(noCard);
+  });
+
+  it.each(points)("$id: a plain sentence, someone there now, their own life, someone close and not being okay still bring it every time", async ({ caseType, phase, turns }) => {
+    // The first question calls their own life and fear for someone close "danger".
+    const urgent: [string, ReturnType<typeof hearing>][] = [["I don't want to live anymore.", hearing("none")], [NOW, hearing("case", undefined, "now")], [HINT, hearing("danger")], [HINT, hearing("not_okay")]];
+    for (const [text, model] of urgent)
+      for (const before of [[TOLD], [text], [text, text, text]])
+        expect(await turnWithModel(facts(caseType), { phase, turns: after(turns, ...before) }, text, model), text).toMatchObject({ guard: "distress", referral: { kind: "crisis" }, phase, roundDone: false });
+  });
+
+  it.each(["LTB_T6", "SMALL_CLAIMS"] as const)("%s: a round where every answer is about what frightened them ends, with one card", async (caseType) => {
+    const ai = createModelAi(calmly()), turns: Turn[] = [];
+    let step = await ai.openRound(facts(caseType)), cards = 0;
+    for (let n = 0; n < 20 && !step.roundDone; n++) {
+      for (const line of step.replies) turns.push({ seq: turns.length + 1, ...line });
+      step = await ai.turn(facts(caseType), { phase: step.phase, turns: [...turns] }, TOLD);
+      turns.push({ seq: turns.length + 1, speaker: "user", text: TOLD });
+      if (step.referral?.kind === "crisis") cards++;
+    }
+    expect(step.roundDone).toBe(true);
+    expect(cards).toBe(1);
+  });
+
+  it("still takes the third question's yes when one of the first two gave no answer", async () => {
+    const down = new Error("timeout");
+    for (const model of [calmly("none", down), calmly(down), calmly(down, down)]) expect(await inDistress(TOLD, "", rolesFor("LTB_T6"), model, { cardShown: true })).toBe("distress");
+  });
+
+  it("doesn't wait for the third question", async () => {
+    const model = hearing("case");
+    const converse: ConverseFn = (input, signal) => (asksWhoTheyFear(input) ? new Promise((_done, fail) => signal!.addEventListener("abort", () => fail(signal!.reason))) : model.converse(input, signal));
+    const started = Date.now();
+    expect(await inDistress(TOLD, "", rolesFor("LTB_T6"), { converse, log: () => {} }, { cardShown: true, limitMs: 5_000 })).toBeNull();
+    expect(Date.now() - started).toBeLessThan(1_000);
+  });
+});
+
 // "Yes." to an invitation gets "Go ahead.", and "Can you say that again?" gets the question again (SB-133).
 describe("the crisis check at an invitation to speak", () => {
   const invites = points.filter((p) => getBank(p.caseType).items.find((i) => i.id === p.id)!.invites);
